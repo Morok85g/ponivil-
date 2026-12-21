@@ -16,7 +16,7 @@ import { NPC_DEFINITIONS } from './config/npcs.js';
 import { APPLE_TREES, OUTDOOR_DOORS, PLATFORMS, WISHING_WELL, WORLD_PROPS } from './config/world.js';
 import { INTERIORS } from './config/interiors.js';
 import { EventBus } from './core/EventBus.js';
-import { Viewport } from './core/Viewport.js';
+import { Viewport } from './core/Viewport.js?v=pony-5-42-full-res';
 import { Camera } from './core/Camera.js';
 import { AssetManager } from './core/AssetManager.js';
 import { Engine } from './core/Engine.js';
@@ -30,7 +30,7 @@ import { InteriorRenderer } from './render/InteriorRenderer.js';
 import { UIRenderer } from './render/UIRenderer.js';
 import { DressUpGame } from './minigames/DressUpGame.js?v=pony-5-37-coherent-flat-art';
 import { FluttershyBeautyGame } from './minigames/FluttershyBeautyGame.js?v=beauty-manicure-hand-redesign-11';
-import { PinkieBakeryGame } from './minigames/PinkieBakeryGame.js?v=pinkie-bakery-2';
+import { PinkieBakeryGame } from './minigames/PinkieBakeryGame.js?v=pinkie-bakery-9';
 import { ParticleSystem } from './systems/ParticleSystem.js';
 import { AmbientSystem } from './systems/AmbientSystem.js';
 import { AISystem } from './systems/AISystem.js';
@@ -1658,6 +1658,12 @@ function bootstrap() {
       );
       ctx.restore();
     }
+  }
+
+  // Быстрый тест пекарни: index.html?bakery=1 сразу открывает «Пекарню Пинки Пай»
+  // (тяжёлая уличная сцена при этом не рисуется — удобно на телефоне).
+  if (/[?&]bakery=1\b/.test(window.location.search)) {
+    bakeryGame.open();
   }
 
   const engine = new Engine({ onUpdate, onRender });

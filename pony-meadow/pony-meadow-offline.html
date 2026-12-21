@@ -18674,9 +18674,13 @@ const PBK_CSS = `
 
   #pbk-root .big-btn.alt { background:linear-gradient(180deg,#8fd3ff,#4f9be0); box-shadow:0 6px 0 #2f74b5; }
 
-  #pbk-root .done-btns { flex:1; display:flex; flex-direction:column; justify-content:center; align-items:stretch; gap:14px; padding:0 30px; }
+  #pbk-root .done-btns { flex:1; min-height:0; display:flex; flex-direction:column; justify-content:center; align-items:stretch; gap:8px; padding:0 26px; overflow-y:auto; }
 
-  #pbk-root .done-btns .big-btn { margin:0; }
+  #pbk-root .done-btns .big-btn { margin:0; padding:10px 14px; font-size:clamp(17px, 2.4vmin + 8px, 22px); white-space:nowrap; flex:0 0 auto; }
+
+  #pbk-root #btnPinkie { background:linear-gradient(180deg,#ffe08a,#ffc94d); box-shadow:0 6px 0 #d99a1c; color:#7a4414; }
+
+  #pbk-root #btnPinkie:active { box-shadow:0 3px 0 #d99a1c; }
 
   #pbk-root #decorPanel { padding-top:10px; }
 
@@ -18780,6 +18784,7 @@ const PBK_HTML = `
       <div class="done-btns">
         <button id="btnAgain" class="big-btn">Ещё раз</button>
         <button id="btnOther" class="big-btn alt">Другой десерт</button>
+        <button id="btnPinkie" class="big-btn">Спрятать Пинки Пай</button>
       </div>
     </div>
   </div>
@@ -18831,19 +18836,35 @@ const FLAVORS = [
   { id: 'berry', label: 'Черника', c: '#B08AFF', d: '#7942E8', l: '#DCCBFF' },
   { id: 'rainbow', label: 'Радуга', c: '#FF9CCB', d: '#FF5FA8', l: '#FFE2F1', rainbow: true },
 ];
-const GLAZE_TYPES = [ { id: 'glaze', label: 'Глазурь' }, { id: 'choc', label: 'Шоколад' }, { id: 'caramel', label: 'Карамель' }, { id: 'cream', label: 'Крем' }, { id: 'none', label: 'Без' } ];
-const PALETTE = ['#FF6FAE', '#FF3D8E', '#FFFFFF', '#FFD21F', '#3FE0A8', '#38B6FF', '#9C7BFF', '#FF4D4D', '#FF8A2E', '#3B6BFF', '#4FE05A'];
-const CHOC_PALETTE = ['#8a5a36', '#5b3524', '#f1dcc0', '#d9708f'];
-const CARAMEL_PALETTE = ['#ffc66b', '#ee9a2e', '#c9761c', '#8a4a16'];
-function paletteFor(type) { if (type === 'choc') return CHOC_PALETTE; if (type === 'caramel') return CARAMEL_PALETTE; return PALETTE; }
+const GLAZE_TYPES = [ { id: 'glaze', label: 'Глазурь' }, { id: 'choc', label: 'Шоколад' }, { id: 'caramel', label: 'Карамель' }, { id: 'cream', label: 'Крем' }, { id: 'whip', label: 'Сливки' }, { id: 'fondant', label: 'Помадка' }, { id: 'none', label: 'Без' } ];
+const PALETTE = ['#FF6FAE', '#FF3D8E', '#FFA6CE', '#FF4D4D', '#D63A5E', '#FF8A2E', '#FFB347', '#FFD21F', '#FFF3A6', '#FFFFFF', '#FFF7D6', '#4FE05A', '#2FBF71', '#9BE07A', '#3FE0A8', '#1FC7B6', '#38B6FF', '#3B6BFF', '#7C9CFF', '#9C7BFF', '#C9A6FF'];
+const CHOC_PALETTE = ['#8a5a36', '#5b3524', '#f1dcc0', '#e0709a', '#6fbf73', '#4fc7a4', '#5a8fe0', '#8a6fe0', '#e8c24a', '#e07a3a'];
+const CARAMEL_PALETTE = ['#ffc66b', '#ee9a2e', '#c9761c', '#8a4a16', '#ffe0a3', '#e5533d', '#e86a9a', '#9ed36a', '#5fc7b8', '#7fa8f0'];
+const CREAM_PALETTE = ['#fff6fa', '#ffe1ef', '#ffc2de', '#ff8fbf', '#ffd0a8', '#fff0a8', '#ffd84d', '#c8f5d8', '#8fe0b0', '#c8ecff', '#8fd3ff', '#d9c8ff', '#b79bff', '#ffd6d6', '#ff8a8a'];
+const WHIP_PALETTE = ['#fffafc', '#ffe3f0', '#ffc9e2', '#ff9ecb', '#ff7fb5', '#fff1cf', '#ffe08a', '#d8f7e6', '#b6ecd2', '#d6efff', '#b9e0ff', '#e6dcff', '#cbb8ff', '#ffd9d0'];
+const FONDANT_PALETTE = ['#ff6fae', '#ff3d8e', '#ff9ec4', '#ff4d4d', '#ff8a2e', '#ffd21f', '#fff3c4', '#ffffff', '#4fe05a', '#2fbf71', '#3fe0a8', '#38b6ff', '#3b6bff', '#9c7bff', '#d6b8ff', '#b07a52'];
+function paletteFor(type) {
+  if (type === 'choc') return CHOC_PALETTE;
+  if (type === 'caramel') return CARAMEL_PALETTE;
+  if (type === 'cream') return CREAM_PALETTE;
+  if (type === 'whip') return WHIP_PALETTE;
+  if (type === 'fondant') return FONDANT_PALETTE;
+  return PALETTE;
+}
 const SPRINKLES = [ { id: 'none', label: 'Без' }, { id: 'rainbow', label: 'Радужная' }, { id: 'choc', label: 'Шоколадная' }, { id: 'hearts', label: 'Сердечки' }, { id: 'stars', label: 'Звёздочки' }, { id: 'flowers', label: 'Цветочки' }, { id: 'berries', label: 'Ягодки' }, { id: 'glitter', label: 'Блёстки' } ];
-const TOPPERS = [ { id: 'candles', label: 'Свечки' }, { id: 'strawberry', label: 'Клубничка' }, { id: 'cherry', label: 'Вишенки' }, { id: 'macaron', label: 'Макарон' }, { id: 'star', label: 'Звёздочка' }, { id: 'flower', label: 'Цветочек' }, { id: 'marshmallow', label: 'Зефирка' } ];
-const TOP_ORDER = ['candles', 'strawberry', 'cherry', 'macaron', 'star', 'flower', 'marshmallow'];
+const TOPPERS = [
+  { id: 'candles', label: 'Свечки' }, { id: 'strawberry', label: 'Клубничка' }, { id: 'cherry', label: 'Вишенки' },
+  { id: 'macaron', label: 'Макарон' }, { id: 'star', label: 'Звёздочка' }, { id: 'flower', label: 'Цветочек' }, { id: 'marshmallow', label: 'Зефирка' },
+  { id: 'butterfly', label: 'Бабочки' }, { id: 'crystal', label: 'Кристаллики' }, { id: 'beads', label: 'Бусинки' },
+  { id: 'apple', label: 'Яблочки' }, { id: 'balloon', label: 'Шарики' }, { id: 'rainbow', label: 'Радуга' }, { id: 'sparkle', label: 'Искорка' },
+];
+const TOP_ORDER = TOPPERS.map((t) => t.id);
+const TOP_WIDE = { butterfly: 1.1, balloon: 1.2, rainbow: 1.5, apple: 1.05, sparkle: 1.05 };
 const TOP_CFG = {
-  cake:   { md: 54, candles: 5, strawberry: 3, cherry: 3, macaron: 2, star: 2, flower: 3, marshmallow: 4 },
-  pie:    { md: 58, candles: 5, strawberry: 3, cherry: 3, macaron: 2, star: 2, flower: 3, marshmallow: 4 },
-  eclair: { md: 44, candles: 4, strawberry: 2, cherry: 2, macaron: 2, star: 2, flower: 2, marshmallow: 2 },
-  bun:    { md: 42, candles: 3, strawberry: 2, cherry: 2, macaron: 2, star: 2, flower: 3, marshmallow: 3 },
+  cake:   { md: 54, candles: 5, strawberry: 3, cherry: 3, macaron: 2, star: 2, flower: 3, marshmallow: 4, butterfly: 3, crystal: 3, beads: 3, apple: 3, balloon: 2, rainbow: 2, sparkle: 3 },
+  pie:    { md: 58, candles: 5, strawberry: 3, cherry: 3, macaron: 2, star: 2, flower: 3, marshmallow: 4, butterfly: 3, crystal: 3, beads: 3, apple: 3, balloon: 2, rainbow: 2, sparkle: 3 },
+  eclair: { md: 38, candles: 3, strawberry: 2, cherry: 3, macaron: 3, star: 3, flower: 3, marshmallow: 3, butterfly: 2, crystal: 3, beads: 2, apple: 2, balloon: 2, rainbow: 1, sparkle: 2 },
+  bun:    { md: 42, candles: 3, strawberry: 2, cherry: 2, macaron: 2, star: 2, flower: 3, marshmallow: 3, butterfly: 3, crystal: 3, beads: 2, apple: 2, balloon: 2, rainbow: 1, sparkle: 2 },
 };
 const flav = (id) => FLAVORS.find((f) => f.id === id) || FLAVORS[0];
 
@@ -19023,22 +19044,39 @@ function rimPoints(surf, n, rel, floor) {
   }
   return pts.sort((p, q) => p.y - q.y);
 }
-function drawRosette(c, x, y, r, color, matte) {
+// крем «безе»: матовый завиток-капелька с острым носиком. Так крем не путается со сливками.
+function drawMeringueKiss(c, x, y, r, color) {
   c.save(); c.translate(x, y);
-  const dark = darken(color, 0.18), out = darken(color, 0.36);
-  c.fillStyle = 'rgba(96,28,60,0.15)'; c.beginPath(); c.ellipse(0, r * 0.2, r * 1.04, r * 0.72, 0, 0, TAU); c.fill();
-  const blobs = [[0.06, 0.95], [-0.42, 0.7], [-0.8, 0.42]];
-  const lw = Math.max(2, r * 0.17);
-  c.fillStyle = out; c.strokeStyle = out; c.lineJoin = 'round'; c.lineWidth = lw;
-  for (const [cy, kk] of blobs) { c.beginPath(); c.arc(0, cy * r, r * kk, 0, TAU); c.fill(); c.stroke(); }
-  const g = c.createLinearGradient(-r, -r, r * 0.8, r * 0.5); g.addColorStop(0, lighten(color, 0.26)); g.addColorStop(0.5, color); g.addColorStop(1, dark);
-  c.fillStyle = g;
-  for (const [cy, kk] of blobs) { c.beginPath(); c.arc(0, cy * r, r * kk, 0, TAU); c.fill(); }
-  c.strokeStyle = rgba(dark, matte ? 0.38 : 0.46); c.lineWidth = Math.max(1.6, r * 0.12); c.lineCap = 'round';
-  c.beginPath(); c.arc(0, 0.06 * r, r * 0.62, 0.4, 2.45); c.stroke();
-  c.beginPath(); c.arc(0, -0.42 * r, r * 0.4, 0.55, 2.75); c.stroke();
-  if (matte) { c.fillStyle = 'rgba(255,255,255,0.24)'; c.beginPath(); c.ellipse(-r * 0.34, -r * 0.44, r * 0.24, r * 0.12, -0.6, 0, TAU); c.fill(); }
-  else { c.fillStyle = 'rgba(255,255,255,0.62)'; c.beginPath(); c.ellipse(-r * 0.4, -r * 0.62, r * 0.26, r * 0.12, -0.55, 0, TAU); c.fill(); c.beginPath(); c.ellipse(r * 0.22, -r * 0.08, r * 0.15, r * 0.08, -0.3, 0, TAU); c.fill(); }
+  const dark = darken(color, 0.2), out = darken(color, 0.4), lite = lighten(color, 0.44);
+  c.fillStyle = 'rgba(96,28,60,0.15)'; c.beginPath(); c.ellipse(0, r * 0.64, r * 0.98, r * 0.32, 0, 0, TAU); c.fill();
+  // силуэт: широкое донышко, плавные бока и загнутый носик сверху
+  const body = new Path2D();
+  body.moveTo(-r * 0.94, r * 0.46);
+  body.bezierCurveTo(-r * 1.06, r * 0.02, -r * 0.86, -r * 0.58, -r * 0.44, -r * 0.9);
+  body.bezierCurveTo(-r * 0.28, -r * 1.08, -r * 0.12, -r * 1.34, r * 0.22, -r * 1.48);
+  body.bezierCurveTo(r * 0.14, -r * 1.18, r * 0.42, -r * 1.04, r * 0.62, -r * 0.8);
+  body.bezierCurveTo(r * 0.98, -r * 0.38, r * 1.02, r * 0.1, r * 0.86, r * 0.46);
+  body.bezierCurveTo(r * 0.5, r * 0.72, -r * 0.56, r * 0.72, -r * 0.94, r * 0.46);
+  body.closePath();
+  c.lineJoin = 'round'; c.lineWidth = Math.max(2, r * 0.16); c.strokeStyle = out; c.stroke(body);
+  c.fillStyle = out; c.fill(body);
+  const g = c.createLinearGradient(-r * 0.8, -r * 1.2, r * 0.7, r * 0.7);
+  g.addColorStop(0, lite); g.addColorStop(0.45, color); g.addColorStop(1, dark);
+  c.fillStyle = g; c.fill(body);
+  // полосы от кондитерского мешка — закручиваются к носику
+  c.save(); c.clip(body); c.lineCap = 'round';
+  const ridges = [[-r * 0.68, r * 0.46, -r * 0.2, -r * 0.86], [0, r * 0.52, r * 0.22, -r * 0.76], [r * 0.58, r * 0.44, r * 0.5, -r * 0.56]];
+  for (const [x0, y0, x1, y1] of ridges) {
+    const mx = (x0 + x1) / 2 - r * 0.18, my = (y0 + y1) / 2 + r * 0.06;
+    c.strokeStyle = rgba(dark, 0.36); c.lineWidth = Math.max(1.4, r * 0.12);
+    c.beginPath(); c.moveTo(x0, y0); c.quadraticCurveTo(mx, my, x1, y1); c.stroke();
+    c.strokeStyle = rgba(lite, 0.5); c.lineWidth = Math.max(1, r * 0.07);
+    c.beginPath(); c.moveTo(x0 - r * 0.12, y0 - r * 0.05); c.quadraticCurveTo(mx - r * 0.1, my - r * 0.06, x1 - r * 0.07, y1); c.stroke();
+  }
+  c.restore();
+  // мягкий матовый блик — без глянца, поэтому крем сразу отличаешь от сливок
+  c.fillStyle = 'rgba(255,255,255,0.4)';
+  c.beginPath(); c.ellipse(-r * 0.34, -r * 0.5, r * 0.2, r * 0.34, 0.5, 0, TAU); c.fill();
   c.restore();
 }
 function glazeGloss(c, surf, coat, C, cn, k) {
@@ -19110,6 +19148,44 @@ function drawGlaze(c, surf, st, opt) {
   const color = st.glazeColor;
   const k = opt.k != null ? opt.k : clamp(R / 125, 0.42, 1.15);
 
+  if (type === 'fondant') {
+    // smooth rolled icing: lays exactly on the edge and does not drip
+    const coat = surf.coatPath ? surf.coatPath(1.03) : shapePath(surf.shape, R * 1.03, surf.ky);
+    c.save(); c.translate(0, cy);
+    c.fillStyle = 'rgba(96,28,60,0.16)'; c.fill(movedPath(coat, 0, 6 * k + 1));
+    outlined(c, coat, color, darken(color, 0.36), 3.4 * k + 0.6);
+    c.save(); c.clip(coat);
+    const g = c.createLinearGradient(-BX * 0.5, -BY, BX * 0.5, BY);
+    g.addColorStop(0, lighten(color, 0.28)); g.addColorStop(0.5, color); g.addColorStop(1, darken(color, 0.1));
+    c.fillStyle = g; c.fillRect(-BX * 1.3, -BY * 1.4, BX * 2.6, BY * 2.8);
+    strokeP(c, scaledPath(coat, 0.93, 0.86), rgba(lighten(color, 0.5), 0.6), Math.max(2.4, 6 * k));
+    strokeP(c, scaledPath(coat, 0.86, 0.78), rgba(darken(color, 0.36), 0.25), Math.max(1.6, 3 * k));
+    c.fillStyle = 'rgba(255,255,255,0.5)';
+    c.beginPath(); c.ellipse(-BX * 0.38, -BY * 0.42, BX * 0.26, BY * 0.2, -0.22, 0, TAU); c.fill();
+    c.beginPath(); c.ellipse(BX * 0.36, -BY * 0.44, BX * 0.09, BY * 0.12, 0.3, 0, TAU); c.fill();
+    c.restore();
+    c.restore();
+    return;
+  }
+
+  if (type === 'whip') {
+    // whipped cream: soft coat on top and fluffy puffs around the edge, no drips
+    const coat = surf.coatPath ? surf.coatPath(0.985) : shapePath(surf.shape, R * 0.985, surf.ky);
+    c.save(); c.translate(0, cy);
+    outlined(c, coat, lighten(color, 0.2), darken(color, 0.3), 3 * k + 1);
+    c.save(); c.clip(coat);
+    const g = c.createLinearGradient(-BX, -BY, BX, BY);
+    g.addColorStop(0, 'rgba(255,255,255,0.6)'); g.addColorStop(0.45, 'rgba(255,255,255,0)'); g.addColorStop(1, rgba(darken(color, 0.3), 0.3));
+    c.fillStyle = g; c.fillRect(-BX * 1.2, -BY * 1.3, BX * 2.4, BY * 2.6);
+    c.restore();
+    c.restore();
+    const n = opt.creamN || (surf.shape === 'round' ? 10 : 9);
+    const pts = rimPoints(surf, n, 0.88, 0.6);
+    const rr2 = clamp(BY * 0.46, 9, 25) * (opt.creamN ? 0.72 : 1);
+    for (const p of pts) drawWhipSwirl(c, p.x, p.y + rr2 * 0.15, rr2, color);
+    return;
+  }
+
   if (type === 'cream') {
     const coat = surf.coatPath ? surf.coatPath(1.02) : shapePath(surf.shape, R * 1.02, surf.ky);
     c.save(); c.translate(0, cy);
@@ -19126,7 +19202,7 @@ function drawGlaze(c, surf, st, opt) {
     const n = opt.creamN || (surf.shape === 'round' ? 12 : 11);
     const pts = rimPoints(surf, n, 0.93, 0.62);
     const rr2 = clamp(BY * 0.5, 8, 24) * (opt.creamN ? 0.62 : 1);
-    for (const p of pts) drawRosette(c, p.x, p.y + rr2 * 0.15, rr2, color, true);
+    for (const p of pts) drawMeringueKiss(c, p.x, p.y + rr2 * 0.15, rr2, color);
     return;
   }
 
@@ -19157,6 +19233,67 @@ function drawGlaze(c, surf, st, opt) {
   c.restore();
   if (type === 'choc') glazeChoc(c, surf, coat, C, cn, k, seed);
   else glazeGloss(c, surf, coat, C, cn, k);
+}
+// взбитые сливки: пышное облачко из долек с завитком-пиком и глянцевыми бликами
+function drawWhipSwirl(c, x, y, r, color) {
+  c.save(); c.translate(x, y);
+  const out = darken(color, 0.32), shade = darken(color, 0.14);
+  c.fillStyle = 'rgba(96,28,60,0.15)'; c.beginPath(); c.ellipse(0, r * 0.32, r * 1.06, r * 0.56, 0, 0, TAU); c.fill();
+  const lobes = [[-r * 0.52, -r * 0.02, r * 0.62], [r * 0.52, -r * 0.02, r * 0.62], [0, -r * 0.5, r * 0.74]];
+  const peak = new Path2D();
+  peak.moveTo(-r * 0.3, -r * 0.86);
+  peak.bezierCurveTo(-r * 0.36, -r * 1.2, -r * 0.08, -r * 1.42, r * 0.28, -r * 1.4);
+  peak.bezierCurveTo(r * 0.1, -r * 1.22, r * 0.24, -r * 1.02, r * 0.42, -r * 0.78);
+  peak.closePath();
+  const lw = Math.max(2, r * 0.18);
+  c.fillStyle = out; c.strokeStyle = out; c.lineJoin = 'round'; c.lineWidth = lw;
+  c.stroke(peak); c.fill(peak);
+  for (const [lx, ly, lr] of lobes) { c.beginPath(); c.arc(lx, ly, lr, 0, TAU); c.fill(); c.stroke(); }
+  const g = c.createLinearGradient(-r, -r * 1.3, r * 0.8, r * 0.5); g.addColorStop(0, lighten(color, 0.34)); g.addColorStop(0.55, color); g.addColorStop(1, shade);
+  c.fillStyle = g; c.fill(peak);
+  for (const [lx, ly, lr] of lobes) { c.beginPath(); c.arc(lx, ly, lr, 0, TAU); c.fill(); }
+  // завитки внутри
+  c.strokeStyle = rgba(out, 0.5); c.lineWidth = Math.max(1.8, r * 0.15); c.lineCap = 'round';
+  c.beginPath(); c.arc(0, -r * 0.52, r * 0.46, 0.5, 3.6); c.stroke();
+  c.beginPath(); c.arc(-r * 0.5, -r * 0.04, r * 0.26, 1.0, 3.4); c.stroke();
+  // глянцевые блики
+  c.fillStyle = 'rgba(255,255,255,0.75)';
+  c.beginPath(); c.ellipse(-r * 0.44, -r * 0.3, r * 0.22, r * 0.12, -0.5, 0, TAU); c.fill();
+  c.beginPath(); c.ellipse(r * 0.12, -r * 1.16, r * 0.12, r * 0.2, 0.4, 0, TAU); c.fill();
+  c.fillStyle = 'rgba(255,255,255,0.45)';
+  c.beginPath(); c.ellipse(r * 0.52, -r * 0.16, r * 0.16, r * 0.09, 0.4, 0, TAU); c.fill();
+  c.restore();
+}
+function drawPieDrizzle(c, st) {
+  // pie is not flooded: the glaze is drizzled in thin wavy streams, so the lattice stays visible
+  const type = st.glazeType;
+  if (type === 'none') return;
+  // крем и сливки на пироге идут не линиями, а шапкой по краю (см. drawPie)
+  if (type === 'cream' || type === 'whip') return;
+  const color = st.glazeColor;
+  const C = glazeColors(type, color);
+  const cxp = 0, cyp = -80;
+  const rr = rng((st.seed + 733) >>> 0);
+  const wBase = ({ glaze: 5.6, choc: 8.6, caramel: 7.8, cream: 7.4, whip: 8.4, fondant: 6.4 }[type]) || 6;
+  c.save();
+  const clip = new Path2D(); clip.ellipse(cxp, cyp, 174, 41, 0, 0, TAU);
+  c.clip(clip);
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  const lines = (type === 'choc' || type === 'caramel') ? 4 : 3;
+  for (let j = 0; j < lines; j++) {
+    const y0 = cyp + (j - (lines - 1) / 2) * (lines > 3 ? 17 : 22) + (rr() - 0.5) * 6;
+    const amp = 8 + rr() * 5, wl = 70 + rr() * 26, ph = rr() * TAU, tilt = (rr() - 0.5) * 16;
+    const path = new Path2D();
+    for (let x = -186; x <= 186; x += 4) {
+      const y = y0 + tilt * (x / 186) + amp * Math.sin((x / wl) * TAU + ph);
+      if (x === -186) path.moveTo(x, y); else path.lineTo(x, y);
+    }
+    const w = wBase * (0.9 + rr() * 0.25);
+    strokeP(c, path, C.out, w + 4.2);
+    strokeP(c, path, lighten(C.mid, 0.06), w);
+    strokeP(c, movedPath(path, -0.4, -w * 0.22), rgba(C.hi, 0.75), Math.max(1.6, w * 0.3));
+  }
+  c.restore();
 }
 
 // ---------- sprinkles
@@ -19191,7 +19328,7 @@ function drawSprinkles(c, surf, st, opt) {
 
 // ---------- toppers
 let flames = [];
-const TOP_SCALE = { candles: 1, strawberry: 0.92, cherry: 0.92, macaron: 0.92, star: 0.9, flower: 0.86, marshmallow: 0.92 };
+const TOP_SCALE = { candles: 1, strawberry: 0.92, cherry: 0.92, macaron: 0.92, star: 0.9, flower: 0.86, marshmallow: 0.92, butterfly: 0.95, crystal: 0.95, beads: 0.95, apple: 0.95, balloon: 0.72, rainbow: 0.62, sparkle: 0.95 };
 function drawCandle(c, x, y, col, h, w) {
   h = h || 62; w = w || 14;
   const p = rrp(x - w / 2, y - h, w, h, w / 2.4);
@@ -19277,6 +19414,148 @@ function drawMarshmallow(c, x, y, s) {
   c.fillStyle = 'rgba(255,255,255,0.75)'; c.beginPath(); c.ellipse(-7, -23, 3.6, 9, 0.1, 0, TAU); c.fill();
   c.restore();
 }
+function drawButterfly(c, x, y, s) {
+  // Fluttershy: a little pastry butterfly with yellow and pink wings
+  s = s || 1; c.save(); c.translate(x, y); c.scale(s, s);
+  c.fillStyle = 'rgba(96,28,60,0.16)'; c.beginPath(); c.ellipse(0, 0, 18, 5.5, 0, 0, TAU); c.fill();
+  for (const side of [-1, 1]) {
+    c.save(); c.translate(side * 12, -32); c.rotate(side * 0.55);
+    const up = new Path2D(); up.ellipse(0, 0, 16, 12.5, 0, 0, TAU);
+    const g = c.createLinearGradient(-14, -12, 14, 12); g.addColorStop(0, '#fff3a8'); g.addColorStop(0.55, '#ffd45e'); g.addColorStop(1, '#ff9ecb');
+    c.fillStyle = g; c.fill(up); strokeP(c, up, '#c97a2a', 2.8);
+    c.fillStyle = '#5fd6c8'; c.beginPath(); c.arc(side * 4, -2, 3.6, 0, TAU); c.fill();
+    c.fillStyle = '#ff7fb5'; c.beginPath(); c.arc(side * -5, 4, 2.6, 0, TAU); c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.6)'; c.beginPath(); c.ellipse(side * 2, -6, 6, 2.8, -0.3, 0, TAU); c.fill();
+    c.restore();
+    c.save(); c.translate(side * 10, -14); c.rotate(side * 1.0);
+    const lo = new Path2D(); lo.ellipse(0, 0, 10.5, 8.5, 0, 0, TAU);
+    c.fillStyle = '#ffc4e0'; c.fill(lo); strokeP(c, lo, '#c97a2a', 2.6);
+    c.fillStyle = 'rgba(255,255,255,0.55)'; c.beginPath(); c.ellipse(-1, -2, 4, 2, 0, 0, TAU); c.fill();
+    c.restore();
+  }
+  const body = new Path2D(); body.ellipse(0, -21, 3.6, 15, 0, 0, TAU);
+  c.fillStyle = '#7a4a2a'; c.fill(body); strokeP(c, body, '#47260f', 2.2);
+  const hd = new Path2D(); hd.arc(0, -37, 4.6, 0, TAU);
+  c.fillStyle = '#7a4a2a'; c.fill(hd); strokeP(c, hd, '#47260f', 2.2);
+  c.strokeStyle = '#47260f'; c.lineWidth = 2; c.lineCap = 'round';
+  for (const sd of [-1, 1]) { c.beginPath(); c.moveTo(sd * 1.5, -40); c.quadraticCurveTo(sd * 6, -49, sd * 11, -48); c.stroke(); c.fillStyle = '#47260f'; c.beginPath(); c.arc(sd * 11, -48, 2.1, 0, TAU); c.fill(); }
+  c.restore();
+}
+function drawCrystal(c, x, y, s) {
+  // Rarity: a faceted sugar crystal
+  s = s || 1; c.save(); c.translate(x, y); c.scale(s, s);
+  c.fillStyle = 'rgba(96,28,60,0.16)'; c.beginPath(); c.ellipse(0, 0, 19, 5.5, 0, 0, TAU); c.fill();
+  const sil = new Path2D();
+  sil.moveTo(-11, -42); sil.lineTo(0, -48); sil.lineTo(11, -42); sil.lineTo(19, -23); sil.lineTo(0, -2); sil.lineTo(-19, -23); sil.closePath();
+  c.fillStyle = '#cbb6ff'; c.fill(sil);
+  const facet = (pts, col) => { const p = new Path2D(); p.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) p.lineTo(pts[i][0], pts[i][1]); p.closePath(); fillP(c, p, col, 1.4); };
+  facet([[-11, -42], [0, -48], [0, -23], [-6, -23]], '#f3ecff');
+  facet([[0, -48], [11, -42], [6, -23], [0, -23]], '#dcecff');
+  facet([[-11, -42], [-6, -23], [-19, -23]], '#d9c8ff');
+  facet([[11, -42], [19, -23], [6, -23]], '#b9d6ff');
+  facet([[-19, -23], [-6, -23], [0, -2]], '#a98cff');
+  facet([[-6, -23], [0, -23], [0, -2]], '#8e6bff');
+  facet([[0, -23], [6, -23], [0, -2]], '#b79bff');
+  facet([[6, -23], [19, -23], [0, -2]], '#9d7dff');
+  c.fillStyle = 'rgba(255,255,255,0.55)'; c.beginPath(); c.ellipse(-8, -34, 3.4, 8, 0.2, 0, TAU); c.fill();
+  strokeP(c, sil, '#5b3fb5', 3);
+  for (const [sx, sy, R] of [[-20, -40, 6], [17, -46, 4.4]]) {
+    c.fillStyle = '#ffffff'; c.beginPath();
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, r = i % 2 ? R * 0.28 : R; const px = sx + Math.cos(a) * r, py = sy + Math.sin(a) * r; if (i === 0) c.moveTo(px, py); else c.lineTo(px, py); }
+    c.closePath(); c.fill();
+  }
+  c.restore();
+}
+function drawBeads(c, x, y, s) {
+  // Pinkie Pie: three glossy candy beads
+  s = s || 1; c.save(); c.translate(x, y); c.scale(s, s);
+  c.fillStyle = 'rgba(96,28,60,0.16)'; c.beginPath(); c.ellipse(0, 0, 23, 6, 0, 0, TAU); c.fill();
+  const bs = [[-12, -12, 11.5, '#ff6fae', '#d92a78'], [12, -12, 11.5, '#5fc8ff', '#1f8fd8'], [0, -31, 12.5, '#ffd84d', '#d99a10']];
+  for (const [bx, by, r, col, dk] of bs) {
+    const g = c.createRadialGradient(bx - r * 0.35, by - r * 0.4, 1, bx, by, r + 2);
+    g.addColorStop(0, lighten(col, 0.65)); g.addColorStop(0.4, col); g.addColorStop(1, dk);
+    c.fillStyle = dk; c.beginPath(); c.arc(bx, by + 1.5, r + 1.6, 0, TAU); c.fill();
+    const bp = new Path2D(); bp.arc(bx, by, r, 0, TAU);
+    c.fillStyle = g; c.fill(bp); strokeP(c, bp, rgba(darken(dk, 0.3), 0.8), 2.2);
+    c.fillStyle = 'rgba(255,255,255,0.8)'; c.beginPath(); c.ellipse(bx - r * 0.35, by - r * 0.4, r * 0.3, r * 0.2, -0.6, 0, TAU); c.fill();
+  }
+  c.fillStyle = '#ffffff'; c.beginPath();
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, r = i % 2 ? 1.6 : 5.6; const px = -21 + Math.cos(a) * r, py = -34 + Math.sin(a) * r; if (i === 0) c.moveTo(px, py); else c.lineTo(px, py); }
+  c.closePath(); c.fill();
+  c.restore();
+}
+function drawApple(c, x, y, s) {
+  // Applejack: a shiny red apple
+  s = s || 1; c.save(); c.translate(x, y); c.scale(s, s);
+  c.fillStyle = 'rgba(96,28,60,0.16)'; c.beginPath(); c.ellipse(0, 0, 23, 6, 0, 0, TAU); c.fill();
+  const p = new Path2D();
+  p.moveTo(0, -4);
+  p.bezierCurveTo(-8, -12, -24, -12, -24, -30);
+  p.bezierCurveTo(-24, -46, -10, -50, 0, -44);
+  p.bezierCurveTo(10, -50, 24, -46, 24, -30);
+  p.bezierCurveTo(24, -12, 8, -12, 0, -4);
+  p.closePath();
+  const g = c.createRadialGradient(-8, -36, 2, -2, -28, 34); g.addColorStop(0, '#ff9a9a'); g.addColorStop(0.45, '#ec3550'); g.addColorStop(1, '#a8142e');
+  c.fillStyle = g; c.fill(p); strokeP(c, p, '#861028', 3);
+  c.strokeStyle = '#7a4a2a'; c.lineWidth = 3.4; c.lineCap = 'round';
+  c.beginPath(); c.moveTo(0, -44); c.quadraticCurveTo(1, -52, 5, -58); c.stroke();
+  c.save(); c.translate(9, -53); c.rotate(-0.5);
+  const leaf = new Path2D(); leaf.ellipse(0, 0, 10, 5.5, 0, 0, TAU);
+  c.fillStyle = '#63c75f'; c.fill(leaf); strokeP(c, leaf, '#2f8f3a', 2.2);
+  c.strokeStyle = 'rgba(47,143,58,0.7)'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(-7, 0); c.lineTo(7, 0); c.stroke();
+  c.restore();
+  c.fillStyle = 'rgba(255,255,255,0.6)'; c.beginPath(); c.ellipse(-11, -35, 4.6, 8.4, -0.45, 0, TAU); c.fill();
+  c.restore();
+}
+function drawBalloon(c, x, y, s) {
+  // Pinkie Pie: a bunch of party balloons
+  s = s || 1; c.save(); c.translate(x, y); c.scale(s, s);
+  c.fillStyle = 'rgba(96,28,60,0.14)'; c.beginPath(); c.ellipse(0, 0, 20, 5, 0, 0, TAU); c.fill();
+  const bs = [[-15, -44, 14, '#ff7fb5', '#d63f8a'], [15, -48, 14, '#5fc8ff', '#2a8fd6'], [0, -70, 15, '#ffd84d', '#d99a10']];
+  c.strokeStyle = 'rgba(130,70,100,0.75)'; c.lineWidth = 1.8; c.lineCap = 'round';
+  for (const [bx, by, r] of bs) { c.beginPath(); c.moveTo(bx, by + r * 1.22 + 6); c.quadraticCurveTo(bx * 0.4, (by + r * 1.22) * 0.5, 0, -4); c.stroke(); }
+  for (const [bx, by, r, col, dk] of bs) {
+    const g = c.createRadialGradient(bx - r * 0.35, by - r * 0.4, 1, bx, by, r + 4);
+    g.addColorStop(0, lighten(col, 0.6)); g.addColorStop(0.45, col); g.addColorStop(1, dk);
+    c.fillStyle = dk; const e = new Path2D(); e.ellipse(bx, by + 1.2, r + 1.6, r * 1.22 + 1.6, 0, 0, TAU); c.fill(e);
+    const e2 = new Path2D(); e2.ellipse(bx, by, r, r * 1.22, 0, 0, TAU);
+    c.fillStyle = g; c.fill(e2); strokeP(c, e2, rgba(darken(dk, 0.3), 0.8), 2.2);
+    c.fillStyle = dk; const kn = new Path2D(); kn.moveTo(bx - 4, by + r * 1.22 + 1); kn.lineTo(bx + 4, by + r * 1.22 + 1); kn.lineTo(bx, by + r * 1.22 + 7); kn.closePath(); c.fill(kn);
+    c.fillStyle = 'rgba(255,255,255,0.7)'; c.beginPath(); c.ellipse(bx - r * 0.36, by - r * 0.5, r * 0.22, r * 0.36, -0.5, 0, TAU); c.fill();
+  }
+  c.restore();
+}
+function drawRainbow(c, x, y, s) {
+  // Rainbow Dash: a little rainbow with clouds
+  s = s || 1; c.save(); c.translate(x, y); c.scale(s, s);
+  c.fillStyle = 'rgba(96,28,60,0.14)'; c.beginPath(); c.ellipse(0, 0, 44, 7, 0, 0, TAU); c.fill();
+  const cols = ['#ff5f8f', '#ff9a3c', '#ffd84d', '#5fd67a', '#4fb8ff', '#9c7bff'];
+  c.lineCap = 'butt';
+  cols.forEach((col, i) => { c.strokeStyle = col; c.lineWidth = 5.4; c.beginPath(); c.arc(0, -6, 50 - i * 5.6, Math.PI, 0); c.stroke(); });
+  for (const sd of [-1, 1]) {
+    const cx = sd * 48, cy = -6;
+    const cloud = [[0, 0, 13], [-12, 4, 10], [12, 4, 10], [-22, 7, 7], [22, 7, 7]];
+    c.fillStyle = '#cfe3ff'; for (const [dx, dy, r] of cloud) { c.beginPath(); c.arc(cx + dx, cy + dy + 2, r + 2.4, 0, TAU); c.fill(); }
+    c.fillStyle = '#ffffff'; for (const [dx, dy, r] of cloud) { c.beginPath(); c.arc(cx + dx, cy + dy, r, 0, TAU); c.fill(); }
+    c.fillStyle = 'rgba(200,225,255,0.8)'; c.beginPath(); c.ellipse(cx - 2, cy + 9, 18, 3.6, 0, 0, TAU); c.fill();
+  }
+  c.restore();
+}
+function drawSparkle(c, x, y, s) {
+  // Twilight Sparkle: a magic sparkle with little stars
+  s = s || 1; c.save(); c.translate(x, y); c.scale(s, s);
+  c.fillStyle = 'rgba(96,28,60,0.16)'; c.beginPath(); c.ellipse(0, 0, 19, 5.5, 0, 0, TAU); c.fill();
+  const mk = (cx, cy, R, inner, pts) => { const p = new Path2D(); starPath(p, R, inner, pts, 1, 0); const q = new Path2D(); q.addPath(p, new DOMMatrix().translate(cx, cy)); return q; };
+  for (const [sx, sy, R] of [[-16, -8, 10], [15, -12, 8], [8, -52, 6]]) {
+    const q = mk(sx, sy, R, 0.36, 4);
+    strokeP(c, q, '#e8a41c', R * 0.5); c.fillStyle = '#fff6b8'; c.fill(q);
+  }
+  const big = mk(0, -30, 24, 0.42, 4);
+  strokeP(c, big, '#a81e6a', 6.4);
+  const g = c.createLinearGradient(0, -56, 0, -6); g.addColorStop(0, '#ffb3e2'); g.addColorStop(0.5, '#ff5fb0'); g.addColorStop(1, '#d92a86'); c.fillStyle = g; c.fill(big);
+  c.fillStyle = 'rgba(255,255,255,0.65)'; c.fill(mk(-4, -36, 7, 0.42, 4));
+  c.restore();
+}
 function drawTopperItem(c, id, x, y, s, idx, off) {
   if (id === 'candles') { const col = ['#FF3D95', '#FFD01A', '#22A8FF', '#22D6A0', '#8E63FF', '#FF7F1A'][idx % 6]; const fl = drawCandle(c, x, y, col, 62 * s, 14 * s); if (off) { const cs = Math.cos(off.rot || 0), sn = Math.sin(off.rot || 0), sc = off.sc || 1; flames.push([off.x + (fl[0] * cs - fl[1] * sn) * sc, off.y + (fl[0] * sn + fl[1] * cs) * sc]); } else flames.push(fl); return; }
   if (id === 'strawberry') drawStrawberry(c, x, y, s);
@@ -19285,21 +19564,61 @@ function drawTopperItem(c, id, x, y, s, idx, off) {
   else if (id === 'star') drawStarTop(c, x, y, s);
   else if (id === 'flower') drawFlowerTop(c, x, y, s);
   else if (id === 'marshmallow') drawMarshmallow(c, x, y, s);
+  else if (id === 'butterfly') drawButterfly(c, x, y, s);
+  else if (id === 'crystal') drawCrystal(c, x, y, s);
+  else if (id === 'beads') drawBeads(c, x, y, s);
+  else if (id === 'apple') drawApple(c, x, y, s);
+  else if (id === 'balloon') drawBalloon(c, x, y, s);
+  else if (id === 'rainbow') drawRainbow(c, x, y, s);
+  else if (id === 'sparkle') drawSparkle(c, x, y, s);
 }
 function layoutToppers(surf, st, cfg, itemScale, lim) {
   const taken = [], placed = [];
   TOP_ORDER.forEach((id, idx) => {
     if (!st.toppers[id]) return;
+    if (id === 'beads') return; // бусинки идут по кругу, по краю — их рисует renderBeadsRing
     const count = cfg[id] || 0; if (!count) return;
-    const md = (cfg.md || 50) * itemScale * (id === 'candles' ? 1.12 : 0.9) * (surf.R / 110 < 0.75 ? 0.8 : 1);
+    const md = (cfg.md || 50) * itemScale * (id === 'candles' ? 1.12 : 0.9) * (surf.R / 110 < 0.75 ? 0.8 : 1) * (TOP_WIDE[id] || 1);
     const slots = evenSlots(surf, count, md, ((st.seed % 9973) + idx * 137) >>> 0, taken, lim || 0.84);
     for (const sl of slots) { const ly = surf.lift ? surf.lift(sl.x, sl.y) : 0; taken.push(sl); placed.push({ id, x: sl.x, y: sl.y - ly, s: itemScale * TOP_SCALE[id], idx }); }
   });
   placed.sort((a, b) => a.y - b.y);
   return placed;
 }
+const BEAD_COLORS = [['#ff6fae', '#d92a78'], ['#5fc8ff', '#1f8fd8'], ['#ffd84d', '#d99a10'], ['#b79bff', '#6f4fd8'], ['#6fe3a8', '#1fa87a'], ['#ff9a5a', '#d9631f']];
+function drawSingleBead(c, x, y, r, col, dk) {
+  c.save();
+  c.fillStyle = 'rgba(96,28,60,0.18)'; c.beginPath(); c.ellipse(x + r * 0.12, y + r * 0.36, r * 1.02, r * 0.5, 0, 0, TAU); c.fill();
+  c.fillStyle = dk; c.beginPath(); c.arc(x, y + r * 0.1, r + Math.max(1.4, r * 0.16), 0, TAU); c.fill();
+  const g = c.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.08, x, y, r * 1.15);
+  g.addColorStop(0, lighten(col, 0.72)); g.addColorStop(0.42, col); g.addColorStop(1, dk);
+  const bp = new Path2D(); bp.arc(x, y, r, 0, TAU);
+  c.fillStyle = g; c.fill(bp);
+  c.strokeStyle = rgba(darken(dk, 0.25), 0.75); c.lineWidth = Math.max(1.2, r * 0.18); c.stroke(bp);
+  c.fillStyle = 'rgba(255,255,255,0.85)'; c.beginPath(); c.ellipse(x - r * 0.34, y - r * 0.38, r * 0.3, r * 0.2, -0.6, 0, TAU); c.fill();
+  c.restore();
+}
+// бусинки: ровное кольцо по краю поверхности десерта
+function renderBeadsRing(c, surf, opt) {
+  opt = opt || {};
+  const lim = opt.lim != null ? opt.lim : 0.84;
+  const rel = clamp(opt.rel != null ? opt.rel : Math.max(lim, 0.78) + 0.04, 0.45, 0.92);
+  const baseR = clamp(Math.sqrt(Math.abs(surf.BX * surf.BY)) * 0.105, 4.6, 13) * (opt.scale || 1);
+  const perim = TAU * Math.sqrt((surf.BX * surf.BX + surf.BY * surf.BY) / 2) * rel;
+  const n = clamp(Math.round(perim / (baseR * 2.15)), 7, 40);
+  const pts = rimPoints(surf, n, rel, 0.4);
+  pts.forEach((p, i) => {
+    const rr = rng(((opt.seed || 7) + i * 977) >>> 0);
+    const r = baseR * (0.9 + rr() * 0.2);
+    const col = BEAD_COLORS[i % BEAD_COLORS.length];
+    drawSingleBead(c, p.x, p.y - (surf.lift ? surf.lift(p.x, p.y) : 0), r, col[0], col[1]);
+  });
+}
 function renderToppers(c, surf, st, cfg, itemScale, lim, off) {
-  const items = layoutToppers(surf, st, cfg, itemScale, lim);
+  lim = lim || 0.84;
+  const beads = !!st.toppers.beads;
+  if (beads) renderBeadsRing(c, surf, { lim, seed: ((st.seed % 9973) + 31) >>> 0 });
+  const items = layoutToppers(surf, st, cfg, itemScale, beads ? Math.max(0.34, Math.min(lim, 0.82) - 0.14) : lim);
   for (const it of items) drawTopperItem(c, it.id, it.x, it.y, it.s, it.idx, off);
   return items.length;
 }
@@ -19404,12 +19723,17 @@ function drawCake(c, st) {
       c.save(); c.translate(0, y + 4); fillP(c, sp, 'rgba(96,28,60,0.14)', 3); c.restore();
     }
     drawTier(c, st.shape, R, y - h, h, fv);
+    // у многоярусного торта поливка идёт по краю каждого яруса, не только верхнего
+    if (k < n - 1 && st.glazeType !== 'none') {
+      const gs = makeSurf(st.shape, R, y - h);
+      drawGlaze(c, gs, st, { seedOff: 131 * (k + 1) });
+    }
     y -= h; topR = R;
   }
   const surf = makeSurf(st.shape, topR, y);
   drawGlaze(c, surf, st);
   drawSprinkles(c, surf, st);
-  renderToppers(c, surf, st, TOP_CFG.cake, 1, st.glazeType === 'cream' ? 0.8 : 0.86);
+  renderToppers(c, surf, st, TOP_CFG.cake, 1, (st.glazeType === 'cream' || st.glazeType === 'whip') ? 0.78 : 0.86);
 }
 
 function drawPie(c, st) {
@@ -19470,9 +19794,19 @@ function drawPie(c, st) {
     c.fillStyle = 'rgba(255,255,255,0.35)'; c.beginPath(); c.ellipse(x - r * 0.3, y - r * 0.38, r * 0.34, r * 0.2, -0.5, 0, TAU); c.fill();
   }
   const surf = makeSurf('round', 176, cyRim - 3, { ky: 0.25 });
-  drawGlaze(c, surf, st, { k: 0.95 });
+  drawPieDrizzle(c, st);
+  if (st.glazeType === 'cream' || st.glazeType === 'whip') {
+    // крем-безе или сливки шапкой по краю пирога, начинка и решётка остаются видны
+    const rimS = makeSurf('round', 182, cyRim, { ky: 0.26 });
+    const pts = rimPoints(rimS, st.glazeType === 'cream' ? 15 : 14, 0.94, 0.6);
+    const rr2 = clamp(rimS.BY * 0.42, 13, 22);
+    for (const p of pts) {
+      if (st.glazeType === 'cream') drawMeringueKiss(c, p.x, p.y - 2, rr2, st.glazeColor);
+      else drawWhipSwirl(c, p.x, p.y - 2, rr2, st.glazeColor);
+    }
+  }
   drawSprinkles(c, surf, st, { cap: 40 });
-  renderToppers(c, surf, st, TOP_CFG.pie, 1, st.glazeType === 'cream' ? 0.76 : 0.82);
+  renderToppers(c, surf, st, TOP_CFG.pie, 1, (st.glazeType === 'cream' || st.glazeType === 'whip') ? 0.76 : 0.82);
 }
 
 function drawCupcakeBase(c, idx, st, fv) {
@@ -19515,12 +19849,22 @@ function drawCupcakeBase(c, idx, st, fv) {
 function cupcakeTopSurf(st) {
   const ft = st.glazeType;
   if (ft === 'none') return makeSurf('round', 62, -102, { ky: 0.3 });
-  if (ft === 'cream') return makeSurf('round', 40, -158, { ky: 0.34 });
+  if (ft === 'cream' || ft === 'whip') return makeSurf('round', 40, -158, { ky: 0.34 });
   return makeSurf('round', 72, -120, { ky: 0.36 });
 }
 function drawCupcakeFrosting(c, idx, st) {
   const ft = st.glazeType, gc = st.glazeColor;
   if (ft === 'cream') {
+    // крем-безе на кексе: колечко из матовых безешек и одна большая сверху
+    const ring = [];
+    for (let i = 0; i < 7; i++) { const a = i / 7 * TAU + 0.35; ring.push([Math.cos(a) * 44, -104 + Math.sin(a) * 16, 21]); }
+    ring.sort((a, b) => a[1] - b[1]);
+    for (const [x, y, r] of ring) drawMeringueKiss(c, x, y, r, gc);
+    drawMeringueKiss(c, 0, -132, 32, gc);
+    return;
+  }
+  if (ft === 'whip') {
+    // взбитые сливки на кексе: высокий пышный завиток
     const blobs = [[-104, 70, 25], [-128, 56, 25], [-150, 41, 23], [-169, 26, 20]];
     const out = darken(gc, 0.36);
     c.fillStyle = out; c.strokeStyle = out; c.lineJoin = 'round'; c.lineWidth = 6;
@@ -19553,8 +19897,12 @@ function drawCupcakes(c, st) {
     drawSprinkles(c, surf, st, { cap: 9, dens: 400, mdMul: 0.9 });
     if (active.length) {
       const id = active[i % active.length];
-      const [tx, ty] = surf.pt(0, 0.14);
-      drawTopperItem(c, id, tx, ty + 2, 0.8, i, { x: xs[i], y: 0 });
+      if (id === 'beads') {
+        renderBeadsRing(c, makeSurf('round', 68, -100, { ky: 0.36 }), { rel: 0.86, seed: ((st.seed % 9973) + i * 53 + 11) >>> 0 });
+      } else {
+        const [tx, ty] = surf.pt(0, 0.14);
+        drawTopperItem(c, id, tx, ty + 2, 0.8, i, { x: xs[i], y: 0 });
+      }
     }
     c.restore();
   }
@@ -19574,32 +19922,37 @@ function eclairBodyPath() {
   p.closePath();
   return p;
 }
-// the whole top of the choux bun: from the back edge to the front edge at about mid height
+// поливка закрывает только верхнюю часть эклера (примерно до середины боков),
+// чтобы снизу было видно тесто
 function eclairTopPath() {
   const p = new Path2D();
-  p.moveTo(-116, -26);
-  p.bezierCurveTo(-125, -38, -124, -52, -108, -57);
-  p.bezierCurveTo(-98, -71, -70, -75, -52, -65);
-  p.bezierCurveTo(-36, -77, -4, -77, 10, -65);
-  p.bezierCurveTo(28, -77, 58, -75, 72, -65);
-  p.bezierCurveTo(96, -73, 126, -48, 121, -26);
-  p.bezierCurveTo(118, -16, 108, -10, 94, -9);
-  p.bezierCurveTo(50, -2, -56, -2, -94, -10);
-  p.bezierCurveTo(-104, -12, -113, -18, -116, -26);
+  p.moveTo(-110, -46);
+  p.bezierCurveTo(-122, -54, -116, -68, -102, -70);
+  p.bezierCurveTo(-92, -78, -68, -78, -52, -68);
+  p.bezierCurveTo(-36, -80, -4, -80, 10, -68);
+  p.bezierCurveTo(28, -80, 58, -78, 72, -68);
+  p.bezierCurveTo(96, -76, 126, -56, 120, -42);
+  p.bezierCurveTo(116, -36, 100, -35, 84, -36);
+  p.bezierCurveTo(46, -39, -54, -39, -88, -38);
+  p.bezierCurveTo(-102, -38, -108, -40, -110, -46);
   p.closePath();
   return p;
 }
-function eclairGrown(grow) { const m = new DOMMatrix().translate(0, -40).scale(grow, grow).translate(0, 40); const p = new Path2D(); p.addPath(eclairTopPath(), m); return p; }
 function eclairSurf() {
-  const s = makeSurf('round', 118, -40, { ky: 0.3 });
-  s.BX = 108; s.BY = 26; s.path = eclairTopPath();
+  const cy = -57;
+  const s = makeSurf('round', 118, cy, { ky: 0.3 });
+  s.BX = 104; s.BY = 22;
+  // верхушка эклера в локальных координатах поверхности (центр в cy):
+  // так поливка, посыпка и украшения ложатся на одну и ту же поверхность
+  s.path = movedPath(eclairTopPath(), 0, -cy);
   s.pt = (u, v) => [u * s.BX, s.cy + v * s.BY];
   s.contains = (x, y) => scratch.isPointInPath(s.path, x, y - s.cy);
-  s.coatPath = eclairGrown; s.edgePath = eclairGrown;
-  s.edgeBX = (g) => 126 * g; s.edgeBY = (g) => 46 * g;
+  s.coatPath = (g) => scaledPath(s.path, g, g);
+  s.edgePath = (g) => scaledPath(s.path, g, g);
+  s.edgeBX = (g) => 128 * g; s.edgeBY = (g) => 26 * g;
   return s;
 }
-function drawEclairOne(c, fv, st, deco, off) {
+function drawEclairOne(c, fv, st, off) {
   const outCol = darken(fv.d, 0.55);
   const body = eclairBodyPath();
   contactShadow(c, 112, 13, 0.2, 6);
@@ -19631,19 +19984,20 @@ function drawEclairOne(c, fv, st, deco, off) {
   c.restore();
   strokeP(c, body, outCol, 3.4);
   const surf = eclairSurf();
-  drawGlaze(c, surf, st, { k: 0.8, creamN: 5 });
-  if (!deco) return;
-  drawSprinkles(c, surf, st, { cap: 16, mdMul: 0.9, scale: 0.9 });
-  renderToppers(c, surf, st, TOP_CFG.eclair, 0.82, 0.8, off);
+  const stX = Object.assign({}, st, { seed: ((st.seed + ((off && off.seedOff) || 0)) % 99991) >>> 0 });
+  drawGlaze(c, surf, stX, { k: 0.62, creamN: 5 });
+  drawSprinkles(c, surf, stX, { cap: 26, dens: 300, mdMul: 0.76, scale: 0.95 });
+  renderToppers(c, surf, stX, TOP_CFG.eclair, 0.8, 0.8, off);
 }
 function drawEclair(c, st) {
+  // both eclairs are decorated: the back one gets its own sprinkle and topper layout
   const fv = flav(st.flavor);
-  contactShadow(c, 226, 30, 0.2, 6);
-  c.save(); c.translate(-18, -62); c.rotate(-0.07); c.scale(0.84, 0.84);
-  drawEclairOne(c, fv, st, false, null);
+  contactShadow(c, 250, 34, 0.2, 6);
+  c.save(); c.translate(-26, -80); c.rotate(-0.07); c.scale(1.02, 1.02);
+  drawEclairOne(c, fv, st, { x: -26, y: -80, rot: -0.07, sc: 1.02, seedOff: 211 });
   c.restore();
-  c.save(); c.translate(8, -8); c.rotate(0.035); c.scale(0.94, 0.94);
-  drawEclairOne(c, fv, st, true, { x: 8, y: -8, rot: 0.035, sc: 0.94 });
+  c.save(); c.translate(10, -4); c.rotate(0.035); c.scale(1.14, 1.14);
+  drawEclairOne(c, fv, st, { x: 10, y: -4, rot: 0.035, sc: 1.14, seedOff: 0 });
   c.restore();
 }
 
@@ -19665,25 +20019,34 @@ function bunDomePath(R, BY, Dh, grow) {
   return p;
 }
 function drawBun(c, st) {
-  // cinnamon roll: a puffy dome (higher in the middle), spiral on top, swirl bands on the side
+  // cinnamon roll: one coil starts in the middle of the top, winds out to the rim and goes down the side wall
   const fv = flav(st.flavor);
-  const R = 128, ky = 0.34, BY = R * ky, Dh = 48, sideH = 80, topY = 8 - BY - sideH;
+  const R = 128, ky = 0.34, BY = R * ky, Dh = 44, sideH = 80, topY = 8 - BY - sideH;
   const rim = shapePath('round', R, ky);
   const lw = 3.8, outCol = darken(fv.d, 0.55);
   const dome = bunDomePath(R, BY, Dh, 1);
-  const domePt = (a, rr) => { const u = Math.cos(a) * rr, v = Math.sin(a) * rr; return [u * R, v * BY - Dh * Math.max(0, 1 - rr * rr)]; };
   const grooveCol = fv.rainbow ? '#B03A7A' : darken(fv.d, 0.14);
   const ridgeCol = fv.rainbow ? '#FFFFFF' : lighten(fv.c, 0.62);
-  const spiralStroke = (w, col, al, rrOff) => {
-    c.save(); c.clip(dome); c.globalAlpha = al; c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round'; c.lineJoin = 'round';
-    c.beginPath();
-    const steps = 180, turns = 2.4;
-    for (let i = 0; i <= steps; i++) {
-      const t = i / steps, a = 0.5 + t * TAU * turns, rr = 0.07 + t * 0.9 + (rrOff || 0);
-      const [x, y] = domePt(a, rr);
-      if (i === 0) c.moveTo(x, y); else c.lineTo(x, y);
+  const turns = 2.25, aEnd = -Math.PI / 2;
+  const coil = new Path2D();
+  {
+    const N1 = 160, N2 = 60;
+    for (let i = 0; i <= N1; i++) {
+      const q = i / N1, rho = R * (0.1 + 0.9 * q), a = aEnd - TAU * turns * (1 - q);
+      const x = rho * Math.sin(a), y = rho * ky * Math.cos(a) - Dh * (1 - (rho / R) * (rho / R));
+      if (i === 0) coil.moveTo(x, y); else coil.lineTo(x, y);
     }
-    c.stroke(); c.restore();
+    // side wall: from the left rim, around the front, down to the base
+    const span = Math.PI + 0.02;
+    for (let i = 1; i <= N2; i++) {
+      const t = i / N2, a = aEnd + span * t;
+      coil.lineTo(R * Math.sin(a), BY * Math.cos(a) + sideH * t);
+    }
+  }
+  const coilStroke = (clipPath, w, col, al, dy, dx) => {
+    c.save(); c.clip(clipPath); c.globalAlpha = al; c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round'; c.lineJoin = 'round';
+    c.stroke(dx || dy ? movedPath(coil, dx || 0, dy || 0) : coil);
+    c.restore();
   };
   contactShadow(c, 146, 30, 0.2, 8);
   const sil = extrudeSil(shapeColumns(rim, R, BY), sideH);
@@ -19699,19 +20062,11 @@ function drawBun(c, st) {
     g.addColorStop(0, lighten(fv.c, 0.12)); g.addColorStop(0.35, fv.c); g.addColorStop(1, darken(fv.c, 0.22));
     c.fillStyle = g; c.fillRect(-R * 1.1, -BY * 1.1, R * 2.2, 2 * BY + sideH + 12);
   }
-  // swirl bands wrap around the front of the roll
-  c.lineCap = 'round';
-  for (let j = 0; j < 3; j++) {
-    const yy = BY + 4 + j * 26, ry = R * 0.56;
-    c.strokeStyle = fv.rainbow ? 'rgba(255,255,255,0.7)' : rgba(darken(fv.d, 0.08), 0.9);
-    c.lineWidth = 12;
-    c.beginPath(); c.ellipse(0, yy + ry, R * 1.34, ry, 0, Math.PI * 1.17, Math.PI * 1.83); c.stroke();
-    c.strokeStyle = fv.rainbow ? 'rgba(255,255,255,0.92)' : rgba(ridgeCol, 0.9);
-    c.lineWidth = 4.2;
-    c.beginPath(); c.ellipse(0, yy + ry - 5, R * 1.34, ry, 0, Math.PI * 1.19, Math.PI * 1.81); c.stroke();
-  }
-  sideShade(c, sil, R, -BY, BY + sideH, BY + sideH);
   c.restore();
+  // the coil on the side wall: the same path goes over the rim into the top spiral
+  coilStroke(sil, 19, grooveCol, 0.95, 0);
+  coilStroke(sil, 5.5, ridgeCol, 0.9, -6, -1.5);
+  sideShade(c, sil, R, -BY, BY + sideH, BY + sideH);
   // dome top
   if (fv.rainbow) {
     c.fillStyle = '#FFF2F8'; c.fill(dome);
@@ -19730,9 +20085,9 @@ function drawBun(c, st) {
   c.fillStyle = 'rgba(255,255,255,0.34)';
   c.beginPath(); c.ellipse(-R * 0.2, -Dh - BY * 0.35, R * 0.34, BY * 0.34, -0.12, 0, TAU); c.fill();
   c.restore();
-  // cinnamon spiral groove + dough ridge
-  spiralStroke(19, grooveCol, 0.95, 0);
-  spiralStroke(6, ridgeCol, 0.9, -0.055);
+  // the same coil continues as the spiral on the top face
+  coilStroke(dome, 19, grooveCol, 0.95, 0);
+  coilStroke(dome, 5.5, ridgeCol, 0.9, -6, -1.5);
   strokeP(c, dome, outCol, 3.4);
   c.restore();
   const surf = makeSurf('round', R, topY, { ky });
@@ -19745,12 +20100,12 @@ function drawBun(c, st) {
   if (st.glazeType === 'glaze' || st.glazeType === 'choc' || st.glazeType === 'caramel') {
     // keep the swirl readable through the glaze
     c.save(); c.translate(0, topY);
-    spiralStroke(15, grooveCol, 0.28, 0);
-    spiralStroke(6, '#FFFFFF', 0.34, -0.055);
+    coilStroke(dome, 15, grooveCol, 0.28, 0);
+    coilStroke(dome, 6, '#FFFFFF', 0.34, -6, -1.5);
     c.restore();
   }
   drawSprinkles(c, surf, st, { cap: 28 });
-  renderToppers(c, surf, st, TOP_CFG.bun, 0.86, st.glazeType === 'cream' ? 0.6 : 0.72);
+  renderToppers(c, surf, st, TOP_CFG.bun, 0.86, (st.glazeType === 'cream' || st.glazeType === 'whip') ? 0.6 : 0.72);
 }
 
 function renderDessert(c, st) {
@@ -19972,22 +20327,17 @@ function drawBake(c, t) {
   const warm = clamp(0.35 + 0.4 * p + 0.08 * Math.sin(t * 6), 0, 1);
   glow.addColorStop(0, 'rgba(255,' + (130 + (p * 50 | 0)) + ',60,' + warm + ')'); glow.addColorStop(1, 'rgba(255,120,40,0)');
   c.fillStyle = glow; c.fillRect(342, 234, 316, 226);
-  c.strokeStyle = 'rgba(255,170,80,0.75)'; c.lineWidth = 7; c.lineCap = 'round';
-  for (let i = 0; i < 3; i++) { c.beginPath(); c.moveTo(384, 420 + i * 13); c.lineTo(420, 420 + i * 13); c.stroke(); c.beginPath(); c.moveTo(580, 420 + i * 13); c.lineTo(616, 420 + i * 13); c.stroke(); }
-  const fv = flav(state.flavor); const rise = p * 34; const sc = 0.72 + 0.28 * p;
-  c.save(); c.translate(500, 446 - rise); c.scale(sc, sc);
-  c.fillStyle = '#fff'; c.beginPath(); c.ellipse(0, 14, 108, 20, 0, 0, TAU); c.fill();
-  for (let k = 0; k < 2; k++) {
-    const R = 76 - k * 15, y0 = -(k + 1) * 30;
-    c.fillStyle = fv.rainbow ? RAINBOW[(k * 2 + 1) % 6] : (k ? fv.c : fv.d);
-    c.beginPath(); c.ellipse(0, y0 + 30, R, R * 0.36, 0, 0, Math.PI); c.fill();
-    c.fillRect(-R, y0, R * 2, 30);
-    c.fillStyle = fv.rainbow ? RAINBOW[(k * 2) % 6] : (k ? fv.l : fv.c); c.beginPath(); c.ellipse(0, y0, R, R * 0.36, 0, 0, TAU); c.fill();
-  }
-  if (state.glazeType !== 'none') {
-    c.fillStyle = state.glazeColor; c.beginPath(); c.ellipse(0, -64, 64, 20, 0, 0, TAU); c.fill();
-    for (const dx of [-40, -12, 18, 44]) { const dd = 12 + 10 * Math.abs(Math.sin(dx * 0.2)); c.fillRect(dx - 4, -54, 8, dd); c.beginPath(); c.arc(dx, -54 + dd, 4.5, 0, TAU); c.fill(); }
-  }
+  // the oven shows exactly what is being baked: cake, pie, cupcakes, eclairs or a bun
+  const pv = defaultState(state.kind);
+  pv.shape = state.shape; pv.layers = state.layers; pv.flavor = state.flavor; pv.seed = state.seed;
+  pv.glazeType = 'none'; pv.sprinkle = 'none'; pv.toppers = {};
+  const sizes = { cake: [330, 70 + [0, 58, 112, 162][clamp(pv.layers, 1, 3)]], pie: [436, 150], cupcakes: [536, 220], eclair: [340, 210], bun: [286, 208] };
+  const sz = sizes[pv.kind] || sizes.cake;
+  const baseSc = Math.min(288 / sz[0], 196 / sz[1]);
+  pv.seed += 5;
+  const rise = p * 20, sc = baseSc * (0.82 + 0.18 * p);
+  c.save(); c.translate(500, 450 - rise); c.scale(sc, sc);
+  renderDessert(c, pv);
   c.restore();
   c.fillStyle = 'rgba(255,255,255,0.14)'; c.beginPath(); c.moveTo(380, 234); c.lineTo(470, 234); c.lineTo(390, 460); c.lineTo(342, 460); c.closePath(); c.fill();
   c.restore();
@@ -20059,6 +20409,7 @@ const sfx = {
 
 // ---------- state machine
 let mixG = null, bake = null;
+let openGuard = 0;   // короткая пауза после открытия: тап, которым открыли пекарню, не должен выбрать десерт
 let phase = 'choose';
 let state = null;
 let activeTab = 'base';
@@ -20100,16 +20451,19 @@ function finishBake() {
   sfx.ding(); spawnSparkles(500, 420, 16);
   phase = 'decorate'; updateUI();
 }
+const pinkieBtn = $('btnPinkie');
+function updatePinkieBtn() { pinkieBtn.textContent = pinkieShown ? 'Спрятать Пинки Пай' : 'Показать Пинки Пай'; }
 function finishDish() {
   if (phase !== 'decorate') return;
   sfx.success(); spawnConfetti(85); spawnSparkles(500, 430, 20);
+  pinkieShown = true; nextPinkiePhrase(); updatePinkieBtn();
   phase = 'done'; updateUI();
 }
 function randomizeState() {
   state.shape = pick(SHAPES).id;
   state.layers = state.kind === 'cake' ? pick([1, 2, 3]) : 1;
   state.flavor = pick(FLAVORS).id;
-  state.glazeType = pick(['glaze', 'glaze', 'choc', 'caramel', 'cream']);
+  state.glazeType = pick(['glaze', 'glaze', 'choc', 'caramel', 'cream', 'whip', 'fondant']);
   state.glazeColor = pick(paletteFor(state.glazeType));
   state.sprinkle = pick(SPRINKLES.slice(1)).id;
   state.toppers = {};
@@ -20160,8 +20514,19 @@ function thumbGlaze(type) {
     const col0 = state ? state.glazeColor : '#FF6FAE';
     const cx = s / 2, cy = s / 2 - 6, rx = 27, ry = 13;
     if (type === 'none') { c.strokeStyle = '#f0a6c8'; c.lineWidth = 3.5; c.setLineDash([6, 5]); c.beginPath(); c.ellipse(cx, s / 2, 24, 13, 0, 0, TAU); c.stroke(); c.setLineDash([]); c.fillStyle = '#f0a6c8'; c.font = '900 26px system-ui'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('–', cx, s / 2 - 2); return; }
-    if (type === 'cream') { drawRosette(c, cx - 14, s / 2 + 13, 11, '#ffd0e4', true); drawRosette(c, cx + 14, s / 2 + 11, 11, '#ffd0e4', true); drawRosette(c, cx, s / 2 - 3, 12, '#ffd0e4', true); return; }
-    const col = type === 'choc' ? (CHOC_PALETTE.indexOf(col0) >= 0 ? col0 : '#8a5a36') : type === 'caramel' ? (CARAMEL_PALETTE.indexOf(col0) >= 0 ? col0 : '#ee9a2e') : col0;
+    const pal = paletteFor(type);
+    const col = pal.indexOf(col0) >= 0 ? col0 : pal[0];
+    if (type === 'cream') { drawMeringueKiss(c, cx - 13, s / 2 + 14, 10, col); drawMeringueKiss(c, cx + 13, s / 2 + 12, 10, col); drawMeringueKiss(c, cx, s / 2 - 2, 12, col); return; }
+    if (type === 'whip') { drawWhipSwirl(c, cx - 13, s / 2 + 12, 11, col); drawWhipSwirl(c, cx + 13, s / 2 + 10, 11, col); drawWhipSwirl(c, cx, s / 2 - 4, 13, col); return; }
+    if (type === 'fondant') {
+      const cap = new Path2D(); cap.ellipse(cx, cy + 2, rx + 3, ry + 2, 0, 0, TAU);
+      const inner = new Path2D(); inner.ellipse(cx, cy + 2, rx - 2, ry - 2, 0, 0, TAU);
+      c.fillStyle = 'rgba(96,28,60,0.16)'; c.fill(movedPath(cap, 0, 5));
+      outlined(c, cap, col, darken(col, 0.36), 3);
+      c.fillStyle = 'rgba(255,255,255,0.5)'; c.beginPath(); c.ellipse(cx - 9, cy - 1, 11, 3.4, -0.2, 0, TAU); c.fill();
+      strokeP(c, inner, rgba(lighten(col, 0.45), 0.7), 2.6);
+      return;
+    }
     const C = glazeColors(type, col);
     const P = GLAZE_P[type];
     const drops = type === 'glaze' ? [[-17, 14], [-6, 22], [6, 15], [18, 24]] : type === 'choc' ? [[-15, 18], [0, 24], [16, 17]] : [[-15, 34], [4, 21], [18, 28]];
@@ -20199,7 +20564,7 @@ function thumbSprinkle(type) {
 function thumbTopper(id) {
   return (c, s) => {
     if (id === 'candles') { drawCandle(c, 20, 62, '#ff5fa2', 40, 9); drawCandle(c, 36, 62, '#ffd84d', 46, 9); drawCandle(c, 52, 62, '#8fd3ff', 40, 9); return; }
-    const map = { strawberry: 0.95, cherry: 0.9, macaron: 1.0, star: 0.88, flower: 0.85, marshmallow: 0.92 };
+    const map = { strawberry: 0.95, cherry: 0.9, macaron: 1.0, star: 0.88, flower: 0.85, marshmallow: 0.92, butterfly: 1.0, crystal: 0.95, beads: 1.0, apple: 1.0, balloon: 0.6, rainbow: 0.55, sparkle: 0.95 };
     drawTopperItem(c, id, s / 2, s - 9, map[id] || 0.9, 0);
   };
 }
@@ -20235,7 +20600,9 @@ const GLAZE_NOTES = {
   glaze: 'Глазурь гладкая и блестящая, с тонкими потёками.',
   choc: 'Шоколад густой и матовый, с шоколадной стружкой.',
   caramel: 'Карамель янтарная и тягучая, с длинными потёками.',
-  cream: 'Крем мягкий, матовый, с розочками по краю.',
+  cream: 'Крем как безе: матовые капельки с острым носиком по краю.',
+  whip: 'Сливки — пышные облачка с завитком и глянцем, не текут.',
+  fondant: 'Помадка ложится ровно по краям и не течёт.',
   none: 'Без поливки.',
 };
 function buildGrid() {
@@ -20270,7 +20637,7 @@ function buildGrid() {
     })));
     const note = document.createElement('div'); note.className = 'note'; note.textContent = GLAZE_NOTES[state.glazeType] || '';
     if (state.glazeType !== 'none') {
-      const r2 = addSection(state.glazeType === 'choc' ? 'Какой шоколад' : state.glazeType === 'caramel' ? 'Оттенок карамели' : 'Цвет поливки');
+      const r2 = addSection(state.glazeType === 'choc' ? 'Какой шоколад' : state.glazeType === 'caramel' ? 'Оттенок карамели' : state.glazeType === 'cream' ? 'Цвет крема' : state.glazeType === 'whip' ? 'Цвет сливок' : state.glazeType === 'fondant' ? 'Цвет помадки' : 'Цвет поливки');
       const sw = document.createElement('div'); sw.className = 'swatch-row';
       paletteFor(state.glazeType).forEach((col) => {
         const b = document.createElement('button'); b.type = 'button'; b.className = 'swatch' + (state.glazeColor === col ? ' active' : ''); b.style.background = col; b.setAttribute('aria-label', 'Цвет');
@@ -20290,7 +20657,7 @@ function buildGrid() {
       state.toppers[t.id] = !state.toppers[t.id]; if (!state.toppers[t.id]) delete state.toppers[t.id];
       onChange(state.toppers[t.id] ? 'pop' : 'tap');
     })));
-    const note = document.createElement('div'); note.className = 'note'; note.textContent = state.kind === 'cupcakes' ? 'На каждый кекс — по одному украшению.' : 'Украшения расставляются по всему десерту.'; gridEl.appendChild(note);
+    const note = document.createElement('div'); note.className = 'note'; note.textContent = (state.kind === 'cupcakes' ? 'На каждый кекс — по одному украшению. ' : 'Украшения расставляются по всему десерту. ') + 'Для пони есть свои: бабочки, кристаллики, бусинки, яблочки, шарики, радуга и искорка.'; gridEl.appendChild(note);
   }
 }
 function buildKindGrid() {
@@ -20320,20 +20687,38 @@ function rebuildDessert() {
   dc.restore();
   dessertDirty = false;
 }
+const PINKIE_PHRASES = [
+  'Ура! Как вкусно!', 'Вау, угощение!', 'Ого, как аппетитно!', 'Объедение!', 'Вот это красота!',
+  'Ням-ням, вкуснятина!', 'Пальчики оближешь!', 'Сказочно вкусно!', 'Ух ты, шедевр!', 'Как красиво и вкусно!',
+  'Пинки Пай в восторге!', 'Ах, какая вкуснятина!', 'Ммм… как ароматно!', 'Ты настоящий кондитер!', 'Так и хочется съесть!',
+  'Просто чудо!', 'Ох, какая прелесть!', 'Угощение что надо!',
+];
+let pinkiePhrase = PINKIE_PHRASES[0];
+let pinkieShown = true;
+function nextPinkiePhrase() {
+  let s = pinkiePhrase;
+  while (PINKIE_PHRASES.length > 1 && s === pinkiePhrase) s = pick(PINKIE_PHRASES);
+  pinkiePhrase = s;
+}
 function drawSpeech(t, px, topY) {
-  const bw = 306, bh = 72;
-  const bx = clamp(px - bw / 2, view.wx0 + 14, 500 - bw / 2 - 6);
-  const by = topY - bh - 30 + Math.sin(t * 3) * 3;
+  const bh = 72;
+  let fs = 31;
   ctx.save();
+  ctx.font = '900 ' + fs + 'px "Nunito", system-ui, sans-serif';
+  while (fs > 20 && ctx.measureText(pinkiePhrase).width > 318) { fs -= 1; ctx.font = '900 ' + fs + 'px "Nunito", system-ui, sans-serif'; }
+  const tw = ctx.measureText(pinkiePhrase).width;
+  const bw = clamp(Math.round(tw + 56), 200, 382);
+  const bx = clamp(px - bw / 2, view.wx0 + 14, view.wx1 - bw - 14);
+  const by = topY - bh - 30 + Math.sin(t * 3) * 3;
   const p = rrp(bx, by, bw, bh, 34);
   ctx.fillStyle = 'rgba(104,32,68,0.14)'; ctx.fill(movedPath(p, 0, 5));
   outlined(ctx, p, '#ffffff', '#ff9ecb', 5);
-  const t0 = px - 34;
+  const t0 = clamp(px - 34, bx + 16, bx + bw - 60);
   const tail = new Path2D(); tail.moveTo(t0, by + bh - 6); tail.lineTo(t0 + 24, by + bh + 32); tail.lineTo(t0 + 54, by + bh - 6); tail.closePath();
   outlined(ctx, tail, '#ffffff', '#ff9ecb', 5);
   ctx.fillStyle = '#ffffff'; rr(ctx, t0 + 5, by + bh - 15, 45, 14, 3);
-  ctx.fillStyle = '#e0568f'; ctx.font = '900 31px "Nunito", system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('Ура! Как вкусно!', bx + bw / 2, by + bh / 2 + 2);
+  ctx.fillStyle = '#e0568f'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(pinkiePhrase, bx + bw / 2, by + bh / 2 + 2);
   ctx.restore();
 }
 
@@ -20386,13 +20771,15 @@ function frame(ts) {
     if (dessertDirty) rebuildDessert();
     if (phase === 'done') {
       // shift the dessert a little right, so Pinkie stands beside it, not behind it
-      ctx.save(); ctx.translate(36, 0);
+      ctx.save(); ctx.translate(pinkieShown ? 36 : 0, 0);
       ctx.drawImage(dessertCanvas, 0, 0, W, H);
       drawFlames(t);
       ctx.restore();
-      const px = pinkieX(0.58);
-      drawPinkie(ctx, t, true, px, 602, 0.58);
-      drawSpeech(t, px, 602 - PK_H * 0.58);
+      if (pinkieShown) {
+        const px = pinkieX(0.58);
+        drawPinkie(ctx, t, true, px, 602, 0.58);
+        drawSpeech(t, px, 602 - PK_H * 0.58);
+      }
     } else {
       ctx.drawImage(dessertCanvas, 0, 0, W, H);
       drawFlames(t);
@@ -20411,6 +20798,12 @@ canvas.addEventListener('pointerdown', (e) => {
     const lx = (e.clientX - r.left - view.tx) / view.scale, ly = (e.clientY - r.top - view.ty) / view.scale;
     spawnSparkles(clamp(lx, view.wx0, view.wx1), clamp(ly, view.wy0, view.wy1), 5); sfx.sparkle();
   }
+});
+// тап, открывший пекарню в игре, «долетает» до оверлея как click — гасим его, чтобы сначала был выбор десерта
+['pointerdown', 'mousedown', 'touchstart', 'click'].forEach((ev) => {
+  root.addEventListener(ev, (e) => {
+    if (performance.now() < openGuard) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
 });
 $('btnMix').addEventListener('click', () => { ac(); mixTap(); });
 backBtn.addEventListener('click', () => { ac(); goBack(); });
@@ -20432,7 +20825,8 @@ fullBtn.addEventListener('click', () => {
   else { const fn = document.exitFullscreen || document.webkitExitFullscreen; if (fn) fn.call(document); }
 });
 finishBtn.addEventListener('click', () => { ac(); finishDish(); });
-$('btnAgain').addEventListener('click', () => { const kind = state.kind; state = defaultState(kind); phase = 'decorate'; sfx.select(); updateUI(); });
+pinkieBtn.addEventListener('click', () => { ac(); pinkieShown = !pinkieShown; if (pinkieShown) nextPinkiePhrase(); sfx.tap(); updatePinkieBtn(); });
+$('btnAgain').addEventListener('click', () => { const kind = state.kind; state = defaultState(kind); pinkieShown = true; updatePinkieBtn(); phase = 'decorate'; sfx.select(); updateUI(); });
 $('btnOther').addEventListener('click', () => { phase = 'choose'; sfx.tap(); updateUI(); });
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 150));
@@ -20451,7 +20845,9 @@ return {
   back: goBack,
   show() {
     active = true;
+    openGuard = performance.now() + 500;
     phase = 'choose'; mixG = null; bake = null; state = null;
+    pinkieShown = true; updatePinkieBtn();
     updateUI();
     resize();
     lastT = 0;
@@ -24165,6 +24561,12 @@ function bootstrap() {
       );
       ctx.restore();
     }
+  }
+
+  // Быстрый тест пекарни: index.html?bakery=1 сразу открывает «Пекарню Пинки Пай»
+  // (тяжёлая уличная сцена при этом не рисуется — удобно на телефоне).
+  if (/[?&]bakery=1\b/.test(window.location.search)) {
+    bakeryGame.open();
   }
 
   const engine = new Engine({ onUpdate, onRender });
