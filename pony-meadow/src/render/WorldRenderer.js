@@ -1,0 +1,1980 @@
+import {
+  drawPvBubbleMachine,
+  drawPvCarousel,
+  drawPvGeyser,
+  drawPvLogBridge,
+  drawPvMailbox,
+  drawPvPartyCannon,
+  drawPvSeesaw,
+  drawPvSlide,
+  drawPvSwingFrame,
+  drawPvTelescope,
+  drawPvTrampoline,
+} from './PonyvilleArchitecture.js';
+import { renderSixteenZones } from './WorldZones16.js';
+
+import { GROUND_Z_MIN, WORLD_WIDTH } from '../config/constants.js';
+import { APPLE_TREES, OUTDOOR_DOORS, SKY_PALETTES, WISHING_WELL, WORLD_PROPS } from '../config/world.js';
+import { blendPalette, lerpColor } from './colorUtils.js';
+import {
+  drawBunting,
+  drawCloudominium,
+  drawInteractiveWorldProp,
+  drawMarketStall,
+  drawRainbowLift,
+  drawStreetLamp,
+  drawTownFountain,
+  drawTownHall,
+} from './PonyvilleLandmarks.js';
+
+const FOREGROUND_GRASS_TUFTS = [[-12, 22], [0, 29], [11, 20]];
+
+/**
+ * Рендерер огромного сказочного Понивилля (Бета 4 — 11 520 px, 9 зон, 6 каноничных домиков!).
+ *
+ *  - Зона 0 (0..1280):    Шепчущий лес и Домик Флаттершай (изумрудный лес, пруд с уточкой,
+ *                         скворечник, прыгающий кролик, замшелый пенёк, большой домик Флаттершай!).
+ *  - Зона 1 (1280..2560): Яблочная аллея (большой красный амбар, ветряк, тележка с яблоками,
+ *                         тюки сена, две яблони, корзинки).
+ *  - Зона 2 (2560..3840): Центральная полянка (старт!) — яблоня, домик с соломенной крышей,
+ *                         скамейка, большой «Сахарный уголок» с крышей-кексом и вишенкой!
+ *  - Зона 3 (3840..5120): Ручеёк и Библиотека «Золотой Дуб» — искристый ручей с кувшинками и
+ *                         камушками, лавандовый мостик, колодец желаний, большая библиотека Искорки!
+ *  - Зона 4 (5120..6400): Кристально-цветочный сад и Бутик «Карусель» — цветущие сакуры,
+ *                         белая балюстрада, 2 сверкающих кристалла, большой нарядный бутик Рарити!
+ *
+ * Бесшовно дорисовывает высокое небо (до visTop ≈ -340) и траву/ручей (до visBottom) для
+ * комфортной игры как в вертикальной (телефон), так и в горизонтальной (планшет) ориентации!
+ */
+
+const WORLD_STARS = Array.from({ length: 165 }, (_, i) => ({
+  x: ((i * 211 + 53) % 3000) - 860,
+  y: ((i * 97 + 17) % 1020) - 720,
+  r: 1.4 + (i % 3) * 0.9,
+  phase: i * 1.13,
+}));
+
+const SWIRL_CLOUDS = [
+  { x: -380, y: 108, s: 1.0, speed: 5.5 },
+  { x: 60, y: 112, s: 1.05, speed: 6.5 },
+  { x: 420, y: 68, s: 0.92, speed: 5.0 },
+  { x: 820, y: 124, s: 1.15, speed: 7.4 },
+  { x: 1180, y: 84, s: 0.88, speed: 5.8 },
+  { x: 1580, y: 118, s: 1.0, speed: 6.2 },
+  { x: 1980, y: 78, s: 1.08, speed: 5.4 },
+  { x: 260, y: -62, s: 1.12, speed: 4.4 },
+  { x: 960, y: -96, s: 0.96, speed: 5.2 },
+  { x: 610, y: -148, s: 1.08, speed: 4.0 },
+  { x: 1460, y: -112, s: 1.02, speed: 4.8 },
+  { x: 180, y: -275, s: 1.05, speed: 3.6 },
+  { x: 780, y: -385, s: 0.94, speed: 4.2 },
+  { x: 1320, y: -490, s: 1.08, speed: 3.8 },
+];
+
+function drawDoorSparkle(ctx, x, y, r, color = '#fff08a') {
+  ctx.save();
+  ctx.translate(x, y);
+  const halo = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 2.1);
+  halo.addColorStop(0, 'rgba(255, 250, 195, 0.72)');
+  halo.addColorStop(1, 'rgba(255, 250, 195, 0)');
+  ctx.fillStyle = halo;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 2.1, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = color;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.9;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) {
+    const rad = i % 2 === 0 ? r : r * 0.36;
+    const a = (i * Math.PI) / 4;
+    const px = Math.cos(a) * rad;
+    const py = Math.sin(a) * rad;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+export class WorldRenderer {
+  constructor() {
+    this.timeOfDay = 1; // 0 = утро, 1 = день (старт!), 2 = вечер/закат, 3 = ночь
+    this.targetTimeOfDay = 1;
+    this.treeShake = new Map();
+    for (const t of APPLE_TREES) this.treeShake.set(t.id, 0);
+    this.propPulse = new Map();
+    this.flowerStage = new Map();
+    this.swingAmp = new Map();
+    this.seesawTilt = new Map();
+    this.seesawTarget = new Map();
+    this.carouselBoost = 0;
+    for (const p of WORLD_PROPS) {
+      this.propPulse.set(p.id, 0);
+      if (p.kind === 'grow_flower') this.flowerStage.set(p.id, 0);
+      if (p.kind === 'swing') this.swingAmp.set(p.id, 0.06);
+      if (p.kind === 'seesaw') {
+        this.seesawTilt.set(p.id, -0.2);
+        this.seesawTarget.set(p.id, -0.2);
+      }
+    }
+    this.wellGlow = 0;
+  }
+
+  /** Единый угол качания качелей — используется и для рамы, и для сидящей на них пони! */
+  getSwingAngle(propId, elapsed) {
+    const amp = this.swingAmp.get(propId) ?? 0.06;
+    return Math.sin(elapsed * 3.2) * amp;
+  }
+
+  pushSwing(propId, boost = 0.28) {
+    const cur = this.swingAmp.get(propId) ?? 0.06;
+    this.swingAmp.set(propId, Math.min(0.68, cur + boost));
+  }
+
+  flipSeesaw(propId) {
+    const cur = this.seesawTarget.get(propId) ?? -0.26;
+    this.seesawTarget.set(propId, cur < 0 ? 0.28 : -0.28);
+  }
+
+  setSeesawTarget(propId, angle) {
+    this.seesawTarget.set(propId, angle);
+  }
+
+  boostCarousel() {
+    this.carouselBoost = 1.0;
+  }
+
+  carouselAngle(elapsed) {
+    // Общая плавная фаза для карусели и всадницы — без рассинхрона и резких рывков.
+    return elapsed * (0.9 + this.carouselBoost * 0.9);
+  }
+
+  cycleTimeOfDay() {
+    this.targetTimeOfDay = (Math.round(this.targetTimeOfDay) + 1) % 4;
+    return this.targetTimeOfDay;
+  }
+
+  setTimeMode(mode) {
+    const map = { morning: 0, day: 1, sunset: 2, night: 3 };
+    if (mode in map) {
+      this.targetTimeOfDay = map[mode];
+      this.timeOfDay = map[mode];
+    }
+  }
+
+  getTimeMode() {
+    const idx = ((Math.round(this.targetTimeOfDay) % 4) + 4) % 4;
+    return ['morning', 'day', 'sunset', 'night'][idx];
+  }
+
+  shakeTree(treeId) {
+    this.treeShake.set(treeId, 1.0);
+  }
+
+  pulseProp(propId) {
+    this.propPulse.set(propId, 1.0);
+  }
+
+  growFlower(propId) {
+    this.flowerStage.set(propId, ((this.flowerStage.get(propId) || 0) + 1) % 4);
+    this.propPulse.set(propId, 1.0);
+  }
+
+  triggerWellGlow() {
+    this.wellGlow = 1.0;
+  }
+
+  _phaseDist(target) {
+    const d = Math.abs((((this.timeOfDay - target + 6) % 4) - 2));
+    return d;
+  }
+
+  getMorningFactor() {
+    return Math.max(0, 1 - this._phaseDist(0) * 1.15);
+  }
+
+  getSunsetFactor() {
+    return Math.max(0, 1 - this._phaseDist(2) * 1.15);
+  }
+
+  getNightFactor() {
+    return Math.max(0, 1 - this._phaseDist(3) * 1.15);
+  }
+
+  getPalette() {
+    const t = ((this.timeOfDay % 4) + 4) % 4;
+    const keys = ['morning', 'day', 'sunset', 'night'];
+    const i0 = Math.floor(t) % 4;
+    const i1 = (i0 + 1) % 4;
+    return blendPalette(SKY_PALETTES[keys[i0]], SKY_PALETTES[keys[i1]], t - Math.floor(t));
+  }
+
+  update(dt) {
+    const diff = ((this.targetTimeOfDay - this.timeOfDay + 6) % 4) - 2;
+    if (Math.abs(diff) > 0.002) {
+      this.timeOfDay = (this.timeOfDay + diff * Math.min(1, dt * 3.0) + 4) % 4;
+    } else {
+      this.timeOfDay = this.targetTimeOfDay;
+    }
+    for (const [id, val] of this.treeShake.entries()) {
+      if (val > 0) this.treeShake.set(id, Math.max(0, val - dt * 2.4));
+    }
+    for (const [id, val] of this.propPulse.entries()) {
+      if (val > 0) this.propPulse.set(id, Math.max(0, val - dt * 2.1));
+    }
+    for (const [id, amp] of this.swingAmp.entries()) {
+      this.swingAmp.set(id, 0.05 + (amp - 0.05) * Math.pow(0.72, dt));
+    }
+    for (const [id, tilt] of this.seesawTilt.entries()) {
+      const target = this.seesawTarget.get(id) ?? -0.2;
+      this.seesawTilt.set(id, tilt + (target - tilt) * (1 - Math.exp(-5.8 * dt)));
+    }
+    if (this.carouselBoost > 0) this.carouselBoost = Math.max(0, this.carouselBoost - dt * 0.22);
+    if (this.wellGlow > 0) {
+      this.wellGlow = Math.max(0, this.wellGlow - dt * 1.1);
+    }
+  }
+
+  renderBackground(ctx, viewport, camera, elapsed) {
+    const pal = this.getPalette();
+    const morning = this.getMorningFactor();
+    const night = this.getNightFactor();
+    const sunset = this.getSunsetFactor();
+    const b = {
+      left: viewport.worldVisLeft,
+      right: viewport.worldVisRight,
+      top: viewport.worldVisTop,
+      bottom: viewport.worldVisBottom,
+      width: viewport.worldVisRight - viewport.worldVisLeft,
+      height: viewport.worldVisBottom - viewport.worldVisTop,
+    };
+    const camX = camera.x;
+    const viewLeft = camX + b.left - 340;
+    const viewRight = camX + b.right + 340;
+
+    // 1. Небесный градиент (бесшовно покрывает даже максимальное отдаление zoom = 0.54!).
+    ctx.save();
+    const skyGrad = ctx.createLinearGradient(0, Math.min(-260, b.top - 80), 0, GROUND_Z_MIN + 20);
+    skyGrad.addColorStop(0, pal.skyTop);
+    skyGrad.addColorStop(0.58, pal.skyMid);
+    skyGrad.addColorStop(1, pal.skyBottom);
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(b.left - 120, b.top - 120, b.width + 240, GROUND_Z_MIN - b.top + 240);
+
+    // Нежное золотисто-розовое утреннее сияние у горизонта!
+    if (morning > 0.04) {
+      const mGrad = ctx.createLinearGradient(0, 220, 0, GROUND_Z_MIN + 10);
+      mGrad.addColorStop(0, 'rgba(255, 214, 170, 0)');
+      mGrad.addColorStop(1, `rgba(255, 224, 178, ${(morning * 0.42).toFixed(3)})`);
+      ctx.fillStyle = mGrad;
+      ctx.fillRect(b.left - 120, 220, b.width + 240, GROUND_Z_MIN - 200);
+    }
+
+    // 2. Мерцающие звёзды.
+    if (night > 0.05) {
+      for (const st of WORLD_STARS) {
+        if (st.x < b.left - 40 || st.x > b.right + 40 || st.y < b.top - 40 || st.y > 410) continue;
+        const tw = 0.5 + 0.5 * Math.sin(elapsed * 2.8 + st.phase);
+        ctx.fillStyle = `rgba(255, 252, 232, ${(night * tw * 0.92).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(st.x, st.y, st.r * (0.85 + tw * 0.35), 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // 3. Солнце / восходящее утреннее солнышко / полумесяц.
+    const celBaseX = viewport.isPortrait ? 510 : 250;
+    const celBaseY = (viewport.isPortrait ? Math.max(b.top + 195, 18) : 118) + morning * 46;
+    const celX = celBaseX - (camX - 4480) * 0.018 + morning * 90;
+    this._drawCelestial(ctx, celX, celBaseY, night, Math.max(sunset, morning * 0.62), elapsed);
+
+    // 4. Нежная пастельная радуга (особенно свежая утром и днём!).
+    const rbAlpha = Math.max(0.06, 0.38 - night * 0.32 + sunset * 0.08 + morning * 0.14);
+    this._drawRainbow(ctx, 790 - (camX - 4480) * 0.032, 498, 465, rbAlpha);
+
+    // 5. Далёкие заснеженные горы и замок Кантерлот.
+    this._drawMountainsAndCanterlot(ctx, pal, night, camX * 0.024);
+
+    // 6. Плывущие облака-завитки (широкий цикл 2700 px под zoom = 0.54!).
+    for (const cl of SWIRL_CLOUDS) {
+      if (cl.y < b.top - 100) continue;
+      const span = 2700;
+      const cx = ((((cl.x + elapsed * cl.speed - camX * 0.14 + 680) % span) + span) % span) - 680;
+      this._drawSwirlCloud(ctx, cx, cl.y, cl.s, pal.cloudFill, pal.cloudShade);
+    }
+
+    // 7. Дальние и средние холмы Понивилля.
+    this._drawRollingHills(ctx, pal, night, camX * 0.24, b);
+    ctx.restore();
+
+    // === Мировое пространство (камера смещена на -camX) ===
+    ctx.save();
+    ctx.translate(-camX, 0);
+
+    // 8. Глубокая 2.5D-полянка 9 биомов + дорожка + брусчатка Понивилля!
+    this._drawMeadowGround(ctx, pal, night, viewLeft, viewRight, b.bottom + 240);
+
+    // 9. Декорации всех 16 богатых зон (густой лес, огромный 2-рядный Понивилль, сакуры, звёздная опушка!).
+    renderSixteenZones(this, ctx, pal, night, elapsed, viewLeft, viewRight, b.bottom + 240);
+
+    // 10. Интерактивные яблони!
+    for (const tree of APPLE_TREES) {
+      if (tree.x + 260 >= viewLeft && tree.x - 260 <= viewRight) {
+        this._drawAppleTree(ctx, tree, pal, this.treeShake.get(tree.id) || 0, night);
+      }
+    }
+
+    // 11. Все интерактивные предметы и физические аттракционы мира!
+    for (const prop of WORLD_PROPS) {
+      if (prop.x + 200 < viewLeft || prop.x - 200 > viewRight) continue;
+      const pulse = this.propPulse.get(prop.id) || 0;
+      if (['bunny', 'birdhouse', 'crystal', 'duck', 'fountain', 'clock', 'rainbow_lift', 'trampoline'].includes(prop.kind)) continue;
+      if (prop.kind === 'slide') drawPvSlide(ctx, prop, night);
+      else if (prop.kind === 'swing') drawPvSwingFrame(ctx, prop, this.getSwingAngle(prop.id, elapsed), night);
+      else if (prop.kind === 'carousel') drawPvCarousel(ctx, prop, elapsed, this.carouselBoost, night);
+      else if (prop.kind === 'seesaw') drawPvSeesaw(ctx, prop, this.seesawTilt.get(prop.id) || 0, night);
+      else if (prop.kind === 'party_cannon') drawPvPartyCannon(ctx, prop, pulse, night);
+      else if (prop.kind === 'bubble_machine') drawPvBubbleMachine(ctx, prop, pulse, elapsed, night);
+      else if (prop.kind === 'geyser') drawPvGeyser(ctx, prop, pulse, elapsed);
+      else if (prop.kind === 'mailbox') drawPvMailbox(ctx, prop, pulse, night);
+      else if (prop.kind === 'telescope_star') drawPvTelescope(ctx, prop, pulse, night);
+      else drawInteractiveWorldProp(ctx, prop, pulse, this.flowerStage.get(prop.id) || 0, elapsed, night);
+    }
+
+    // 12. Мягкие золотистые искорки-подсказки на всех 6 входных дверях (включая небесную дверь Клаудоминиума!).
+    for (const door of OUTDOOR_DOORS) {
+      if (door.x + 120 < viewLeft || door.x - 120 > viewRight) continue;
+      const pulse = 9.2 + Math.sin(elapsed * 4.2 + door.x * 0.01) * 2.6;
+      drawDoorSparkle(ctx, door.x + door.width * 0.24, door.y + 8, pulse, door.accent || '#fff08a');
+    }
+
+    ctx.restore();
+  }
+
+  /** Отрисовка всех 2.5D-платформ (пенёк, скамейки, тюки сена, тележка, террасы, мостик, ветки, балкон, облака). */
+  renderPlatforms(ctx, platforms, elapsed, viewLeft, viewRight) {
+    const pal = this.getPalette();
+    const night = this.getNightFactor();
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    for (const plat of platforms) {
+      if (plat.x + plat.width + 60 < viewLeft || plat.x - 60 > viewRight) continue;
+      const py = plat.z - plat.alt;
+
+      if (plat.visual === 'cloud') {
+        this._drawCloudPlatform(ctx, plat, py, pal, elapsed);
+      } else if (plat.bouncy || plat.visual?.startsWith('tramp_')) {
+        drawPvTrampoline(ctx, plat, py, elapsed, night);
+      } else if (plat.visual === 'log_bridge') {
+        drawPvLogBridge(ctx, plat.x, py, plat.width, night);
+      } else if (plat.visual === 'cloud_terrace') {
+        // Большая пушистая облачная терраса под Клаудоминиумом Радуги Дэш!
+        ctx.fillStyle = pal.cloudFill;
+        ctx.strokeStyle = pal.cloudShade;
+        ctx.lineWidth = 3;
+        const steps = 8;
+        for (let i = 0; i <= steps; i++) {
+          const cx = plat.x + 18 + (i * (plat.width - 36)) / steps;
+          const r = i === 0 || i === steps ? 28 : 34 + (i % 2) * 8;
+          ctx.beginPath(); ctx.arc(cx, py + 16, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        }
+        ctx.fillRect(plat.x + 14, py - 2, plat.width - 28, 30);
+      } else if (plat.visual === 'stump') {
+        this._drawMossyStump(ctx, plat.x, py, plat.width, night);
+      } else if (plat.id === 'cart_farm' || plat.visual === 'cart') {
+        this._drawCiderCart(ctx, plat.x, py, plat.width, night);
+      } else if (plat.visual === 'bench') {
+        this._drawBench(ctx, plat.x, py, plat.width, night);
+      } else if (plat.visual === 'balcony' || plat.id === 'branch_library') {
+        this._drawLibraryBalcony(ctx, plat.x, py, plat.width, night);
+      } else if (plat.visual === 'branch') {
+        this._drawBranch(ctx, plat.x, py, plat.width, night);
+      } else if (plat.visual === 'hay') {
+        this._drawHayBales(ctx, plat.x, py, plat.width, night);
+      } else if (plat.visual === 'patio') {
+        this._drawBakeryPatio(ctx, plat.x, py, plat.width, plat.id === 'terrace_boutique', night);
+      } else if (plat.visual === 'bridge') {
+        this._drawLavenderBridge(ctx, plat.x, py, plat.width, night);
+      }
+    }
+    ctx.restore();
+  }
+
+  _drawCelestial(ctx, x, y, night, sunset, elapsed) {
+    const r = 42;
+    const sunAlpha = Math.max(0, 1 - night * 1.45);
+    if (sunAlpha > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = sunAlpha;
+      const sunY = y + sunset * 78;
+      const glow = ctx.createRadialGradient(x, sunY, r * 0.4, x, sunY, r * 2.8);
+      glow.addColorStop(0, sunset > 0.3 ? 'rgba(255, 198, 128, 0.72)' : 'rgba(255, 250, 200, 0.78)');
+      glow.addColorStop(1, 'rgba(255, 240, 180, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(x, sunY, r * 2.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = lerpColor('#fff6b3', '#ffbd6e', sunset);
+      ctx.beginPath();
+      ctx.arc(x, sunY, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (night > 0.15) {
+      const mAlpha = (night - 0.15) / 0.85;
+      const mx = x + 28;
+      const my = y + 4;
+      const R = 35;
+      ctx.save();
+      ctx.globalAlpha = mAlpha;
+      const glow = ctx.createRadialGradient(mx, my, 10, mx, my, 102 + Math.sin(elapsed * 2) * 5);
+      glow.addColorStop(0, 'rgba(232, 238, 255, 0.56)');
+      glow.addColorStop(1, 'rgba(180, 200, 255, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(mx, my, 108, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#fff9d6';
+      ctx.beginPath();
+      ctx.arc(mx, my, R, 1.118, Math.PI * 2 - 1.118, false);
+      ctx.arc(mx + 0.4 * R, my, 0.9 * R, -1.529, 1.529, true);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  _drawRainbow(ctx, cx, cy, r, alpha) {
+    const colors = ['#ff6b78', '#ffad52', '#fff066', '#6be07d', '#5ec8ff', '#a87dff'];
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = 10;
+    for (let i = 0; i < colors.length; i++) {
+      ctx.strokeStyle = colors[i];
+      ctx.beginPath();
+      ctx.arc(cx, cy, r - i * 9.2, Math.PI * 1.07, Math.PI * 1.93);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _drawMountainsAndCanterlot(ctx, pal, night, px) {
+    const drawMountain = (x, baseY, w, h, color, snow) => {
+      const trace = () => {
+        ctx.beginPath();
+        ctx.moveTo(x - w * 0.5, baseY);
+        ctx.quadraticCurveTo(x - w * 0.17, baseY - h * 0.96, x, baseY - h);
+        ctx.quadraticCurveTo(x + w * 0.17, baseY - h * 0.96, x + w * 0.5, baseY);
+        ctx.closePath();
+      };
+      ctx.fillStyle = color;
+      trace();
+      ctx.fill();
+
+      if (snow) {
+        ctx.save();
+        trace();
+        ctx.clip();
+        ctx.fillStyle = pal.mountainSnow;
+        ctx.globalAlpha = 0.88;
+        const sw = w * 0.48;
+        const topY = baseY - h - 10;
+        const capY = baseY - h + h * 0.25;
+        ctx.beginPath();
+        ctx.moveTo(x - sw, topY);
+        ctx.lineTo(x + sw, topY);
+        ctx.lineTo(x + sw, capY + 28);
+        ctx.quadraticCurveTo(x + 95, capY - 2, x + 56, capY + 20);
+        ctx.quadraticCurveTo(x + 28, capY + 34, x, capY + 4);
+        ctx.quadraticCurveTo(x - 28, capY + 34, x - 56, capY + 20);
+        ctx.quadraticCurveTo(x - 95, capY - 2, x - sw, capY + 28);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    };
+
+    const off = -(px - 280);
+    for (const [mx, my, mw, mh] of [
+      [-620, 505, 620, 290], [-140, 505, 580, 295], [280, 500, 620, 325],
+      [760, 498, 680, 345], [1240, 504, 620, 315], [1680, 504, 590, 300], [2160, 505, 640, 295],
+    ]) {
+      drawMountain(mx + off, my, mw, mh, pal.mountainFar, true);
+    }
+
+    this._drawCanterlotCastle(ctx, 758 + off, 198, pal, night);
+
+    for (const [mx, my, mw, mh] of [
+      [-660, 515, 560, 220], [-200, 515, 520, 235], [180, 515, 480, 205],
+      [580, 520, 560, 225], [1040, 520, 540, 230], [1480, 520, 560, 225], [1980, 520, 580, 220],
+    ]) {
+      drawMountain(mx + off * 1.15, my, mw, mh, pal.mountainMid, false);
+    }
+  }
+
+  _drawCanterlotCastle(ctx, cx, cy, pal, night) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(0.88, 0.88);
+    ctx.globalAlpha = 0.94;
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = lerpColor('#8ca4cc', '#4c5280', night * 0.65);
+    ctx.fillStyle = pal.castle;
+
+    const tower = (tx, ty, tw, th) => {
+      ctx.beginPath();
+      ctx.rect(tx, ty, tw, th);
+      ctx.fill();
+      ctx.stroke();
+    };
+    tower(-36, -6, 72, 34);
+    tower(-48, -22, 18, 50);
+    tower(30, -20, 18, 48);
+    tower(-16, -46, 32, 74);
+
+    const roofCol = pal.castleRoof;
+    const spire = (sx, sy, sw, sh) => {
+      ctx.fillStyle = roofCol;
+      ctx.beginPath();
+      ctx.moveTo(sx - sw, sy);
+      ctx.lineTo(sx, sy - sh);
+      ctx.lineTo(sx + sw, sy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffd966';
+      ctx.beginPath();
+      ctx.arc(sx, sy - sh - 2, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    spire(-39, -22, 12, 28);
+    spire(39, -20, 12, 26);
+    spire(0, -46, 20, 48);
+    spire(-15, -6, 8, 18);
+    spire(15, -6, 8, 18);
+
+    ctx.fillStyle = lerpColor('#b2d0f5', '#ffe28a', Math.min(1, night * 1.4));
+    for (const [wx, wy] of [[0, -28], [0, -10], [-39, -8], [39, -6]]) {
+      ctx.beginPath();
+      ctx.roundRect(wx - 3.2, wy - 5, 6.4, 10, [3, 3, 0, 0]);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  _drawSwirlCloud(ctx, x, y, s, fill, shade) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(s, s);
+    ctx.fillStyle = shade;
+    ctx.beginPath();
+    ctx.ellipse(0, 12, 66, 17, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = fill;
+    for (const [cx, cy, r] of [[-42, 4, 22], [-18, -10, 28], [16, -14, 30], [44, 0, 22], [6, 6, 26]]) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = shade;
+    ctx.lineWidth = 2.1;
+    ctx.beginPath();
+    ctx.arc(-20, 4, 6, 0, Math.PI * 1.45);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(18, -4, 7, Math.PI * 0.2, Math.PI * 1.6);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  _drawRollingHills(ctx, pal, night, px, b) {
+    const midPx = px * 1.35;
+    ctx.fillStyle = pal.hillFar;
+    ctx.beginPath();
+    ctx.moveTo(b.left - 80, GROUND_Z_MIN + 40);
+    for (let x = b.left - 80; x <= b.right + 160; x += 64) {
+      const y = 446 + Math.sin((x + px) * 0.0038) * 38 + Math.cos((x + px) * 0.0019) * 20;
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(b.right + 160, GROUND_Z_MIN + 40);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = pal.hillMid;
+    ctx.beginPath();
+    ctx.moveTo(b.left - 80, GROUND_Z_MIN + 40);
+    for (let x = b.left - 80; x <= b.right + 160; x += 48) {
+      const y = 482 + Math.sin((x + midPx + 220) * 0.0052) * 24;
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(b.right + 160, GROUND_Z_MIN + 40);
+    ctx.closePath();
+    ctx.fill();
+
+    // Далёкие силуэтные домики на среднем холме — согласованы с midPx и покрывают всю ширину при любом зуме!
+    const period = 1600;
+    const houses = [180, 620, 1080, 1460];
+    const startTile = Math.floor((b.left - 160 + midPx) / period);
+    const endTile = Math.ceil((b.right + 160 + midPx) / period);
+    for (let tile = startTile; tile <= endTile; tile++) {
+      for (const hx of houses) {
+        const x = tile * period + hx - midPx;
+        if (x < b.left - 120 || x > b.right + 120) continue;
+        const y = 480 + Math.sin((x + midPx + 220) * 0.0052) * 22;
+        ctx.fillStyle = lerpColor('#fff3dc', '#7d7ea8', night * 0.65);
+        ctx.fillRect(x - 16, y - 20, 32, 22);
+        ctx.fillStyle = lerpColor('#d98eb8', '#68598a', night * 0.65);
+        ctx.beginPath();
+        ctx.moveTo(x - 22, y - 18);
+        ctx.quadraticCurveTo(x, y - 38, x + 22, y - 18);
+        ctx.closePath();
+        ctx.fill();
+        if (night > 0.35) {
+          ctx.fillStyle = `rgba(255, 224, 130, ${(night * 0.8).toFixed(2)})`;
+          ctx.fillRect(x - 5, y - 12, 10, 8);
+        }
+      }
+    }
+  }
+
+  /** Глубокая 2.5D-полянка с мягкой цветовой окраской 5 биомов и бесшовной дорожкой! */
+  _drawMeadowGround(ctx, pal, night, viewLeft, viewRight, bottomY) {
+    const startX = Math.max(-320, viewLeft - 60);
+    const endX = Math.min(WORLD_WIDTH + 320, viewRight + 60);
+    const topY = GROUND_Z_MIN - 14;
+    const h = bottomY - topY;
+
+    const grad = ctx.createLinearGradient(0, topY, 0, Math.max(760, bottomY));
+    grad.addColorStop(0, pal.grassTop);
+    grad.addColorStop(0.32, pal.grassMid);
+    grad.addColorStop(1, pal.grassDeep);
+    ctx.fillStyle = grad;
+    ctx.fillRect(startX, topY, endX - startX, h);
+
+    // Плавный оттенок 9 биомов (глубокий Вечнозелёный лес -> Флаттершай -> ферма -> пикник -> радужная долина -> Понивилль -> сакуры!).
+    const biomeTint = ctx.createLinearGradient(0, 0, WORLD_WIDTH, 0);
+    const a = (1 - night * 0.55) * 0.25;
+    biomeTint.addColorStop(0.0, `rgba(18, 108, 74, ${(a * 1.18).toFixed(3)})`);
+    biomeTint.addColorStop(0.11, `rgba(28, 128, 86, ${a.toFixed(3)})`);
+    biomeTint.addColorStop(0.22, `rgba(214, 198, 56, ${(a * 0.72).toFixed(3)})`);
+    biomeTint.addColorStop(0.34, 'rgba(0, 0, 0, 0)');
+    biomeTint.addColorStop(0.48, `rgba(92, 212, 196, ${(a * 0.45).toFixed(3)})`);
+    biomeTint.addColorStop(0.62, 'rgba(0, 0, 0, 0)');
+    biomeTint.addColorStop(0.88, `rgba(176, 148, 232, ${(a * 0.82).toFixed(3)})`);
+    biomeTint.addColorStop(1.0, `rgba(196, 152, 238, ${(a * 0.94).toFixed(3)})`);
+    ctx.fillStyle = biomeTint;
+    ctx.fillRect(startX, topY, endX - startX, h);
+
+    // Мягкие солнечные пятна-лужайки.
+    ctx.fillStyle = pal.grassPatch;
+    ctx.globalAlpha = 0.32;
+    for (let x = 220; x < WORLD_WIDTH; x += 520) {
+      if (x + 260 < viewLeft || x - 260 > viewRight) continue;
+      if (x > 9020 && x < 16620) continue;
+      ctx.beginPath();
+      ctx.ellipse(x, 598 + Math.sin(x * 0.01) * 18, 210, 38, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Уютная извилистая дорожка через весь 20 480-пиксельный мир (от 320 до 20 120)!
+    const yLeft = this._pathCenterY(320);
+    const yRight = this._pathCenterY(20120);
+    ctx.save();
+    ctx.fillStyle = pal.pathEdge;
+    this._traceWindingPath(ctx, 320, 20120, 48);
+    ctx.fill();
+    ctx.beginPath(); ctx.ellipse(320, yLeft, 102, 42, 0.06, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(20120, yRight, 118, 44, -0.06, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = pal.pathColor;
+    this._traceWindingPath(ctx, 320, 20120, 40);
+    ctx.fill();
+    ctx.beginPath(); ctx.ellipse(320, yLeft, 94, 35, 0.06, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(20120, yRight, 110, 37, -0.06, 0, Math.PI * 2); ctx.fill();
+
+    // Серо-голубая каменная брусчатка по всему центру Понивилля (9080..16580)!
+    if (viewRight > 9020 && viewLeft < 16640) {
+      const cx0 = 9080;
+      const cx1 = 16580;
+      ctx.fillStyle = lerpColor('#c8d2e0', '#5a637d', night * 0.56);
+      ctx.strokeStyle = lerpColor('#98a5ba', '#3e455c', night * 0.56);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(cx0, topY + 2, cx1 - cx0, h, 38);
+      ctx.fill();
+      ctx.stroke();
+      // Аккуратные булыжники!
+      ctx.fillStyle = lerpColor('#b2bfd1', '#4b536b', night * 0.55);
+      const sx0 = Math.max(Math.ceil((cx0 + 24) / 56) * 56, Math.floor(viewLeft / 56) * 56);
+      const sx1 = Math.min(cx1 - 24, viewRight + 56);
+      for (let sy = topY + 18; sy < bottomY + 24; sy += 28) {
+        const shift = ((sy - topY) / 28) % 2 === 0 ? 0 : 28;
+        for (let sx = sx0 + shift; sx < sx1; sx += 56) {
+          ctx.beginPath();
+          ctx.roundRect(sx, sy, 42, 18, 6);
+          ctx.fill();
+        }
+      }
+    }
+    ctx.restore();
+
+    // Россыпь аккуратных мелких цветочков на траве (вне брусчатки, ручья и прудика!).
+    const flowerColors = ['#fff59d', '#ff9ec7', '#b3e5fc', '#ffffff', '#e1bee7'];
+    for (let x = 90; x < WORLD_WIDTH - 40; x += 116) {
+      if (x < viewLeft - 20 || x > viewRight + 20) continue;
+      if (x > 9040 && x < 16620) continue; // Брусчатка Понивилля
+      if (Math.abs(x - 1960) < 72 || Math.abs(x - 8030) < 92 || Math.abs(x - 14620) < 105) continue; // Ручьи и канал
+      const fy = GROUND_Z_MIN + 18 + ((x * 53) % 148);
+      if (Math.hypot(x - 3610, (fy - 662) * 2.2) < 108) continue; // Прудик Флаттершай
+      const col = x > 16620 ? (x % 232 === 90 ? '#ffb3dc' : '#d6b8ff') : flowerColors[Math.floor(x / 116) % flowerColors.length];
+      ctx.fillStyle = col;
+      for (let p = 0; p < 5; p++) {
+        const ang = (p * Math.PI * 2) / 5;
+        ctx.beginPath();
+        ctx.arc(x + Math.cos(ang) * 3.8, fy + Math.sin(ang) * 2.7, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#ffd54f';
+      ctx.beginPath();
+      ctx.arc(x, fy, 1.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  _pathCenterY(x) {
+    return 616 + Math.sin((x - 1280) * 0.0029) * 30;
+  }
+
+  _traceWindingPath(ctx, x0, x1, halfH) {
+    ctx.beginPath();
+    ctx.moveTo(x0, this._pathCenterY(x0) - halfH * 0.7);
+    for (let x = x0; x <= x1; x += 80) {
+      const h = halfH * (0.86 + Math.sin(x * 0.005) * 0.14);
+      ctx.lineTo(x, this._pathCenterY(x) - h * 0.65);
+    }
+    for (let x = x1; x >= x0; x -= 80) {
+      const h = halfH * (0.86 + Math.sin(x * 0.005) * 0.14);
+      ctx.lineTo(x, this._pathCenterY(x) + h * 0.75);
+    }
+    ctx.closePath();
+  }
+
+  // ============================================================================
+  // ЗОНА 0: ШЕПЧУЩИЙ ЛЕС И ДОМИК ФЛАТТЕРШАЙ (0..1280) — НОВЫЙ БИОМ!
+  // ============================================================================
+
+  /** Зона 0 (0..1280): Опушка Вечнозелёного леса — густые изумрудные деревья, гриб-батут, растущий цветок, кристалл! */
+  _drawZoneEverfree(ctx, pal, night, elapsed) {
+    this._drawForestTree(ctx, 110, 540, 1.32, '#2d8f56', '#175234', night);
+    this._drawForestTree(ctx, 310, 534, 1.18, '#349e5e', '#1c5e3a', night);
+    this._drawForestTree(ctx, 680, 532, 1.12, '#3ba65e', '#1f633b', night);
+    this._drawForestTree(ctx, 1040, 534, 1.16, '#369c5b', '#1c5c38', night);
+    this._drawForestTree(ctx, 1235, 538, 1.05, '#42ab59', '#246636', night);
+    this._drawFlowerBush(ctx, 430, 534, 34, '#7de8ff', night);
+    this._drawFlowerBush(ctx, 780, 534, 30, '#d6a3ff', night);
+    this._drawCrystalCluster(ctx, 1110, 530, '#8ce8ff', '#2c8eb5', this.propPulse.get('crystal_ef') || 0, elapsed + 0.7);
+  }
+
+  /** Зона 1 (1280..2560): Домик Флаттершай (дверь x = 1920!), кролик, скворечник, прудик с уточкой! */
+  _drawZoneFluttershy(ctx, pal, night, elapsed) {
+    ctx.save();
+    ctx.translate(1300, 0);
+    // Прудик, деревья, скворечник (2112) и кролик (1732), домик чуть правее (+30 -> ровно 1920!).
+    this._drawForestTree(ctx, 130, 534, 1.15, '#46ab4a', '#266b30', night);
+    this._drawForestTree(ctx, 370, 526, 0.92, '#54ba52', '#2d7835', night);
+    this._drawForestTree(ctx, 975, 526, 0.95, '#4db350', '#297032', night);
+    this._drawForestTree(ctx, 1175, 536, 1.08, '#46ab4a', '#266b30', night);
+    // Прудик с уточкой (2330, 662) + реакция на клик!
+    const dp = this.propPulse.get('duck_pond') || 0;
+    ctx.save();
+    ctx.translate(1030, 662);
+    ctx.fillStyle = lerpColor('#b8f0e8', '#426685', night * 0.6);
+    ctx.beginPath(); ctx.ellipse(0, 0, 98, 28, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = pal.waterTop;
+    ctx.beginPath(); ctx.ellipse(0, 0, 88, 22, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = lerpColor('#4fb856', '#245930', night * 0.6);
+    ctx.beginPath(); ctx.ellipse(-48, 8, 16, 7, 0, 0.3, Math.PI * 1.9); ctx.lineTo(-48, 8); ctx.closePath(); ctx.fill();
+    const dx = Math.sin(elapsed * 0.9) * 24;
+    const dy = -Math.sin(dp * Math.PI) * 18;
+    ctx.fillStyle = '#ffe55c'; ctx.strokeStyle = '#c4961a'; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.ellipse(dx, -2 + dy, 12, 8, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(dx + 8, -11 + dy, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ff8c2e';
+    ctx.beginPath(); ctx.ellipse(dx + 15, -10 + dy, 4.5, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    this._drawFluttershyCottage(ctx, 620, 528, night);
+    // Скворечник (2128) и кролик Энджел (1732).
+    const bp = this.propPulse.get('birdhouse_forest') || 0;
+    ctx.save();
+    ctx.translate(828, 530);
+    ctx.fillStyle = lerpColor('#8c5a34', '#422d1e', night * 0.6);
+    ctx.fillRect(-5, -112, 10, 112);
+    ctx.translate(0, -122);
+    ctx.rotate(Math.sin(bp * Math.PI * 5) * 0.14 * bp);
+    ctx.fillStyle = lerpColor('#fffef5', '#a8acc9', night * 0.55);
+    ctx.strokeStyle = '#8c6848'; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.roundRect(-22, -14, 44, 36, 6); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = lerpColor('#ff9ec9', '#7d4b6b', night * 0.55);
+    ctx.beginPath(); ctx.moveTo(-29, -12); ctx.lineTo(0, -34); ctx.lineTo(29, -12); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#473024';
+    ctx.beginPath(); ctx.arc(0, 4, 7.5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    const rp = this.propPulse.get('bunny_forest') || 0;
+    const hop = Math.sin(rp * Math.PI) * 20;
+    ctx.save();
+    ctx.translate(432, 526 - hop);
+    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#a89eb8'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.ellipse(-5, -30, 4.2, 13, -0.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(5, -30, 4.2, 13, 0.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(0, -9, 15, 12, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, -19, 10.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ff85b3';
+    ctx.beginPath(); ctx.arc(0, -17, 2.2, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    this._drawFlowerBush(ctx, 358, 530, 28, '#fff07a', night);
+    this._drawFlowerBush(ctx, 790, 530, 34, '#ff9ec9', night);
+    ctx.restore();
+  }
+
+  /** Зона 2 (2560..3840): Ферма «Сладкое яблоко» (дверь амбара x = 3120!) + купол-флюгер! */
+  _drawZoneFarm9(ctx, pal, night, elapsed) {
+    ctx.save();
+    ctx.translate(1360, 0);
+    this._drawZoneFarm(ctx, pal, night, elapsed);
+    // Каноничный купол с золотым флюгером-яблоком поверх красного амбара (1760)!
+    ctx.save();
+    ctx.translate(1760, 212);
+    ctx.fillStyle = lerpColor('#9b6fb8', '#4f3866', night * 0.55);
+    ctx.strokeStyle = '#5e3b78'; ctx.lineWidth = 2.6;
+    ctx.fillRect(-16, -24, 32, 24); ctx.strokeRect(-16, -24, 32, 24);
+    ctx.beginPath(); ctx.moveTo(-22, -24); ctx.lineTo(0, -44); ctx.lineTo(22, -24); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ff4d4d';
+    ctx.beginPath(); ctx.arc(0, -52, 7, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    ctx.restore();
+  }
+
+  /** Зона 3 (3840..5120): Солнечный парк пикников (СТАРТОВАЯ полянка!). */
+  _drawZonePicnic(ctx, pal, night) {
+    this._drawForestTree(ctx, 4180, 528, 0.94, '#5ec758', '#2e7d36', night);
+    this._drawForestTree(ctx, 4960, 532, 1.04, '#54bf52', '#2a7532', night);
+    this._drawWoodFence(ctx, 4260, 528, 220, night);
+    this._drawWoodFence(ctx, 4740, 528, 180, night);
+    this._drawFlowerBush(ctx, 4040, 530, 30, '#fff07a', night);
+    this._drawFlowerBush(ctx, 4490, 530, 28, '#ff9ec9', night);
+    this._drawFlowerBush(ctx, 4880, 530, 32, '#b3e5fc', night);
+  }
+
+  /** Зона 4 (5120..6400): Радужная долина — ручеёк под лавандовым мостиком (5477), Колодец желаний и КЛАУДОМИНИУМ! */
+  _drawZoneRainbow(ctx, pal, night, elapsed, bottomY) {
+    const endY = Math.max(920, bottomY);
+    ctx.save();
+    ctx.fillStyle = lerpColor('#b8f0e8', '#446888', night * 0.6);
+    this._traceBrook(ctx, 5477, 514, endY, 74);
+    ctx.fill();
+    ctx.fillStyle = pal.waterTop;
+    this._traceBrook(ctx, 5477, 514, endY, 62);
+    ctx.fill();
+    for (const [lx, ly] of [[5450, 668], [5505, 604]]) {
+      ctx.fillStyle = lerpColor('#52bf5a', '#266134', night * 0.6);
+      ctx.beginPath(); ctx.ellipse(lx, ly, 16, 8, 0.1, 0.25, Math.PI * 1.9); ctx.lineTo(lx, ly); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ff9ec7';
+      ctx.beginPath(); ctx.arc(lx, ly - 3, 4.5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+
+    this._drawForestTree(ctx, 5260, 532, 0.98, '#58c45e', '#2c7838', night);
+    this._drawForestTree(ctx, 6240, 532, 1.02, '#54bd62', '#287038', night);
+    this._drawWishingWell(ctx, WISHING_WELL.x, WISHING_WELL.z, night, elapsed);
+    // Радужный лифт от полянки до облачной террасы Радуги Дэш (`5880`, пол террасы `317`)!
+    drawRainbowLift(ctx, 5880, 552, 317, elapsed, this.propPulse.get('rainbow_lift') || 0);
+    // Бело-голубой Клаудоминиум Радуги Дэш высоко на облаках!
+    drawCloudominium(ctx, 5880, 317, night, elapsed);
+    this._drawFlowerBush(ctx, 5395, 530, 28, '#fff176', night);
+    this._drawFlowerBush(ctx, 6090, 530, 30, '#ff9ec9', night);
+  }
+
+  /** Зона 5 (6400..7680): Окраина Понивилля — фахверковый домик (6610), растущий цветок, Библиотека «Золотой Дуб» (7100)! */
+  _drawZoneOutskirts(ctx, pal, night) {
+    this._drawForestTree(ctx, 6420, 532, 0.96, '#56c25b', '#2b7536', night);
+    this._drawCottage(ctx, 6610, 530, night);
+    this._drawGoldenOakLibrary(ctx, 7100, 534, night);
+    drawStreetLamp(ctx, 7440, 534, night);
+    this._drawFlowerBush(ctx, 6490, 530, 28, '#fff176', night);
+    this._drawFlowerBush(ctx, 7360, 530, 30, '#d6b8ff', night);
+  }
+
+  /** Зона 6 (7680..8960): Центральная площадь Понивилля — фонтан (7960), Ратуша (8340), фонари, флажки! */
+  _drawZoneTownSquare(ctx, pal, night, elapsed) {
+    drawMarketStall(ctx, 7740, 534, '#ff8c42', '#fff3c4', night);
+    drawTownFountain(ctx, 7960, 538, night, elapsed, this.propPulse.get('fountain_pv') || 0);
+    drawTownHall(ctx, 8340, 542, night, elapsed, this.propPulse.get('clock_townhall') || 0);
+    this._drawCottage(ctx, 8780, 534, night);
+    drawStreetLamp(ctx, 7855, 536, night);
+    drawStreetLamp(ctx, 8115, 536, night);
+    drawStreetLamp(ctx, 8565, 536, night);
+    drawStreetLamp(ctx, 8920, 536, night);
+    drawBunting(ctx, 7855, 368, 8115, 368, elapsed);
+    drawBunting(ctx, 8565, 368, 8920, 368, elapsed + 1.2);
+  }
+
+  /** Зона 7 (8960..10240): Рыночная площадь Понивилля — палатки, шарики, Сахарный уголок (9640), кексики! */
+  _drawZoneMarket(ctx, pal, night, elapsed) {
+    drawMarketStall(ctx, 9080, 534, '#4cc9b0', '#ffffff', night);
+    this._drawHeartFence(ctx, 9310, 532, 160, night);
+    this._drawSugarcubeCorner(ctx, 9640, 528, night);
+    this._drawHeartFence(ctx, 9820, 532, 150, night);
+    drawMarketStall(ctx, 10140, 534, '#70c458', '#fff08a', night);
+    drawStreetLamp(ctx, 9290, 536, night);
+    drawStreetLamp(ctx, 9990, 536, night);
+    drawBunting(ctx, 8920, 368, 9290, 368, elapsed + 0.5);
+    drawBunting(ctx, 9990, 368, 10280, 392, elapsed + 1.8);
+  }
+
+  _drawZoneForest(ctx, pal, night, elapsed) {
+    // 1. Высокие пышные лесные деревья на фоне!
+    this._drawForestTree(ctx, 130, 534, 1.15, '#46ab4a', '#266b30', night);
+    this._drawForestTree(ctx, 370, 526, 0.92, '#54ba52', '#2d7835', night);
+    this._drawForestTree(ctx, 945, 526, 0.95, '#4db350', '#297032', night);
+    this._drawForestTree(ctx, 1145, 536, 1.08, '#46ab4a', '#266b30', night);
+
+    // 2. Уютный лесной прудик с жёлтой уточкой!
+    ctx.save();
+    ctx.translate(1040, 668);
+    ctx.fillStyle = lerpColor('#b8f0e8', '#426685', night * 0.6);
+    ctx.beginPath(); ctx.ellipse(0, 0, 98, 28, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = pal.waterTop;
+    ctx.beginPath(); ctx.ellipse(0, 0, 88, 22, 0, 0, Math.PI * 2); ctx.fill();
+    // Кувшинка и плывущая уточка!
+    ctx.fillStyle = lerpColor('#4fb856', '#245930', night * 0.6);
+    ctx.beginPath(); ctx.ellipse(-48, 8, 16, 7, 0, 0.3, Math.PI * 1.9); ctx.lineTo(-48, 8); ctx.closePath(); ctx.fill();
+    const dx = Math.sin(elapsed * 0.9) * 24;
+    ctx.fillStyle = '#ffe55c';
+    ctx.strokeStyle = '#c4961a';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.ellipse(dx, -2, 12, 8, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(dx + 8, -11, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ff8c2e';
+    ctx.beginPath(); ctx.ellipse(dx + 15, -10, 4.5, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // 3. Большой уютный ДОМИК ФЛАТТЕРШАЙ (можно зайти через дверь x = 590!).
+    this._drawFluttershyCottage(ctx, 590, 528, night);
+
+    // 4. Интерактивный белый скворечник на шесте (x = 812, y = 408).
+    const bp = this.propPulse.get('birdhouse_forest') || 0;
+    ctx.save();
+    ctx.translate(812, 530);
+    ctx.fillStyle = lerpColor('#8c5a34', '#422d1e', night * 0.6);
+    ctx.fillRect(-5, -112, 10, 112);
+    ctx.translate(0, -122);
+    ctx.rotate(Math.sin(bp * Math.PI * 5) * 0.14 * bp);
+    ctx.fillStyle = lerpColor('#fffef5', '#a8acc9', night * 0.55);
+    ctx.strokeStyle = '#8c6848';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.roundRect(-22, -14, 44, 36, 6); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = lerpColor('#ff9ec9', '#7d4b6b', night * 0.55);
+    ctx.beginPath(); ctx.moveTo(-29, -12); ctx.lineTo(0, -34); ctx.lineTo(29, -12); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#473024';
+    ctx.beginPath(); ctx.arc(0, 4, 7.5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // 5. Интерактивный белый кролик Энджел у домика (x = 432, y = 516).
+    const rp = this.propPulse.get('bunny_forest') || 0;
+    const hop = Math.sin(rp * Math.PI) * 20;
+    ctx.save();
+    ctx.translate(432, 526 - hop);
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#a89eb8';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.ellipse(-5, -30, 4.2, 13, -0.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(5, -30, 4.2, 13, 0.15, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(0, -9, 15, 12, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, -19, 10.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ff85b3';
+    ctx.beginPath(); ctx.arc(0, -17, 2.2, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // Цветочные кустики (сдвинуты, чтобы белый кролик Энджел был полностью виден!).
+    this._drawFlowerBush(ctx, 358, 530, 28, '#fff07a', night);
+    this._drawFlowerBush(ctx, 772, 530, 34, '#ff9ec9', night);
+  }
+
+  _drawForestTree(ctx, x, y, s, leafCol, darkCol, night) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(s, s);
+    ctx.fillStyle = lerpColor('#7d4e2d', '#3b261b', night * 0.62);
+    ctx.strokeStyle = '#472a16';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-28, 0); ctx.quadraticCurveTo(-18, -95, -20, -210);
+    ctx.lineTo(20, -210); ctx.quadraticCurveTo(18, -95, 28, 0);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    const puffs = [[-64, -215, 52], [-28, -268, 62], [28, -266, 60], [64, -212, 50], [0, -220, 62]];
+    ctx.fillStyle = lerpColor(darkCol, '#143620', night * 0.62);
+    for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr + 4, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = lerpColor(leafCol, '#245733', night * 0.62);
+    for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
+  }
+
+  _drawFluttershyCottage(ctx, x, y, night) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 3.2;
+
+    // Высокая ветвь-труба справа (дымок выходит на x = 695, y = 202!).
+    ctx.fillStyle = lerpColor('#966038', '#4a3022', night * 0.62);
+    ctx.strokeStyle = '#523018';
+    ctx.beginPath();
+    ctx.moveTo(74, -220);
+    ctx.quadraticCurveTo(96, -276, 86, -326);
+    ctx.lineTo(122, -326);
+    ctx.quadraticCurveTo(128, -268, 114, -210);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Большой уютный округлый фасад!
+    ctx.fillStyle = lerpColor('#fff6d9', '#8a8cb5', night * 0.62);
+    ctx.strokeStyle = lerpColor('#8f6848', '#423640', night * 0.62);
+    ctx.beginPath();
+    ctx.moveTo(-162, 0);
+    ctx.quadraticCurveTo(-174, -108, -148, -178);
+    ctx.lineTo(148, -178);
+    ctx.quadraticCurveTo(174, -108, 162, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Деревянные балки-фахверк.
+    ctx.strokeStyle = lerpColor('#a87448', '#4d3a30', night * 0.62);
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(-154, -138); ctx.lineTo(154, -138);
+    ctx.moveTo(-110, -138); ctx.lineTo(-116, 0);
+    ctx.moveTo(110, -138); ctx.lineTo(116, 0);
+    ctx.stroke();
+
+    // Пышная мшисто-зелёная сказочная крыша-холм (раздельные круги + холм!).
+    ctx.fillStyle = lerpColor('#328238', '#143822', night * 0.62);
+    const roofPuffs = [[-136, -182, 58], [-68, -242, 76], [8, -268, 86], [84, -238, 74], [140, -180, 56], [0, -206, 92]];
+    for (const [px, py, pr] of roofPuffs) { ctx.beginPath(); ctx.arc(px, py, pr + 4.5, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = lerpColor('#63c24a', '#265c36', night * 0.62);
+    for (const [px, py, pr] of roofPuffs) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = lerpColor('#8fe060', '#387547', night * 0.62);
+    for (const [px, py, pr] of [[-58, -258, 42], [12, -288, 48], [80, -252, 40]]) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
+
+    // Цветы прямо на травяной крыше домика Флаттершай!
+    const roofFlowers = [[-104, -208, '#ff9ec9'], [-36, -248, '#fff07a'], [38, -256, '#ff9ec9'], [108, -214, '#fff07a'], [4, -214, '#ffffff']];
+    for (const [fx, fy, fc] of roofFlowers) {
+      ctx.fillStyle = fc;
+      ctx.beginPath(); ctx.arc(fx, fy, 7.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffd54f';
+      ctx.beginPath(); ctx.arc(fx, fy, 3.2, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Приглашающая большая арочная дверь Флаттершай (с ковриком и золотой ручкой!).
+    ctx.fillStyle = lerpColor('#8fe060', '#34663c', night * 0.55);
+    ctx.beginPath(); ctx.ellipse(0, 6, 44, 10, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = lerpColor('#f2a6c9', '#6e405e', night * 0.58);
+    ctx.strokeStyle = '#8c4b6e';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.roundRect(-34, -104, 68, 104, [34, 34, 2, 2]);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = lerpColor('#fff8cc', '#ffe282', Math.min(1, 0.35 + night));
+    ctx.beginPath(); ctx.arc(0, -68, 14, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffe052';
+    ctx.beginPath(); ctx.arc(19, -46, 5, 0, Math.PI * 2); ctx.fill();
+
+    // Уютные круглые окошки!
+    for (const [wx, wy, wr] of [[-86, -68, 22], [86, -68, 22], [0, -182, 24]]) {
+      ctx.fillStyle = lerpColor('#a8ecff', '#ffe282', Math.min(1, night * 1.45));
+      ctx.strokeStyle = '#8f6036';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.arc(wx, wy, wr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(wx - wr, wy); ctx.lineTo(wx + wr, wy);
+      ctx.moveTo(wx, wy - wr); ctx.lineTo(wx, wy + wr);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // ============================================================================
+  // ЗОНА 1: ЯБЛОЧНАЯ АЛЛЕЯ (1280..2560)
+  // ============================================================================
+
+  _drawZoneFarm(ctx, pal, night, elapsed) {
+    // 1. Ветряная мельница.
+    ctx.save();
+    ctx.translate(2075, 520);
+    ctx.strokeStyle = lerpColor('#8c5838', '#4f3a36', night * 0.6);
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(-26, 0); ctx.lineTo(-8, -225);
+    ctx.moveTo(26, 0); ctx.lineTo(8, -225);
+    ctx.lineWidth = 3;
+    for (const hy of [-50, -110, -170]) {
+      const w = 22 * (1 + hy / 260);
+      ctx.moveTo(-w, hy); ctx.lineTo(w, hy);
+    }
+    ctx.stroke();
+    ctx.translate(0, -228);
+    ctx.rotate(elapsed * 0.48);
+    ctx.fillStyle = lerpColor('#f2d6a2', '#8e849e', night * 0.55);
+    ctx.strokeStyle = '#7d5033';
+    ctx.lineWidth = 2.2;
+    for (let i = 0; i < 6; i++) {
+      ctx.rotate(Math.PI / 3);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-8, -54); ctx.lineTo(10, -54); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+    ctx.fillStyle = '#c43b3b';
+    ctx.beginPath(); ctx.arc(0, 0, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // 2. Увеличенный Красный амбар (1.14x, дверь x = 1760 — можно зайти внутрь!).
+    ctx.save();
+    ctx.translate(1760, 528);
+    ctx.scale(1.14, 1.14);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 3.0;
+    ctx.strokeStyle = lerpColor('#7a2020', '#3a1a24', night * 0.6);
+
+    ctx.fillStyle = lerpColor('#e04343', '#7a2b3d', night * 0.62);
+    ctx.beginPath();
+    ctx.moveTo(-148, 0); ctx.lineTo(-148, -142); ctx.lineTo(-110, -218);
+    ctx.lineTo(0, -264); ctx.lineTo(110, -218); ctx.lineTo(148, -142); ctx.lineTo(148, 0);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    ctx.save();
+    ctx.strokeStyle = lerpColor('#c23232', '#5c1f30', night * 0.62);
+    ctx.lineWidth = 1.8;
+    ctx.globalAlpha = 0.55;
+    for (let bx = -124; bx <= 124; bx += 22) {
+      if (Math.abs(bx) < 58) continue;
+      ctx.beginPath(); ctx.moveTo(bx, -2); ctx.lineTo(bx, Math.abs(bx) > 108 ? -140 : -208); ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.fillStyle = lerpColor('#fff5e4', '#9aa0c4', night * 0.65);
+    ctx.beginPath();
+    ctx.moveTo(-162, -138); ctx.lineTo(-118, -228); ctx.lineTo(0, -278);
+    ctx.lineTo(118, -228); ctx.lineTo(162, -138); ctx.lineTo(144, -140);
+    ctx.lineTo(108, -216); ctx.lineTo(0, -260); ctx.lineTo(-108, -216); ctx.lineTo(-144, -140);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // Большие входные белые крестовые ворота.
+    ctx.fillStyle = lerpColor('#fff9ee', '#b2b6d6', night * 0.6);
+    ctx.fillRect(-58, -112, 116, 112); ctx.strokeRect(-58, -112, 116, 112);
+    ctx.fillStyle = lerpColor('#c93434', '#632233', night * 0.62);
+    ctx.fillRect(-50, -104, 46, 100); ctx.fillRect(4, -104, 46, 100);
+    ctx.strokeStyle = lerpColor('#fff9ee', '#b2b6d6', night * 0.6);
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(-50, -104); ctx.lineTo(-4, -4); ctx.moveTo(-4, -104); ctx.lineTo(-50, -4);
+    ctx.moveTo(4, -104); ctx.lineTo(50, -4); ctx.moveTo(50, -104); ctx.lineTo(4, -4);
+    ctx.stroke();
+
+    ctx.fillStyle = lerpColor('#9ee0ff', '#ffe28a', Math.min(1, night * 1.4));
+    ctx.strokeStyle = '#fff9ee';
+    ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.arc(0, -174, 24, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+
+    this._drawWoodFence(ctx, 1380, 526, 200, night);
+    this._drawWoodFence(ctx, 1940, 526, 540, night);
+    this._drawAppleBasket(ctx, 1580, 534, night);
+    this._drawAppleBasket(ctx, 1940, 534, night);
+  }
+
+  _drawAppleBasket(ctx, x, y, night) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = lerpColor('#e03b3b', '#872936', night * 0.6);
+    for (const [ax, ay] of [[-12, -22], [0, -25], [12, -22], [-6, -18], [6, -18]]) {
+      ctx.beginPath(); ctx.arc(ax, ay, 7.5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = lerpColor('#d99b52', '#7a5838', night * 0.6);
+    ctx.strokeStyle = '#7d4e21';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.moveTo(-20, -18); ctx.lineTo(20, -18); ctx.lineTo(15, 0); ctx.lineTo(-15, 0); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
+  _drawWoodFence(ctx, x, y, w, night) {
+    ctx.save();
+    ctx.fillStyle = lerpColor('#d69f66', '#745640', night * 0.6);
+    ctx.strokeStyle = lerpColor('#8c5b2f', '#423026', night * 0.6);
+    ctx.lineWidth = 2.4;
+    ctx.fillRect(x, y - 34, w, 9); ctx.strokeRect(x, y - 34, w, 9);
+    ctx.fillRect(x, y - 16, w, 9); ctx.strokeRect(x, y - 16, w, 9);
+    for (let px = x; px <= x + w; px += 48) {
+      ctx.beginPath(); ctx.roundRect(px - 6, y - 48, 12, 48, 4); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // ============================================================================
+  // ЗОНА 2: ЦЕНТРАЛЬНАЯ ПОЛЯНКА ПОНИВИЛЛЯ (2560..3840)
+  // ============================================================================
+
+  _drawZoneCenter(ctx, pal, night) {
+    this._drawHeartFence(ctx, 2660, 526, 290, night);
+    this._drawHeartFence(ctx, 3200, 526, 210, night);
+    this._drawCottage(ctx, 3070, 526, night);
+    // Увеличенный «Сахарный уголок» (x = 3570, дверь полностью открыта — можно зайти внутрь!).
+    this._drawSugarcubeCorner(ctx, 3570, 528, night);
+    this._drawFlowerBush(ctx, 2944, 526, 36, '#ff8fc4', night);
+    this._drawFlowerBush(ctx, 3194, 526, 34, '#fff176', night);
+    this._drawFlowerBush(ctx, 3750, 526, 38, '#f48fb1', night);
+  }
+
+  _drawCottage(ctx, x, y, night) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = lerpColor('#8f6848', '#423640', night * 0.6);
+
+    ctx.fillStyle = lerpColor('#d9a396', '#6d5466', night * 0.6);
+    ctx.beginPath(); ctx.roundRect(52, -282, 30, 82, 5); ctx.fill(); ctx.stroke();
+
+    ctx.fillStyle = lerpColor('#fff3d9', '#8a8cb5', night * 0.62);
+    ctx.beginPath();
+    ctx.moveTo(-108, 0); ctx.quadraticCurveTo(-116, -92, -98, -148);
+    ctx.lineTo(98, -148); ctx.quadraticCurveTo(116, -92, 108, 0);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    ctx.fillStyle = lerpColor('#f7d5d8', '#7d75a6', night * 0.62);
+    ctx.beginPath(); ctx.moveTo(-76, -142); ctx.quadraticCurveTo(0, -252, 76, -142); ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    ctx.fillStyle = lerpColor('#f5c85b', '#876f4b', night * 0.62);
+    ctx.strokeStyle = lerpColor('#a8791d', '#4d3e28', night * 0.62);
+    ctx.beginPath();
+    ctx.moveTo(-128, -126); ctx.bezierCurveTo(-110, -218, -42, -264, 0, -274);
+    ctx.bezierCurveTo(42, -264, 110, -218, 128, -126);
+    ctx.quadraticCurveTo(64, -148, 0, -138); ctx.quadraticCurveTo(-64, -148, -128, -126);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    ctx.save();
+    ctx.strokeStyle = lerpColor('#c99424', '#5c4b2f', night * 0.62);
+    ctx.lineWidth = 2.0; ctx.globalAlpha = 0.52;
+    for (const [x1, y1, cx1, cy1, x2, y2] of [
+      [-86, -158, -56, -214, -14, -264], [-42, -148, -24, -206, -4, -268],
+      [42, -148, 24, -206, 4, -268], [86, -158, 56, -214, 14, -264],
+    ]) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(cx1, cy1, x2, y2); ctx.stroke(); }
+    ctx.restore();
+
+    ctx.strokeStyle = lerpColor('#b3845d', '#4d3e4a', night * 0.62);
+    ctx.lineWidth = 4.2;
+    ctx.beginPath(); ctx.moveTo(-104, -124); ctx.lineTo(104, -124); ctx.stroke();
+
+    ctx.fillStyle = lerpColor('#b388eb', '#5e4b8a', night * 0.6);
+    ctx.strokeStyle = '#6f4b9e';
+    ctx.beginPath();
+    ctx.moveTo(-24, 0); ctx.lineTo(-24, -68); ctx.arc(0, -68, 24, Math.PI, 0); ctx.lineTo(24, 0); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffe066';
+    ctx.beginPath(); ctx.arc(13, -34, 4, 0, Math.PI * 2); ctx.fill();
+
+    for (const [wx, wy, wr] of [[-62, -68, 20], [62, -68, 20], [0, -172, 18]]) {
+      ctx.fillStyle = lerpColor('#a8ecff', '#ffe282', Math.min(1, night * 1.45));
+      ctx.strokeStyle = '#8f6848'; ctx.lineWidth = 3.2;
+      ctx.beginPath(); ctx.arc(wx, wy, wr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(wx - wr, wy); ctx.lineTo(wx + wr, wy); ctx.moveTo(wx, wy - wr); ctx.lineTo(wx, wy + wr); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _drawSugarcubeCorner(ctx, x, y, night) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(1.14, 1.14);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 2.8;
+
+    ctx.fillStyle = lerpColor('#ff9ec7', '#824d6f', night * 0.6);
+    ctx.strokeStyle = '#b34d7a';
+    ctx.beginPath(); ctx.roundRect(62, -296, 28, 86, 6); ctx.fill(); ctx.stroke();
+
+    ctx.fillStyle = lerpColor('#fff6e5', '#8b8db5', night * 0.62);
+    ctx.strokeStyle = lerpColor('#c27ca0', '#544061', night * 0.62);
+    ctx.beginPath();
+    ctx.moveTo(-124, 0); ctx.lineTo(-136, -138); ctx.lineTo(136, -138); ctx.lineTo(124, 0);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    ctx.fillStyle = lerpColor('#8ce3e0', '#4f7f8a', night * 0.6);
+    for (const sx of [-98, -56, 56, 98]) ctx.fillRect(sx - 8, -134, 16, 130);
+
+    ctx.fillStyle = lerpColor('#ff8ec6', '#8a4674', night * 0.62);
+    ctx.strokeStyle = lerpColor('#c24885', '#52284a', night * 0.62);
+    ctx.beginPath();
+    ctx.moveTo(-148, -134); ctx.bezierCurveTo(-152, -238, -74, -276, 0, -280);
+    ctx.bezierCurveTo(74, -276, 152, -238, 148, -134);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    ctx.fillStyle = lerpColor('#7de8e8', '#4c8294', night * 0.62);
+    ctx.beginPath();
+    ctx.moveTo(-150, -142);
+    for (let dx = -150; dx <= 150; dx += 30) {
+      ctx.quadraticCurveTo(dx + 15, -108 - ((Math.abs(dx) * 7) % 16), dx + 30, -142);
+    }
+    ctx.lineTo(148, -158); ctx.lineTo(-148, -158); ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    const sprinkles = [
+      [-82, -202, '#fff066', 0.4], [-34, -224, '#7de8e8', -0.5], [28, -230, '#fff066', 0.3],
+      [84, -198, '#b388ff', -0.4], [-58, -180, '#ffffff', 0.6], [52, -182, '#ffffff', -0.3],
+      [0, -206, '#ff5c8d', 0.1],
+    ];
+    ctx.lineWidth = 4.5;
+    for (const [sx, sy, sc, sr] of sprinkles) {
+      ctx.strokeStyle = sc;
+      ctx.beginPath();
+      ctx.moveTo(sx - Math.cos(sr) * 8, sy - Math.sin(sr) * 8);
+      ctx.lineTo(sx + Math.cos(sr) * 8, sy + Math.sin(sr) * 8);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = '#3b8c3b'; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.moveTo(0, -304); ctx.quadraticCurveTo(10, -332, 24, -336); ctx.stroke();
+    ctx.fillStyle = '#ff3b5c'; ctx.strokeStyle = '#9e1932'; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.arc(0, -296, 19, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.68)';
+    ctx.beginPath(); ctx.ellipse(-6, -303, 5, 3.2, -0.5, 0, Math.PI * 2); ctx.fill();
+
+    // Нарядная открытая входная дверь-арка!
+    ctx.fillStyle = lerpColor('#ff69a8', '#7d335c', night * 0.6);
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.roundRect(-28, -88, 56, 88, [28, 28, 0, 0]); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffe052';
+    ctx.beginPath(); ctx.arc(14, -40, 4.5, 0, Math.PI * 2); ctx.fill();
+
+    for (const wx of [-78, 78]) {
+      ctx.fillStyle = lerpColor('#b3f2ff', '#ffe282', Math.min(1, night * 1.45));
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3.6;
+      ctx.beginPath(); ctx.arc(wx, -68, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(wx - 21, -68); ctx.lineTo(wx + 21, -68);
+      ctx.moveTo(wx, -89); ctx.lineTo(wx, -47);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _drawHeartFence(ctx, x, y, w, night) {
+    ctx.save();
+    ctx.fillStyle = lerpColor('#fff9fb', '#a6a8c7', night * 0.6);
+    ctx.strokeStyle = lerpColor('#d49bb8', '#5e5070', night * 0.6);
+    ctx.lineWidth = 2.2;
+    ctx.fillRect(x, y - 34, w, 8); ctx.strokeRect(x, y - 34, w, 8);
+    ctx.fillRect(x, y - 16, w, 8); ctx.strokeRect(x, y - 16, w, 8);
+    for (let px = x; px <= x + w; px += 30) {
+      ctx.beginPath(); ctx.roundRect(px - 6, y - 48, 12, 48, [6, 6, 1, 1]); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // ============================================================================
+  // ЗОНА 3: РУЧЕЁК, МОСТИК И БИБЛИОТЕКА «ЗОЛОТОЙ ДУБ» (3840..5120)
+  // ============================================================================
+
+  _drawZoneEast(ctx, pal, night, elapsed, bottomY) {
+    const endY = Math.max(900, bottomY);
+    ctx.save();
+    ctx.fillStyle = lerpColor('#b8f0e8', '#446888', night * 0.6);
+    this._traceBrook(ctx, 4198, 514, endY, 74);
+    ctx.fill();
+    ctx.fillStyle = pal.waterTop;
+    this._traceBrook(ctx, 4198, 514, endY, 62);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.58)';
+    ctx.lineWidth = 3; ctx.lineCap = 'round';
+    for (let i = 0; i < 8; i++) {
+      const wy = 536 + ((i * 44 + elapsed * 18) % 340);
+      const wx = 4198 + Math.sin(wy * 0.015) * 18 + (i % 2 === 0 ? -16 : 14);
+      ctx.beginPath(); ctx.moveTo(wx - 14, wy); ctx.quadraticCurveTo(wx, wy + 3, wx + 14, wy); ctx.stroke();
+    }
+
+    ctx.fillStyle = lerpColor('#e8e4d8', '#7d7f9c', night * 0.6);
+    ctx.strokeStyle = lerpColor('#a8a396', '#4c4e69', night * 0.6);
+    ctx.lineWidth = 2.2;
+    for (const [sx, sy, rx, ry] of [
+      [4152, 628, 17, 10], [4190, 636, 20, 11], [4230, 628, 18, 10], [4264, 632, 15, 9],
+    ]) {
+      ctx.beginPath(); ctx.ellipse(sx, sy, rx, ry, -0.05, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+
+    for (const [lx, ly] of [[4170, 668], [4228, 594], [4206, 704]]) {
+      ctx.fillStyle = lerpColor('#52bf5a', '#266134', night * 0.6);
+      ctx.beginPath(); ctx.ellipse(lx, ly, 16, 8, 0.1, 0.25, Math.PI * 1.9); ctx.lineTo(lx, ly); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ff9ec7';
+      ctx.beginPath(); ctx.arc(lx, ly - 3, 4.5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+
+    this._drawFlowerBush(ctx, 4136, 526, 28, '#fff176', night);
+    this._drawFlowerBush(ctx, 4258, 526, 28, '#ff9ec7', night);
+    this._drawWishingWell(ctx, WISHING_WELL.x, WISHING_WELL.z, night, elapsed);
+    // Увеличенная Библиотека «Золотой Дуб» (x = 4870, дверь — можно зайти внутрь!).
+    this._drawGoldenOakLibrary(ctx, 4870, 534, night);
+  }
+
+  _traceBrook(ctx, cx, y0, y1, baseHalfW) {
+    ctx.beginPath();
+    ctx.moveTo(cx - baseHalfW * 0.52, y0);
+    for (let y = y0; y <= y1; y += 32) {
+      const t = (y - y0) / (y1 - y0);
+      const w = baseHalfW * (0.52 + t * 0.9);
+      ctx.lineTo(cx + Math.sin(y * 0.015) * 18 - w, y);
+    }
+    for (let y = y1; y >= y0; y -= 32) {
+      const t = (y - y0) / (y1 - y0);
+      const w = baseHalfW * (0.52 + t * 0.9);
+      ctx.lineTo(cx + Math.sin(y * 0.015) * 18 + w, y);
+    }
+    ctx.closePath();
+  }
+
+  _drawWishingWell(ctx, x, y, night, elapsed) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 2.8;
+    ctx.fillStyle = lerpColor('#dcd8ec', '#686a8c', night * 0.6);
+    ctx.strokeStyle = '#6b6587';
+    ctx.beginPath(); ctx.roundRect(-40, -44, 80, 44, [8, 8, 12, 12]); ctx.fill(); ctx.stroke();
+
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = lerpColor('#b2adc7', '#4e5070', night * 0.6);
+    ctx.beginPath();
+    ctx.moveTo(-38, -28); ctx.lineTo(38, -28); ctx.moveTo(-38, -14); ctx.lineTo(38, -14);
+    ctx.moveTo(-14, -42); ctx.lineTo(-14, -28); ctx.moveTo(14, -42); ctx.lineTo(14, -28);
+    ctx.moveTo(0, -28); ctx.lineTo(0, -14);
+    ctx.moveTo(-22, -14); ctx.lineTo(-22, -2); ctx.moveTo(22, -14); ctx.lineTo(22, -2);
+    ctx.stroke();
+
+    ctx.fillStyle = lerpColor('#6ed8f5', '#4b86b8', night * 0.55);
+    ctx.beginPath(); ctx.ellipse(0, -43, 30, 6.5, 0, 0, Math.PI * 2); ctx.fill();
+
+    if (this.wellGlow > 0.02) {
+      const g = ctx.createRadialGradient(0, -48, 4, 0, -64, 76 * this.wellGlow);
+      g.addColorStop(0, `rgba(140, 240, 255, ${(this.wellGlow * 0.88).toFixed(2)})`);
+      g.addColorStop(1, 'rgba(140, 235, 255, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(0, -64, 76 * this.wellGlow, 0, Math.PI * 2); ctx.fill();
+    }
+
+    ctx.fillStyle = lerpColor('#b37b4b', '#5e402b', night * 0.6);
+    ctx.strokeStyle = '#633c1e'; ctx.lineWidth = 2.2;
+    ctx.fillRect(-31, -96, 8, 54); ctx.strokeRect(-31, -96, 8, 54);
+    ctx.fillRect(23, -96, 8, 54); ctx.strokeRect(23, -96, 8, 54);
+    ctx.fillRect(-32, -80, 64, 6);
+
+    const sway = Math.sin(elapsed * 2.0) * 2.5;
+    ctx.strokeStyle = '#d9c29c'; ctx.lineWidth = 2.0;
+    ctx.beginPath(); ctx.moveTo(0, -76); ctx.lineTo(sway, -58); ctx.stroke();
+    ctx.fillStyle = lerpColor('#c98c53', '#6e4a2d', night * 0.6);
+    ctx.strokeStyle = '#633c1e';
+    ctx.beginPath();
+    ctx.moveTo(sway - 9, -58); ctx.lineTo(sway + 9, -58);
+    ctx.lineTo(sway + 7, -45); ctx.lineTo(sway - 7, -45);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    ctx.fillStyle = lerpColor('#9b72cf', '#4e3a73', night * 0.6);
+    ctx.strokeStyle = '#53357a'; ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.moveTo(-52, -88); ctx.quadraticCurveTo(-18, -104, 0, -128);
+    ctx.quadraticCurveTo(18, -104, 52, -88);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
+  _drawGoldenOakLibrary(ctx, x, y, night) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(1.12, 1.12);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 3.0;
+
+    ctx.fillStyle = lerpColor('#9e663b', '#4d3324', night * 0.62);
+    ctx.strokeStyle = lerpColor('#5c361a', '#291a12', night * 0.62);
+    ctx.beginPath();
+    ctx.moveTo(-140, 0); ctx.bezierCurveTo(-110, -46, -102, -140, -112, -238);
+    ctx.lineTo(118, -238); ctx.bezierCurveTo(106, -140, 114, -46, 152, 0);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    const puffs = [
+      [-155, -245, 72], [-88, -305, 86], [0, -335, 98], [94, -300, 88],
+      [158, -242, 74], [-40, -250, 78], [48, -248, 80],
+    ];
+    ctx.fillStyle = lerpColor('#328538', '#143822', night * 0.62);
+    for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr + 4.5, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = lerpColor('#63c44b', '#275c36', night * 0.62);
+    for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = lerpColor('#8fe060', '#387547', night * 0.62);
+    for (const [px, py, pr] of [[-78, -324, 48], [6, -356, 56], [88, -318, 46]]) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
+
+    ctx.strokeStyle = lerpColor('#784824', '#382217', night * 0.62);
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(-88, -14); ctx.quadraticCurveTo(-76, -80, -82, -162);
+    ctx.moveTo(86, -14); ctx.quadraticCurveTo(78, -92, 84, -172);
+    ctx.moveTo(-42, -110); ctx.quadraticCurveTo(-36, -160, -44, -210);
+    ctx.stroke();
+
+    ctx.fillStyle = lerpColor('#c98d4f', '#6b492c', night * 0.6);
+    ctx.strokeStyle = '#5c361a'; ctx.lineWidth = 3.2;
+    ctx.beginPath(); ctx.roundRect(-30, -98, 60, 98, [30, 30, 0, 0]); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ffe066';
+    ctx.beginPath(); ctx.arc(15, -46, 4.4, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = lerpColor('#fff0a8', '#ffd24d', Math.min(1, 0.4 + night));
+    ctx.strokeStyle = '#5c361a'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(0, -116, 8.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+    for (const [wx, wy, wr] of [[-58, -166, 20], [64, -124, 21], [8, -198, 23]]) {
+      ctx.fillStyle = lerpColor('#ffe999', '#ffd452', Math.min(1, 0.35 + night));
+      ctx.strokeStyle = '#5c361a'; ctx.lineWidth = 3.2;
+      ctx.beginPath(); ctx.arc(wx, wy, wr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(wx - wr, wy); ctx.lineTo(wx + wr, wy); ctx.moveTo(wx, wy - wr); ctx.lineTo(wx, wy + wr); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // ============================================================================
+  // ЗОНА 4: КРИСТАЛЬНО-ЦВЕТОЧНЫЙ САД И БУТИК «КАРУСЕЛЬ» (5120..6400) — НОВЫЙ БИОМ!
+  // ============================================================================
+
+  _drawZoneGarden(ctx, pal, night, elapsed) {
+    // 1. Цветущие нежно-розовые деревья сакуры!
+    this._drawSakuraTree(ctx, 5190, 534, 1.05, night);
+    this._drawSakuraTree(ctx, 6265, 534, 1.12, night);
+
+    // 2. Белая мраморная балюстрада с золотыми шарами.
+    this._drawGardenBalustrade(ctx, 5260, 526, 330, night);
+    this._drawGardenBalustrade(ctx, 5930, 526, 310, night);
+
+    // 3. Большой роскошный БУТИК «КАРУСЕЛЬ» Рарити (x = 5760, дверь — можно зайти внутрь!).
+    this._drawCarouselBoutique(ctx, 5760, 528, night);
+
+    // 4. Два интерактивных кластера сверкающих кристаллов!
+    this._drawCrystalCluster(ctx, 5295, 528, '#7de8ff', '#2ca0cc', this.propPulse.get('crystal_left') || 0, elapsed);
+    this._drawCrystalCluster(ctx, 6225, 528, '#ff9ed2', '#c24885', this.propPulse.get('crystal_right') || 0, elapsed + 1.4);
+
+    // Нежные цветочные кусты.
+    this._drawFlowerBush(ctx, 5570, 528, 32, '#d6b8ff', night);
+    this._drawFlowerBush(ctx, 5950, 528, 34, '#8ce8ff', night);
+  }
+
+  _drawSakuraTree(ctx, x, y, s, night) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(s, s);
+    ctx.fillStyle = lerpColor('#8c5b4f', '#422c2e', night * 0.62);
+    ctx.strokeStyle = '#4f2f2b'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-26, 0); ctx.quadraticCurveTo(-16, -90, -18, -195);
+    ctx.lineTo(18, -195); ctx.quadraticCurveTo(16, -90, 26, 0);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    const puffs = [[-68, -198, 52], [-30, -250, 62], [30, -248, 60], [68, -196, 50], [0, -206, 62]];
+    ctx.fillStyle = lerpColor('#d46ca0', '#5e2e52', night * 0.62);
+    for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr + 4, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = lerpColor('#ffb3dc', '#8f4f7d', night * 0.62);
+    for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = lerpColor('#ffe0f2', '#b578a6', night * 0.62);
+    for (const [px, py, pr] of [[-26, -264, 30], [28, -262, 28]]) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
+  }
+
+  _drawGardenBalustrade(ctx, x, y, w, night) {
+    ctx.save();
+    ctx.fillStyle = lerpColor('#ffffff', '#9da0c4', night * 0.6);
+    ctx.strokeStyle = lerpColor('#b8a4d4', '#584e75', night * 0.6);
+    ctx.lineWidth = 2.2;
+    ctx.fillRect(x, y - 34, w, 9); ctx.strokeRect(x, y - 34, w, 9);
+    for (let px = x; px <= x + w; px += 38) {
+      ctx.beginPath(); ctx.roundRect(px - 6, y - 46, 12, 46, 5); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffd966';
+      ctx.beginPath(); ctx.arc(px, y - 50, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = lerpColor('#ffffff', '#9da0c4', night * 0.6);
+    }
+    ctx.restore();
+  }
+
+  _drawCarouselBoutique(ctx, x, y, night) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 3.0;
+
+    // Две боковые изящные башенки!
+    for (const side of [-1, 1]) {
+      const tx = side * 142;
+      ctx.fillStyle = lerpColor('#fff9ff', '#8785b0', night * 0.62);
+      ctx.strokeStyle = lerpColor('#9b72cf', '#4c3a70', night * 0.62);
+      ctx.beginPath(); ctx.roundRect(tx - 34, -182, 68, 182, 8); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = lerpColor('#9b72cf', '#4e3a73', night * 0.62);
+      ctx.beginPath(); ctx.moveTo(tx - 44, -180); ctx.lineTo(tx, -258); ctx.lineTo(tx + 44, -180); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffd966';
+      ctx.beginPath(); ctx.arc(tx, -262, 6, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Главный круглый белый фасад!
+    ctx.fillStyle = lerpColor('#ffffff', '#8f8cb8', night * 0.62);
+    ctx.strokeStyle = lerpColor('#9b72cf', '#4c3a70', night * 0.62);
+    ctx.beginPath(); ctx.roundRect(-132, -168, 264, 168, [12, 12, 0, 0]); ctx.fill(); ctx.stroke();
+
+    // Полосатый купол-шатёр «Карусель»!
+    const traceDome = () => {
+      ctx.beginPath();
+      ctx.moveTo(-152, -164);
+      ctx.bezierCurveTo(-148, -264, -68, -304, 0, -328);
+      ctx.bezierCurveTo(68, -304, 148, -264, 152, -164);
+      ctx.closePath();
+    };
+    ctx.save();
+    traceDome();
+    ctx.clip();
+    const stripeCols = ['#ff8ec6', '#ffffff', '#9b72cf', '#ffffff', '#ff8ec6', '#ffffff', '#9b72cf'];
+    for (let i = 0; i < stripeCols.length; i++) {
+      ctx.fillStyle = lerpColor(stripeCols[i], '#503d70', night * 0.56);
+      ctx.fillRect(-156 + i * 45, -334, 46, 176);
+    }
+    ctx.restore();
+    ctx.strokeStyle = lerpColor('#7a4ca8', '#3c2a59', night * 0.62);
+    traceDome(); ctx.stroke();
+
+    // Золотой ободок купола и высокий шпиль со звёздочкой!
+    ctx.fillStyle = '#ffd966'; ctx.strokeStyle = '#b3861b'; ctx.lineWidth = 2.4;
+    ctx.beginPath(); ctx.roundRect(-156, -172, 312, 12, 6); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#ffd966'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(0, -326); ctx.lineTo(0, -366); ctx.stroke();
+    drawDoorSparkle(ctx, 0, -372, 14, '#ffe875');
+
+    // Красная ковровая дорожка и большая двойная дверь!
+    ctx.fillStyle = lerpColor('#e04372', '#732645', night * 0.55);
+    ctx.beginPath(); ctx.moveTo(-36, 0); ctx.lineTo(36, 0); ctx.lineTo(48, 16); ctx.lineTo(-48, 16); ctx.closePath(); ctx.fill();
+
+    ctx.fillStyle = lerpColor('#8c5ec9', '#4a326e', night * 0.58);
+    ctx.strokeStyle = '#ffd966'; ctx.lineWidth = 3.8;
+    ctx.beginPath(); ctx.roundRect(-36, -108, 72, 108, [36, 36, 2, 2]); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -106); ctx.lineTo(0, 0); ctx.stroke();
+    ctx.fillStyle = '#ffd966';
+    ctx.beginPath(); ctx.arc(10, -48, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(-10, -48, 4.5, 0, Math.PI * 2); ctx.fill();
+
+    // Витринные арочные окна!
+    for (const wx of [-84, 84]) {
+      ctx.fillStyle = lerpColor('#c2f2ff', '#ffe282', Math.min(1, night * 1.45));
+      ctx.strokeStyle = '#ffd966'; ctx.lineWidth = 3.5;
+      ctx.beginPath(); ctx.roundRect(wx - 24, -108, 48, 72, [24, 24, 4, 4]); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _drawCrystalCluster(ctx, x, y, fill, stroke, pulse, elapsed) {
+    const glow = 0.25 + Math.sin(elapsed * 2.6) * 0.12 + pulse * 0.65;
+    const sc = 1 + Math.sin(pulse * Math.PI) * 0.14;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(sc, sc);
+    const g = ctx.createRadialGradient(0, -34, 4, 0, -34, 64);
+    g.addColorStop(0, `rgba(255, 255, 255, ${glow.toFixed(2)})`);
+    g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, -34, 64, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = fill; ctx.strokeStyle = stroke; ctx.lineWidth = 2.6;
+    const shard = (dx, h, w, rot) => {
+      ctx.save(); ctx.translate(dx, 0); ctx.rotate(rot);
+      ctx.beginPath(); ctx.moveTo(-w, 0); ctx.lineTo(-w * 0.7, -h * 0.65); ctx.lineTo(0, -h); ctx.lineTo(w * 0.7, -h * 0.65); ctx.lineTo(w, 0); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+    };
+    shard(-18, 48, 12, -0.26);
+    shard(18, 44, 11, 0.28);
+    shard(0, 72, 16, 0);
+    ctx.restore();
+  }
+
+  _drawFlowerBush(ctx, x, y, r, petalColor, night) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = lerpColor('#358a3a', '#163d24', night * 0.6);
+    for (const [bx, by, br] of [[-r * 0.65, -r * 0.32, r * 0.56], [0, -r * 0.56, r * 0.68], [r * 0.65, -r * 0.32, r * 0.54]]) {
+      ctx.beginPath(); ctx.arc(bx, by, br + 3, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = lerpColor('#5fc447', '#266137', night * 0.6);
+    for (const [bx, by, br] of [[-r * 0.65, -r * 0.32, r * 0.56], [0, -r * 0.56, r * 0.68], [r * 0.65, -r * 0.32, r * 0.54]]) {
+      ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = petalColor;
+    for (const [fx, fy] of [[-r * 0.5, -r * 0.45], [0, -r * 0.72], [r * 0.48, -r * 0.42]]) {
+      ctx.beginPath(); ctx.arc(fx, fy, 4.8, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  _drawAppleTree(ctx, tree, pal, shake, night) {
+    ctx.save();
+    ctx.translate(tree.trunkX ?? tree.x, tree.groundZ ?? 550);
+    if (shake > 0) ctx.rotate(Math.sin(shake * Math.PI * 7) * 0.045 * shake);
+
+    ctx.fillStyle = lerpColor('#965e36', '#4a3022', night * 0.62);
+    ctx.strokeStyle = lerpColor('#593318', '#291a12', night * 0.62);
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(-36, 0); ctx.quadraticCurveTo(-22, -74, -24, -172);
+    ctx.lineTo(24, -172); ctx.quadraticCurveTo(22, -74, 38, 0);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    const puffs = [[-72, -182, 54], [-38, -228, 60], [18, -234, 62], [68, -196, 54], [48, -158, 46], [-28, -158, 48], [6, -188, 58]];
+    ctx.fillStyle = lerpColor('#2f8536', '#143822', night * 0.62);
+    for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr + 4, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = lerpColor('#5ec447', '#265c36', night * 0.62);
+    for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = lerpColor('#8fe060', '#387547', night * 0.62);
+    for (const [px, py, pr] of [[-36, -240, 32], [20, -246, 36], [62, -206, 26]]) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
+
+    for (const [ax, ay] of [[-58, -178], [-12, -214], [42, -202], [18, -162], [68, -172]]) {
+      ctx.fillStyle = '#e83333'; ctx.strokeStyle = '#991b1b'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(ax, ay, 8.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.beginPath(); ctx.ellipse(ax - 2.6, ay - 2.8, 2.2, 3.2, -0.4, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // ============================================================================
+  // 2.5D ПЛАТФОРМЫ
+  // ============================================================================
+
+  _drawMossyStump(ctx, x, y, w, night) {
+    ctx.fillStyle = lerpColor('#8f5932', '#452d1f', night * 0.6);
+    ctx.strokeStyle = '#4f2d16'; ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.moveTo(x - 6, y + 64); ctx.quadraticCurveTo(x + 6, y + 28, x + 4, y + 4);
+    ctx.lineTo(x + w - 4, y + 4); ctx.quadraticCurveTo(x + w - 6, y + 28, x + w + 6, y + 64);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // Светлый срез пенька сверху и мягкий зелёный мох по краю!
+    ctx.fillStyle = lerpColor('#e8c38c', '#827158', night * 0.55);
+    ctx.beginPath(); ctx.ellipse(x + w * 0.5, y + 4, w * 0.49, 10, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = lerpColor('#63c24a', '#265c36', night * 0.6);
+    for (const [mx, my, mr] of [[x + 18, y + 10, 10], [x + 36, y + 12, 8], [x + w - 24, y + 11, 9]]) {
+      ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  _drawCloudPlatform(ctx, plat, py, pal) {
+    const cx = plat.x + plat.width * 0.5;
+    const bounce = Math.sin((plat.bounce || 0) * Math.PI) * 10;
+    const cy = py + 12 + bounce;
+    const hw = plat.width * 0.5;
+    const puffs = [
+      [-hw * 0.66, 2, 24], [-hw * 0.34, -8, 29], [0, -11, 32],
+      [hw * 0.34, -8, 29], [hw * 0.66, 2, 24], [0, 8, 26],
+    ];
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.fillStyle = pal.cloudShade;
+    for (const [px, y, r] of puffs) { ctx.beginPath(); ctx.arc(px, y + 3, r + 3, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = pal.cloudFill;
+    for (const [px, y, r] of puffs) { ctx.beginPath(); ctx.arc(px, y, r, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
+  }
+
+  _drawBench(ctx, x, y, w, night) {
+    ctx.fillStyle = lerpColor('#6b482f', '#30221c', night * 0.6);
+    ctx.strokeStyle = '#3d2616'; ctx.lineWidth = 2.0;
+    ctx.fillRect(x + 20, y - 36, 12, 112); ctx.strokeRect(x + 20, y - 36, 12, 112);
+    ctx.fillRect(x + w - 32, y - 36, 12, 112); ctx.strokeRect(x + w - 32, y - 36, 12, 112);
+    ctx.fillStyle = lerpColor('#d99b5e', '#755336', night * 0.6);
+    ctx.strokeStyle = '#754822'; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.roundRect(x, y - 4, w, 16, 6); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(x + 6, y - 34, w - 12, 18, 6); ctx.fill(); ctx.stroke();
+  }
+
+  _drawBranch(ctx, x, y, w, night) {
+    ctx.save();
+    ctx.fillStyle = lerpColor('#965e36', '#4a3022', night * 0.62);
+    ctx.strokeStyle = lerpColor('#593318', '#291a12', night * 0.62);
+    ctx.lineWidth = 3.0;
+    ctx.beginPath();
+    ctx.moveTo(x - 10, y - 4);
+    ctx.bezierCurveTo(x + w * 0.35, y - 10, x + w * 0.72, y - 4, x + w - 4, y + 1);
+    ctx.quadraticCurveTo(x + w + 5, y + 6, x + w - 6, y + 13);
+    ctx.bezierCurveTo(x + w * 0.65, y + 14, x + w * 0.3, y + 20, x - 10, y + 26);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    const leafCol = lerpColor('#5ec447', '#265c36', night * 0.62);
+    const leafDark = lerpColor('#2f8536', '#143822', night * 0.62);
+    ctx.fillStyle = leafDark;
+    for (const [lx, ly, lr] of [[x - 8, y + 6, 20], [x + 10, y - 4, 14], [x + w - 2, y - 4, 10], [x + w + 8, y + 2, 8]]) {
+      ctx.beginPath(); ctx.arc(lx, ly, lr + 2.5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = leafCol;
+    for (const [lx, ly, lr] of [[x - 8, y + 6, 20], [x + 10, y - 4, 14], [x + w - 2, y - 4, 10], [x + w + 8, y + 2, 8]]) {
+      ctx.beginPath(); ctx.arc(lx, ly, lr, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  _drawLibraryBalcony(ctx, x, y, w, night) {
+    ctx.save();
+    ctx.strokeStyle = lerpColor('#5c361a', '#291a12', night * 0.62);
+    ctx.lineWidth = 2.6;
+    ctx.fillStyle = lerpColor('#87522c', '#422b1e', night * 0.62);
+    ctx.beginPath();
+    ctx.moveTo(x + w + 4, y + 12); ctx.lineTo(x + 24, y + 12);
+    ctx.quadraticCurveTo(x + w * 0.68, y + 24, x + w + 4, y + 54);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    ctx.fillStyle = lerpColor('#d49a5a', '#705032', night * 0.62);
+    for (let bx = x + 14; bx <= x + w - 10; bx += 22) {
+      ctx.beginPath(); ctx.roundRect(bx - 3.5, y - 28, 7, 30, 3); ctx.fill(); ctx.stroke();
+    }
+    ctx.fillStyle = lerpColor('#b8783e', '#5e4028', night * 0.62);
+    ctx.beginPath(); ctx.roundRect(x - 2, y - 34, w + 8, 9, 4); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(x - 4, y, w + 12, 14, 5); ctx.fill(); ctx.stroke();
+
+    ctx.fillStyle = lerpColor('#fff2a6', '#ffd44d', Math.min(1, 0.35 + night));
+    ctx.beginPath(); ctx.arc(x + 14, y - 42, 7.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
+  _drawHayBales(ctx, x, y, w, night) {
+    ctx.fillStyle = lerpColor('#f2c94c', '#8c7233', night * 0.6);
+    ctx.strokeStyle = '#a37a18'; ctx.lineWidth = 2.8;
+    ctx.beginPath(); ctx.roundRect(x, y, w, 62, 10); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#c49623'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x + w * 0.32, y + 2); ctx.lineTo(x + w * 0.32, y + 60);
+    ctx.moveTo(x + w * 0.68, y + 2); ctx.lineTo(x + w * 0.68, y + 60);
+    ctx.stroke();
+  }
+
+  _drawCiderCart(ctx, x, y, w, night) {
+    ctx.save();
+    ctx.strokeStyle = lerpColor('#7a4520', '#3d2515', night * 0.6);
+    ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(x + w - 4, y + 28); ctx.lineTo(x + w + 34, y + 18); ctx.stroke();
+
+    ctx.fillStyle = lerpColor('#e03b3b', '#872936', night * 0.6);
+    for (let ax = x + 20; ax <= x + w - 20; ax += 20) {
+      ctx.beginPath(); ctx.arc(ax, y + 2, 8.5, Math.PI, 0); ctx.fill();
+    }
+
+    ctx.fillStyle = lerpColor('#d48648', '#6b4228', night * 0.6);
+    ctx.strokeStyle = '#6e3d1a'; ctx.lineWidth = 2.8;
+    ctx.beginPath(); ctx.roundRect(x, y, w, 46, 8); ctx.fill(); ctx.stroke();
+
+    ctx.lineWidth = 2.0; ctx.strokeStyle = lerpColor('#9e5a26', '#4a2c1a', night * 0.6);
+    ctx.beginPath();
+    ctx.moveTo(x + 4, y + 16); ctx.lineTo(x + w - 4, y + 16);
+    ctx.moveTo(x + 4, y + 32); ctx.lineTo(x + w - 4, y + 32);
+    ctx.stroke();
+
+    for (const wx of [x + 36, x + w - 36]) {
+      ctx.fillStyle = lerpColor('#96582a', '#4d2f1c', night * 0.6);
+      ctx.strokeStyle = '#5c3114'; ctx.lineWidth = 2.8;
+      ctx.beginPath(); ctx.arc(wx, y + 54, 24, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.lineWidth = 2.2;
+      for (let i = 0; i < 4; i++) {
+        const a = (i * Math.PI) / 4;
+        ctx.beginPath();
+        ctx.moveTo(wx - Math.cos(a) * 20, y + 54 - Math.sin(a) * 20);
+        ctx.lineTo(wx + Math.cos(a) * 20, y + 54 + Math.sin(a) * 20);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#ffe082';
+      ctx.beginPath(); ctx.arc(wx, y + 54, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _drawBakeryPatio(ctx, x, y, w, isBoutique, night) {
+    ctx.fillStyle = lerpColor(isBoutique ? '#f2ebff' : '#ffe3ef', '#8a6b80', night * 0.6);
+    ctx.strokeStyle = isBoutique ? '#9b72cf' : '#c77aa0'; ctx.lineWidth = 2.6;
+    ctx.fillRect(x + 14, y + 10, 12, 62); ctx.strokeRect(x + 14, y + 10, 12, 62);
+    ctx.fillRect(x + w - 26, y + 10, 12, 62); ctx.strokeRect(x + w - 26, y + 10, 12, 62);
+    ctx.fillStyle = lerpColor(isBoutique ? '#d6b8ff' : '#8ce8e6', '#4f628f', night * 0.6);
+    ctx.beginPath(); ctx.roundRect(x, y - 2, w, 16, 7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = lerpColor(isBoutique ? '#ffd966' : '#ff9ec7', '#82466b', night * 0.6);
+    for (let sx = x + 16; sx <= x + w - 16; sx += 24) {
+      ctx.beginPath(); ctx.arc(sx, y + 14, 6.5, 0, Math.PI); ctx.fill();
+    }
+  }
+
+  _drawLavenderBridge(ctx, x, y, w, night) {
+    const cx = x + w * 0.5;
+    ctx.save();
+    ctx.fillStyle = lerpColor('#e8dcff', '#746c9c', night * 0.62);
+    ctx.strokeStyle = lerpColor('#8f75bd', '#473e66', night * 0.62);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x - 18, y + 84); ctx.quadraticCurveTo(x + 12, y, x + 52, y);
+    ctx.lineTo(x + w - 52, y); ctx.quadraticCurveTo(x + w - 12, y, x + w + 18, y + 84);
+    ctx.lineTo(cx + 68, y + 84); ctx.quadraticCurveTo(cx, y + 18, cx - 68, y + 84);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    ctx.fillStyle = lerpColor('#ffffff', '#b8b2d6', night * 0.6);
+    for (let bx = x + 36; bx <= x + w - 36; bx += 28) {
+      ctx.beginPath(); ctx.roundRect(bx - 4, y - 28, 8, 28, 3); ctx.fill(); ctx.stroke();
+    }
+    ctx.beginPath(); ctx.roundRect(x + 20, y - 34, w - 40, 10, 5); ctx.fill(); ctx.stroke();
+
+    for (const lx of [x + 26, x + w - 26]) {
+      ctx.fillStyle = lerpColor('#fff3b0', '#ffda59', Math.min(1, 0.3 + night));
+      ctx.beginPath(); ctx.arc(lx, y - 42, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  renderForegroundGrass(ctx, elapsed, viewLeft, viewRight, bottomY = 728) {
+    const pal = this.getPalette();
+    ctx.save();
+    ctx.fillStyle = pal.grassDeep;
+    ctx.globalAlpha = 0.65;
+    const firstTuft = Math.max(0, Math.ceil(viewLeft / 96));
+    const lastTuft = Math.min(214, Math.floor((viewRight + 80) / 96));
+    for (let i = firstTuft; i <= lastTuft; i++) {
+      const x = -40 + i * 96;
+      if (Math.abs(x - 1960) < 95 || Math.abs(x - 8030) < 120 || Math.abs(x - 14620) < 130) continue;
+      if (x > 9060 && x < 16600) continue;
+      const sway = Math.sin(elapsed * 1.9 + x * 0.03) * 4;
+      for (const [dx, h] of FOREGROUND_GRASS_TUFTS) {
+        ctx.beginPath();
+        ctx.moveTo(x + dx - 5, bottomY);
+        ctx.quadraticCurveTo(x + dx + sway * 0.6, bottomY - h * 0.55, x + dx + sway, bottomY - h);
+        ctx.quadraticCurveTo(x + dx + 4 + sway * 0.4, bottomY - h * 0.45, x + dx + 5, bottomY);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+}

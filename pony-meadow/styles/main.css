@@ -1,0 +1,525 @@
+/* Полноэкранный контейнер без прокрутки, зума и системных выделений на Android-планшетах */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background-color: #7edcf2;
+  touch-action: none;
+  position: fixed;
+  inset: 0;
+}
+
+#game-canvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  touch-action: none;
+  cursor: pointer;
+}
+
+/* ======================== МИНИ-ИГРА «ОДЕВАЛКА» (БУТИК РАРИТИ) ======================== */
+.du-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: none;
+  flex-direction: row;
+  background: linear-gradient(135deg, #f3e3ff 0%, #ffe6f5 100%);
+  touch-action: manipulation;
+  overflow: hidden;
+}
+
+.du-overlay.is-open {
+  display: flex;
+}
+
+.du-stage {
+  position: relative;
+  flex: 0 0 42%;
+  max-width: 500px;
+  min-width: 280px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: radial-gradient(circle at 50% 45%, #fff9ff 0%, #ecd6ff 100%);
+  box-shadow: 4px 0 24px rgba(120, 62, 168, 0.16);
+}
+
+.du-canvas-wrap {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.du-canvas {
+  max-width: 100%;
+  max-height: 100%;
+  aspect-ratio: 360 / 540;
+  width: auto;
+  height: 100%;
+  border-radius: 24px;
+  box-shadow: 0 10px 30px rgba(110, 52, 158, 0.22), 0 0 0 4px #ffffff;
+  cursor: pointer;
+}
+
+.du-top-bar {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  right: 14px;
+  z-index: 3;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: none;
+  gap: 8px;
+}
+
+.du-top-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.du-btn {
+  pointer-events: auto;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 3px solid #ffffff;
+  background: linear-gradient(180deg, #ffffff 0%, #f5e6ff 100%);
+  color: #7d3cb5;
+  box-shadow: 0 4px 12px rgba(105, 45, 155, 0.24);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.du-btn:active {
+  transform: scale(0.9);
+}
+
+.du-btn-exit {
+  background: linear-gradient(180deg, #ff82b8 0%, #e8458a 100%);
+  color: #ffffff;
+}
+
+.du-btn-photo {
+  background: linear-gradient(180deg, #5cd6ff 0%, #3b82f6 100%);
+  color: #ffffff;
+}
+
+.du-showcase-exit {
+  display: none;
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  z-index: 60;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(255, 255, 255, 0.9);
+  background: rgba(120, 62, 168, 0.52);
+  color: #ffffff;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.9;
+  transition: opacity 0.6s ease, transform 0.12s ease;
+}
+
+.du-showcase-exit svg {
+  width: 22px;
+  height: 22px;
+}
+
+.du-showcase-exit:active {
+  transform: scale(0.9);
+}
+
+.du-overlay.is-showcase .du-wardrobe,
+.du-overlay.is-showcase .du-top-bar {
+  display: none !important;
+}
+
+.du-overlay.is-showcase .du-stage {
+  flex: 1 1 100% !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+}
+
+.du-overlay.is-showcase .du-canvas {
+  width: 100% !important;
+  height: 100% !important;
+  aspect-ratio: auto !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+.du-overlay.is-showcase .du-showcase-exit {
+  display: flex;
+}
+
+.du-overlay.is-showcase.is-showcase-dim .du-showcase-exit {
+  opacity: 0.24;
+}
+
+.du-btn svg {
+  width: 26px;
+  height: 26px;
+}
+
+.du-wardrobe {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px 14px;
+  gap: 10px;
+}
+
+.du-tabs {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 2px 6px;
+  touch-action: pan-x;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  flex: 0 0 auto;
+}
+
+.du-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.du-tab {
+  flex: 0 0 auto;
+  width: 76px;
+  height: 62px;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 3px;
+  border-radius: 18px;
+  border: 3px solid #ffffff;
+  background: #ffffff;
+  color: var(--tab-accent, #9b5de5);
+  box-shadow: 0 4px 10px rgba(110, 52, 158, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.du-tab svg {
+  width: 25px;
+  height: 25px;
+  flex: 0 0 25px;
+  filter: drop-shadow(0 1px 1px rgba(60, 20, 90, 0.22));
+}
+.du-tab-label { font-size: 9px; line-height: 1; font-weight: 800; white-space: nowrap; letter-spacing: -.15px; }
+
+.du-tab.is-active {
+  background: var(--tab-accent, #9b5de5);
+  color: #ffffff;
+  transform: translateY(-2px) scale(1.06);
+  box-shadow: 0 6px 14px rgba(110, 52, 158, 0.28), 0 0 0 3px #ffe066;
+}
+
+.du-hair-bar {
+  display: none;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.8);
+  border-radius: 18px;
+  box-shadow: 0 3px 10px rgba(110, 52, 158, 0.1);
+}
+
+.du-hair-bar.is-visible {
+  display: flex;
+}
+
+.du-swatch-sm {
+  width: 34px !important;
+  height: 34px !important;
+  flex: 0 0 auto;
+}
+
+.du-row-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: #f5e6ff;
+  color: #8b46cc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  align-self: center;
+}
+
+.du-row-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.du-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 11px;
+  padding: 4px 4px 18px;
+}
+
+.du-grid.is-palette {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 10px;
+}
+
+.du-swatch-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px;
+  background: rgba(255, 255, 255, 0.72);
+  border-radius: 20px;
+  box-shadow: 0 4px 10px rgba(110, 52, 158, 0.08);
+}
+
+.du-swatch {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: 3px solid #ffffff;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.18);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.du-swatch.is-selected {
+  transform: scale(1.14);
+  box-shadow: 0 0 0 4px #ff5ca8, 0 4px 12px rgba(255, 92, 168, 0.45);
+}
+
+.du-card {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: 20px;
+  border: 3px solid #ffffff;
+  background: linear-gradient(180deg, #ffffff 0%, #fcf4ff 100%);
+  box-shadow: 0 4px 10px rgba(115, 58, 165, 0.13);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.15s ease;
+}
+
+.du-card:active {
+  transform: scale(0.93);
+}
+
+.du-card-preset { color: var(--preset-color, #a855f7); background: linear-gradient(145deg,#fff,#fff3df); }
+.du-card-preset svg { display:none; }
+.du-card-preset::after { font-size: clamp(30px, 5vw, 54px); line-height:1; }
+.du-card-preset[data-id="witch"]::after { content:"🧙"; }
+.du-card-preset[data-id="vampire"]::after { content:"🧛"; }
+.du-card-preset[data-id="zombie"]::after { content:"🧟"; }
+.du-card-preset[data-id="mummy"]::after { content:"🧻"; }
+.du-card-preset[data-id="bat"]::after { content:"🦇"; }
+.du-card-preset[data-id="pumpkin"]::after { content:"🎃"; }
+.du-card-preset[data-id="pirate"]::after { content:"🏴‍☠️"; }
+.du-card-preset[data-id="ghost"]::after { content:"👻"; }
+.du-card-preset[data-id="skeleton"]::after { content:"💀"; }
+.du-card-preset[data-id="blackcat"]::after { content:"🐈‍⬛"; }
+.du-card-uniform { flex-direction:column; gap:5px; color:#46334f; background:linear-gradient(145deg,#fff,var(--uniform-color,#d7f0e1) 180%); }
+.du-card-uniform::before { content:""; position:absolute; inset:5px; border-radius:14px; background:var(--uniform-color); opacity:.08; pointer-events:none; }
+.du-uniform-emoji { position:relative; font-size:clamp(31px,5vw,50px); line-height:1.05; }
+.du-uniform-label { position:relative; font-size:12px; line-height:1.1; font-weight:800; text-align:center; }
+.du-card-uniform.is-selected { border-color:#ff5ca8; box-shadow:0 0 0 3px #ffe066,0 5px 12px rgba(115,58,165,.2); }
+.du-tab[data-tab="presets"] { background:#fff3df; color:#7c2d12; }
+.du-tab[data-tab="scenery"] { color:#087eaa; }
+.du-card-scene { background:var(--scene); overflow:hidden; }
+.du-card-scene-art::after { display:none; }
+.du-card-scene::after { content:""; font-size:clamp(27px,5vw,48px); filter:drop-shadow(0 2px 2px rgba(0,0,0,.25)); }
+.du-card-scene[data-id="boutique"]::after {content:"💎"}.du-card-scene[data-id="rainbow"]::after{content:"🌈"}.du-card-scene[data-id="pink"]::after{content:"💗"}.du-card-scene[data-id="cherry"]::after{content:"🍒"}.du-card-scene[data-id="garden"]::after{content:"🌼"}.du-card-scene[data-id="winter"]::after{content:"❄️"}.du-card-scene[data-id="night"]::after{content:"🌙"}.du-card-scene[data-id="castle"]::after{content:"🏰"}.du-card-scene[data-id="haunted"]::after{content:"👻"}.du-card-scene[data-id="pumpkin"]::after{content:"🎃"}.du-card-scene[data-id="moonlit"]::after{content:"🌙"}.du-card-scene[data-id="spooky_forest"]::after{content:"🦇"}.du-card-scene[data-id="city"]::after{content:"🏙️"}.du-card-scene[data-id="beach"]::after{content:"🏖️"}.du-card-scene[data-id="park"]::after{content:"🌳"}.du-card-scene[data-id="mountain"]::after{content:"⛰️"}.du-card-scene[data-id="underwater"]::after{content:"🐠"}.du-card-scene[data-id="space"]::after{content:"🚀"}.du-card-scene[data-id="candyland"]::after{content:"🍭"}.du-card-scene[data-id="library"]::after{content:"📚"}.du-card-scene[data-id="aurora"]::after{content:"🌌"}.du-card-scene[data-id="sakura"]::after{content:"🌸"}.du-card-scene[data-id="rainforest"]::after{content:"🌿"}.du-card-scene[data-id="clouds"]::after{content:"☁️"}
+
+.du-card img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.du-card.is-selected {
+  border-color: #ff5ca8;
+  background: linear-gradient(180deg, #fff9fc 0%, #ffe6f3 100%);
+  box-shadow: 0 0 0 3px #ffe066, 0 6px 14px rgba(255, 92, 168, 0.3);
+}
+
+.du-card-remove {
+  color: #e8558f;
+}
+
+.du-card-remove svg {
+  width: 34px;
+  height: 34px;
+}
+
+.du-set-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.34);
+  pointer-events: none;
+}
+
+/* Портретная ориентация (телефоны) */
+@media (max-aspect-ratio: 1 / 1) {
+  .du-overlay {
+    flex-direction: column;
+  }
+
+  .du-stage {
+    flex: 0 0 47%;
+    height: 47%;
+    min-height: 0;
+    max-width: none;
+    min-width: 0;
+    width: 100%;
+    padding: 8px 10px;
+    box-shadow: 0 4px 18px rgba(120, 62, 168, 0.16);
+  }
+
+  .du-canvas {
+    border-radius: 18px;
+  }
+
+  .du-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .du-btn svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .du-top-actions {
+    gap: 6px;
+  }
+
+  .du-hair-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    touch-action: pan-x;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 9px 10px;
+    gap: 8px;
+  }
+
+  .du-hair-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .du-swatch-sm {
+    width: 32px !important;
+    height: 32px !important;
+  }
+
+  .du-wardrobe {
+    flex: 1 1 52%;
+    padding: 8px 10px 10px;
+    gap: 8px;
+  }
+
+  .du-tab {
+    width: 72px;
+    height: 58px;
+    border-radius: 15px;
+  }
+
+  .du-tab svg { width:22px; height:22px; flex-basis:22px; }
+  .du-tab-label { font-size:8px; }
+
+  .du-grid {
+    grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+    gap: 8px;
+  }
+
+  .du-card {
+    border-radius: 16px;
+    padding: 4px;
+  }
+}
+
+/* Новые открытки любимых мест Эквестрии. */
+.du-card-scene[data-id="canterlot"]::after { content:"🏰"; }
+.du-card-scene[data-id="crystal_empire"]::after { content:"💎"; }
+.du-card-scene[data-id="ponyville"]::after { content:"🏡"; }
+.du-card-scene[data-id="everfree"]::after { content:"🌲"; }
+.du-card-scene[data-id="sweet_apple_acres"]::after { content:"🍎"; }
+.du-card-scene[data-id="cloudsdale"]::after { content:"☁️"; }
+.du-card-scene[data-id="rainbow_falls"]::after { content:"🌈"; }
+.du-card-scene[data-id="dragon_lands"]::after { content:"🐉"; }
+.du-card-scene[data-id="crystal_cave"]::after { content:"🔮"; }
+.du-card-scene[data-id="friendship_school"]::after { content:"🏫"; }
+.du-card-scene[data-id="hospital"]::after { content:"🏥"; }
+.du-card-scene[data-id="police_station"]::after { content:"🚓"; }
+.du-card-scene[data-id="fire_station"]::after { content:"🚒"; }
+.du-card-scene[data-id="garden_plot"]::after { content:"🌷"; }
+.du-card-scene[data-id="space_station"]::after { content:"🛰️"; }
+.du-card-scene[data-id="kitchen"]::after { content:"🍳"; }
+.du-card-scene[data-id="airport"]::after { content:"✈️"; }
+.du-card-scene[data-id="construction_site"]::after { content:"🏗️"; }
+.du-card-scene[data-id="lunar_surface"]::after { content:"🌕"; }

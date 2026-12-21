@@ -1,0 +1,575 @@
+import { DESIGN_WIDTH, INTERIOR_WIDTH, WORLD_WIDTH, ZONE_COUNT } from '../config/constants.js';
+import { OUTDOOR_DOORS } from '../config/world.js';
+
+/**
+ * Детский иконочный интерфейс (HUD) — Бета 3 (вертикальный телефон + горизонтальный планшет, улица + домики!).
+ *  - Вверху: адаптивный ряд круглых портретов доступных игровых пони (включая временную Каденс).
+ *    На узком вертикальном экране панель автоматически становится компактнее, а кнопки
+ *    «день/ночь, звук, полный экран» и «выход из домика» переносятся во второй ряд под ней,
+ *    чтобы ничего не налезало друг на друга!
+ *  - Подсказка поворота убрана — удобно играть и вертикально, и горизонтально!
+ *  - Внутри домика появляется крупная кнопка выхода (открытая дверка со стрелочкой `←`).
+ */
+
+export class UIRenderer {
+  constructor(ponyRenderer) {
+    this.ponyRenderer = ponyRenderer;
+    this.buttons = [];
+  }
+
+  hitTest(x, y) {
+    for (const btn of this.buttons) {
+      if (btn.shape === 'rect') {
+        if (x >= btn.x && x <= btn.x + btn.w && y >= btn.y && y <= btn.y + btn.h) {
+          return { ...btn, ratio: Math.max(0, Math.min(1, (x - btn.x) / btn.w)) };
+        }
+      } else if (Math.hypot(x - btn.x, y - btn.y) <= btn.hitR) {
+        return btn;
+      }
+    }
+    return null;
+  }
+
+  render(ctx, state) {
+    const {
+      viewport,
+      camera,
+      ponies,
+      selectedId,
+      activeLocation,
+      timeMode,
+      muted,
+      isFullscreen,
+      elapsed,
+      stars = 0,
+      starGoal = 5,
+    } = state;
+
+    const b = {
+      left: viewport.visLeft,
+      right: viewport.visRight,
+      top: viewport.visTop,
+      bottom: viewport.visBottom,
+      width: viewport.visRight - viewport.visLeft,
+      height: viewport.visBottom - viewport.visTop,
+    };
+    const isIndoors = activeLocation !== 'outdoor';
+    const isNarrow = viewport.isPortrait || b.width < 780;
+    const roomWidth = isIndoors ? INTERIOR_WIDTH : WORLD_WIDTH;
+    this.buttons = [];
+
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    // 1. Панель 6 круглых портретов (строго по центру — адаптивный размер для телефона!).
+    const r = isNarrow ? Math.min(25, Math.max(19, (b.width - 54) / 14.2)) : 30;
+    const gap = r * 2 + (isNarrow ? 10 : 14);
+    const totalW = (ponies.length - 1) * gap;
+    const topY = b.top + r + (isNarrow ? 18 : 18);
+    const startX = DESIGN_WIDTH * 0.5 - totalW * 0.5;
+    const padX = isNarrow ? 11 : 15;
+    const padY = isNarrow ? 8 : 10;
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.62)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(startX - r - padX, topY - r - padY, totalW + (r + padX) * 2, (r + padY) * 2, r + padY);
+    ctx.fill();
+    ctx.stroke();
+
+    for (let i = 0; i < ponies.length; i++) {
+      const pony = ponies[i];
+      const cx = startX + i * gap;
+      const isSel = pony.id === selectedId;
+      const pulse = isSel ? 1 + Math.sin(elapsed * 4.5) * 0.045 : 1;
+      const drawR = r * pulse;
+
+      this.buttons.push({ id: `select:${pony.id}`, action: 'select', ponyId: pony.id, x: cx, y: topY, hitR: r + 6 });
+
+      ctx.save();
+      if (isSel) {
+        ctx.fillStyle = pony.colors.ring || '#ffd447';
+        ctx.beginPath();
+        ctx.arc(cx, topY, drawR + 5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      this.ponyRenderer.drawPortrait(ctx, pony.def, cx, topY, drawR);
+
+      ctx.strokeStyle = isSel ? '#ffffff' : pony.colors.coatOutline;
+      ctx.lineWidth = isSel ? 3.4 : 2.4;
+      ctx.beginPath();
+      ctx.arc(cx, topY, drawR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Индикатор местоположения: другая локация (домик/солнышко) или за краем экрана (< / >)!
+      if (pony.location !== activeLocation) {
+        this._drawLocationPip(ctx, cx + drawR - 4, topY + drawR - 5, pony.location !== 'outdoor');
+      } else {
+        const side = camera.offscreenSide(pony.x, viewport);
+        if (side !== 0) {
+          const px = cx + side * (drawR - 2);
+          const py = topY + drawR - 5;
+          ctx.fillStyle = '#ffcf2e';
+          ctx.strokeStyle = '#9e5a00';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(px + side * 6, py);
+          ctx.lineTo(px - side * 4, py - 5);
+          ctx.lineTo(px - side * 4, py + 5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    // 2. Утилитарные кнопки (день/закат/ночь, звук, полный экран) — в портрете во второй ряд справа!
+    const utilR = isNarrow ? 22 : 25;
+    const utilGap = isNarrow ? 54 : 62;
+    const utilY = isNarrow ? topY + r + padY + utilR + 12 : topY;
+    const rightX = b.right - utilR - (isNarrow ? 16 : 21);
+
+    this._drawCircleButton(ctx, rightX - utilGap * 2, utilY, utilR, 'time', timeMode, '#fff8dc');
+    this.buttons.push({ id: 'time', action: 'time', x: rightX - utilGap * 2, y: utilY, hitR: utilR + 7 });
+
+    this._drawCircleButton(ctx, rightX - utilGap, utilY, utilR, 'sound', muted ? 'off' : 'on', '#e6f7ff');
+    this.buttons.push({ id: 'sound', action: 'sound', x: rightX - utilGap, y: utilY, hitR: utilR + 7 });
+
+    this._drawCircleButton(ctx, rightX, utilY, utilR, 'fullscreen', isFullscreen ? 'exit' : 'enter', '#f3e8ff');
+    this.buttons.push({ id: 'fullscreen', action: 'fullscreen', x: rightX, y: utilY, hitR: utilR + 7 });
+
+    // 3. Кнопка выхода из домика обратно на полянку (слева вверху, крупная и понятная!).
+    if (isIndoors) {
+      const exR = isNarrow ? 26 : 30;
+      const exX = b.left + exR + (isNarrow ? 16 : 24);
+      const exY = isNarrow ? utilY : topY;
+      this._drawExitButton(ctx, exX, exY, exR, elapsed);
+      this.buttons.push({ id: 'exit_house', action: 'exit', x: exX, y: exY, hitR: exR + 10 });
+    }
+
+    // 3b. Полоска 5 золотых звёздочек-сюрпризов (собираются за игры с предметами — без текста!).
+    const starR = isNarrow ? 9 : 11;
+    const starGap = isNarrow ? 21 : 26;
+    const starW = starGoal * starGap + 14;
+    const starCx = isNarrow
+      ? b.left + (isIndoors ? 92 : 20) + starW * 0.5
+      : b.left + (isIndoors ? 104 : 28) + starW * 0.5;
+    const starCy = isNarrow ? utilY : topY;
+    this._drawStarMeter(ctx, starCx, starCy, starR, starGap, stars, starGoal, elapsed);
+
+    // 4. Полупрозрачные мягкие стрелки ◀ / ▶ у краёв экрана, если туда можно прогуляться!
+    const canGoLeft = camera.x + viewport.worldVisLeft > 75;
+    const canGoRight = camera.x + viewport.worldVisRight < roomWidth - 75;
+    const edgeY = isNarrow ? b.top + b.height * 0.5 : 395;
+    const nudge = Math.sin(elapsed * 3.2) * 3.5;
+
+    if (canGoLeft) {
+      const lx = b.left + (isNarrow ? 30 : 36) - nudge;
+      this._drawExploreArrow(ctx, lx, edgeY, -1, isNarrow ? 20 : 22);
+      this.buttons.push({ id: 'explore_left', action: 'explore', dir: -1, x: lx, y: edgeY, hitR: 38 });
+    }
+    if (canGoRight) {
+      const rx = b.right - (isNarrow ? 30 : 36) + nudge;
+      this._drawExploreArrow(ctx, rx, edgeY, 1, isNarrow ? 20 : 22);
+      this.buttons.push({ id: 'explore_right', action: 'explore', dir: 1, x: rx, y: edgeY, hitR: 38 });
+    }
+
+    // 5. Компактная полоска-компас внизу по центру (9 зон на улице!).
+    const worldVisW = viewport.worldVisRight - viewport.worldVisLeft;
+    if (!isIndoors || worldVisW < roomWidth - 40) {
+      const wb = { left: viewport.worldVisLeft, right: viewport.worldVisRight, width: worldVisW };
+      this._drawMiniRibbon(ctx, DESIGN_WIDTH * 0.5, b.bottom - 18, ponies, selectedId, activeLocation, roomWidth, camera, wb, isNarrow);
+    }
+
+    // 6. Волшебная кнопка фирменного трюка (правый нижний угол) + зум (+ / −) над ней!
+    const magicR = isNarrow ? 29 : 34;
+    const mx = b.right - magicR - (isNarrow ? 16 : 22);
+    const my = b.bottom - magicR - (isNarrow ? 24 : 16);
+    const mPulse = 1 + Math.sin(elapsed * 3.8) * 0.05;
+    this._drawMagicButton(ctx, mx, my, magicR * mPulse, elapsed);
+    this.buttons.push({ id: 'magic', action: 'magic', x: mx, y: my, hitR: magicR + 10 });
+
+    const zR = isNarrow ? 19 : 21;
+    const zGap = isNarrow ? 46 : 50;
+    const zOutY = my - magicR - zR - 14;
+    const zInY = zOutY - zGap;
+    this._drawCircleButton(ctx, mx, zInY, zR, 'zoomIn', 'on', '#e8fff4');
+    this.buttons.push({ id: 'zoom_in', action: 'zoomIn', x: mx, y: zInY, hitR: zR + 7 });
+    this._drawCircleButton(ctx, mx, zOutY, zR, 'zoomOut', 'on', '#fff4e8');
+    this.buttons.push({ id: 'zoom_out', action: 'zoomOut', x: mx, y: zOutY, hitR: zR + 7 });
+
+    // 7. Колокольчик «Позвать друзей!» (левый нижний угол) — на улице собирает подружек рядом!
+    if (!isIndoors) {
+      const cR = isNarrow ? 24 : 26;
+      const cx = b.left + cR + (isNarrow ? 16 : 22);
+      this._drawCircleButton(ctx, cx, my, cR, 'call', 'on', '#fff3c4');
+      this.buttons.push({ id: 'call_friends', action: 'callFriends', x: cx, y: my, hitR: cR + 8 });
+    }
+
+    ctx.restore();
+  }
+
+  _drawLocationPip(ctx, x, y, insideHouse) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = insideHouse ? '#ff85c0' : '#ffd447';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    if (insideHouse) {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(-4, 0.5); ctx.lineTo(0, -3.5); ctx.lineTo(4, 0.5);
+      ctx.lineTo(3, 0.5); ctx.lineTo(3, 4); ctx.lineTo(-3, 4); ctx.lineTo(-3, 0.5);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  _drawExitButton(ctx, x, y, r, elapsed) {
+    const pulse = 1 + Math.sin(elapsed * 3.4) * 0.04;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(pulse, pulse);
+    const grad = ctx.createRadialGradient(-4, -6, 4, 0, 0, r);
+    grad.addColorStop(0, '#c8ff9e');
+    grad.addColorStop(1, '#4dc45e');
+    ctx.fillStyle = grad;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Открытая дверка и стрелка выхода влево!
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.roundRect(0, -11, 11, 22, [5, 5, 1, 1]);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3.8;
+    ctx.beginPath();
+    ctx.moveTo(-12, 0); ctx.lineTo(-2, 0);
+    ctx.moveTo(-8, -6); ctx.lineTo(-13, 0); ctx.lineTo(-8, 6);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  _drawExploreArrow(ctx, x, y, dir, r = 22) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.54)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = '#ff69a8';
+    ctx.lineWidth = 4.0;
+    ctx.beginPath();
+    ctx.moveTo(-dir * 4, -7.5);
+    ctx.lineTo(dir * 5.5, 0);
+    ctx.lineTo(-dir * 4, 7.5);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  _drawMiniRibbon(ctx, cx, cy, ponies, selectedId, activeLocation, roomWidth, camera, b, isNarrow) {
+    const isIndoors = activeLocation !== 'outdoor';
+    const w = isIndoors ? 110 : isNarrow ? 210 : 320;
+    const x0 = cx - w * 0.5;
+    if (!isIndoors) {
+      this.buttons.push({ id: 'mini_map', action: 'miniMap', shape: 'rect', x: x0 - 6, y: cy - 18, w: w + 12, h: 36 });
+    }
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.56)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.90)';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.roundRect(x0, cy - 7, w, 14, 7);
+    ctx.fill();
+    ctx.stroke();
+
+    if (!isIndoors) {
+      // Цветные сегменты биомов: лес (0-2), ферма (3-4), парк (5-6), Понивилль (7-12), сакура/звёзды (13-15)!
+      const segs = [
+        [0, 3, 'rgba(46, 158, 92, 0.52)'],
+        [3, 5, 'rgba(242, 198, 65, 0.52)'],
+        [5, 7, 'rgba(102, 217, 255, 0.52)'],
+        [7, 13, 'rgba(255, 140, 192, 0.48)'],
+        [13, 16, 'rgba(180, 142, 245, 0.52)'],
+      ];
+      ctx.save();
+      ctx.beginPath(); ctx.roundRect(x0 + 1, cy - 6, w - 2, 12, 6); ctx.clip();
+      for (const [z0, z1, col] of segs) {
+        ctx.fillStyle = col;
+        ctx.fillRect(x0 + (w * z0) / ZONE_COUNT, cy - 6, (w * (z1 - z0)) / ZONE_COUNT, 12);
+      }
+      ctx.restore();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+      for (let i = 1; i < ZONE_COUNT; i++) {
+        ctx.fillRect(x0 + (w * i) / ZONE_COUNT - 0.6, cy - 5, 1.2, 10);
+      }
+    }
+
+    // Окно текущей камеры.
+    const vx = x0 + Math.max(0, (camera.x + b.left) / roomWidth) * w;
+    const vw = Math.min(w - (vx - x0), (b.width / roomWidth) * w);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.66)';
+    ctx.beginPath();
+    ctx.roundRect(Math.max(x0 + 1, vx), cy - 5, Math.max(10, Math.min(w - 2, vw)), 10, 5);
+    ctx.fill();
+
+    // Цветные точки пони!
+    for (const p of ponies) {
+      let worldX = p.x;
+      if (isIndoors) {
+        if (p.location !== activeLocation) continue;
+      } else if (p.location !== 'outdoor') {
+        const door = OUTDOOR_DOORS.find((d) => d.target === p.location);
+        if (door) worldX = door.x;
+      }
+      const px = x0 + (worldX / roomWidth) * w;
+      const isSel = p.id === selectedId;
+      ctx.fillStyle = p.colors.ring || p.colors.coat;
+      ctx.strokeStyle = isSel ? '#ffffff' : p.colors.coatOutline;
+      ctx.lineWidth = isSel ? 2.0 : 1.2;
+      ctx.beginPath();
+      ctx.arc(px, cy, isSel ? 4.8 : 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _drawCircleButton(ctx, x, y, r, type, mode, bg) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.arc(x, y, r - 3.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    const s = r / 25;
+    ctx.translate(x, y);
+    ctx.scale(s, s);
+    if (type === 'time') {
+      if (mode === 'morning') {
+        // Нежное розово-золотое утреннее солнышко с лучиками над голубым горизонтом!
+        ctx.fillStyle = '#ff9ec2';
+        ctx.beginPath(); ctx.arc(0, 3, 9.5, Math.PI, 0); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#ffe066';
+        ctx.beginPath(); ctx.arc(0, 3, 6.2, Math.PI, 0); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#ffb84d';
+        ctx.lineWidth = 2.2;
+        for (let i = 0; i < 5; i++) {
+          const a = Math.PI * (1.1 + i * 0.2);
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * 11, 3 + Math.sin(a) * 11);
+          ctx.lineTo(Math.cos(a) * 14.2, 3 + Math.sin(a) * 14.2);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = '#6cc8f5';
+        ctx.lineWidth = 2.8;
+        ctx.beginPath(); ctx.moveTo(-13, 6); ctx.lineTo(13, 6); ctx.stroke();
+      } else if (mode === 'day') {
+        ctx.fillStyle = '#ffbe2e';
+        ctx.beginPath();
+        ctx.arc(0, 0, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#ff9d1c';
+        ctx.lineWidth = 2.4;
+        for (let i = 0; i < 8; i++) {
+          const a = (i * Math.PI) / 4;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * 11, Math.sin(a) * 11);
+          ctx.lineTo(Math.cos(a) * 14.5, Math.sin(a) * 14.5);
+          ctx.stroke();
+        }
+      } else if (mode === 'sunset') {
+        ctx.fillStyle = '#ff7b54';
+        ctx.beginPath();
+        ctx.arc(0, 4, 10, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#ffd166';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(-13, 6);
+        ctx.lineTo(13, 6);
+        ctx.stroke();
+      } else {
+        const R = 10.5;
+        ctx.fillStyle = '#5c4b9e';
+        ctx.beginPath();
+        ctx.arc(0, 0, R, 1.118, Math.PI * 2 - 1.118, false);
+        ctx.arc(0.4 * R, 0, 0.9 * R, -1.529, 1.529, true);
+        ctx.closePath();
+        ctx.fill();
+      }
+    } else if (type === 'sound') {
+      ctx.fillStyle = mode === 'on' ? '#2c82c9' : '#9aa5b1';
+      ctx.beginPath();
+      ctx.moveTo(-10, -4);
+      ctx.lineTo(-4, -4);
+      ctx.lineTo(2, -9);
+      ctx.lineTo(2, 9);
+      ctx.lineTo(-4, 4);
+      ctx.lineTo(-10, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.lineWidth = 2.4;
+      if (mode === 'on') {
+        ctx.strokeStyle = '#2c82c9';
+        ctx.beginPath();
+        ctx.arc(4, 0, 5, -0.7, 0.7);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(4, 0, 9, -0.75, 0.75);
+        ctx.stroke();
+      } else {
+        ctx.strokeStyle = '#e05263';
+        ctx.beginPath();
+        ctx.moveTo(6, -5);
+        ctx.lineTo(13, 5);
+        ctx.moveTo(13, -5);
+        ctx.lineTo(6, 5);
+        ctx.stroke();
+      }
+    } else if (type === 'fullscreen') {
+      ctx.strokeStyle = '#7c4dff';
+      ctx.lineWidth = 2.8;
+      const d = 5;
+      const k = 9;
+      if (mode === 'enter') {
+        ctx.beginPath();
+        ctx.moveTo(-k, -k + d); ctx.lineTo(-k, -k); ctx.lineTo(-k + d, -k);
+        ctx.moveTo(k - d, -k); ctx.lineTo(k, -k); ctx.lineTo(k, -k + d);
+        ctx.moveTo(-k, k - d); ctx.lineTo(-k, k); ctx.lineTo(-k + d, k);
+        ctx.moveTo(k - d, k); ctx.lineTo(k, k); ctx.lineTo(k, k - d);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(-k, -d); ctx.lineTo(-d, -d); ctx.lineTo(-d, -k);
+        ctx.moveTo(d, -k); ctx.lineTo(d, -d); ctx.lineTo(k, -d);
+        ctx.moveTo(-k, d); ctx.lineTo(-d, d); ctx.lineTo(-d, k);
+        ctx.moveTo(d, k); ctx.lineTo(d, d); ctx.lineTo(k, d);
+        ctx.stroke();
+      }
+    } else if (type === 'zoomIn' || type === 'zoomOut') {
+      ctx.strokeStyle = type === 'zoomIn' ? '#1f9d6b' : '#d97724';
+      ctx.lineWidth = 3.8;
+      ctx.beginPath(); ctx.moveTo(-8, 0); ctx.lineTo(8, 0); ctx.stroke();
+      if (type === 'zoomIn') {
+        ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(0, 8); ctx.stroke();
+      }
+    } else if (type === 'call') {
+      // Весёлый золотой колокольчик с розовым бантиком — позвать всех подружек!
+      ctx.fillStyle = '#ffcb38';
+      ctx.strokeStyle = '#b07800';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-10, 7);
+      ctx.quadraticCurveTo(-9, -9, 0, -10);
+      ctx.quadraticCurveTo(9, -9, 10, 7);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#d98a00';
+      ctx.beginPath(); ctx.arc(0, 9.5, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ff69a8';
+      ctx.beginPath(); ctx.arc(0, -10.5, 3.4, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  _drawStarMeter(ctx, cx, cy, r, gap, stars, goal, elapsed) {
+    const w = goal * gap + 12;
+    const h = r * 2 + 10;
+    ctx.save();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.56)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.roundRect(cx - w * 0.5, cy - h * 0.5, w, h, h * 0.5);
+    ctx.fill(); ctx.stroke();
+
+    const startX = cx - ((goal - 1) * gap) * 0.5;
+    for (let i = 0; i < goal; i++) {
+      const filled = i < stars;
+      const sx = startX + i * gap;
+      const sc = filled ? 1 + Math.sin(elapsed * 4 + i) * 0.06 : 0.88;
+      ctx.save();
+      ctx.translate(sx, cy);
+      ctx.scale(sc, sc);
+      ctx.fillStyle = filled ? '#ffd633' : 'rgba(180, 190, 210, 0.45)';
+      ctx.strokeStyle = filled ? '#c48400' : 'rgba(140, 150, 175, 0.55)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const sr = k % 2 === 0 ? r : r * 0.44;
+        const a = -Math.PI / 2 + (k * Math.PI) / 5;
+        if (k === 0) ctx.moveTo(Math.cos(a) * sr, Math.sin(a) * sr);
+        else ctx.lineTo(Math.cos(a) * sr, Math.sin(a) * sr);
+      }
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  _drawMagicButton(ctx, x, y, r, elapsed) {
+    ctx.save();
+    ctx.translate(x, y);
+    const grad = ctx.createRadialGradient(-6, -8, 4, 0, 0, r);
+    grad.addColorStop(0, '#fff3a1');
+    grad.addColorStop(0.55, '#ff85c0');
+    grad.addColorStop(1, '#b56bff');
+    ctx.fillStyle = grad;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.rotate(Math.sin(elapsed * 2.5) * 0.14);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const sr = i % 2 === 0 ? r * 0.56 : r * 0.25;
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      const px = Math.cos(a) * sr;
+      const py = Math.sin(a) * sr;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+}

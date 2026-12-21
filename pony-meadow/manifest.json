@@ -1,0 +1,9 @@
+{
+  "name": "Полянка Дружбы",
+  "short_name": "Понивилль",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#7edcf2",
+  "theme_color": "#7edcf2"
+}
