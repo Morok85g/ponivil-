@@ -30,6 +30,7 @@ import { InteriorRenderer } from './render/InteriorRenderer.js';
 import { UIRenderer } from './render/UIRenderer.js';
 import { DressUpGame } from './minigames/DressUpGame.js?v=pony-5-37-coherent-flat-art';
 import { FluttershyBeautyGame } from './minigames/FluttershyBeautyGame.js?v=beauty-manicure-hand-redesign-11';
+import { PinkieBakeryGame } from './minigames/PinkieBakeryGame.js?v=pinkie-bakery-2';
 import { ParticleSystem } from './systems/ParticleSystem.js';
 import { AmbientSystem } from './systems/AmbientSystem.js';
 import { AISystem } from './systems/AISystem.js';
@@ -75,6 +76,7 @@ function bootstrap() {
   });
   interiorRenderer.setMannequinColors(dressUp.getMannequinColors());
   const beautyGame = new FluttershyBeautyGame({ sound });
+  const bakeryGame = new PinkieBakeryGame();
   const uiRenderer = new UIRenderer(ponyRenderer);
 
   const particles = new ParticleSystem();
@@ -467,6 +469,12 @@ function bootstrap() {
       particles.spawnSparkles(prop.x, prop.y - 42, 18, '#f4a5c8', 110);
       sound.playCrystal();
       beautyGame.open();
+    } else if (eff === 'pinkie_bakery') {
+      // Пекарня Пинки Пай в «Сахарном уголке»: открываем мини-игру по выпечке!
+      if (input && typeof input._releaseHold === 'function') input._releaseHold();
+      particles.spawnSparkles(prop.x, prop.y - 42, 18, '#ff8ec6', 110);
+      sound.playCrystal();
+      bakeryGame.open();
     } else if (eff === 'dress_up_game') {
       // Открываем большую мини-игру «Одевалка куколки» при нажатии на манекен Рарити!
       if (input && typeof input._releaseHold === 'function') input._releaseHold();
@@ -1438,7 +1446,7 @@ function bootstrap() {
   }
 
   function onUpdate(dt, elapsed) {
-    if (dressUp.isOpen || beautyGame.opened) return;
+    if (dressUp.isOpen || beautyGame.opened || bakeryGame.opened) return;
     viewport.update(dt);
     input.update();
     worldRenderer.update(dt);
@@ -1567,7 +1575,7 @@ function bootstrap() {
   }
 
   function onRender(elapsed) {
-    if (dressUp.isOpen || beautyGame.opened) return;
+    if (dressUp.isOpen || beautyGame.opened || bakeryGame.opened) return;
     const viewLeft = camera.x + viewport.worldVisLeft - 220;
     const viewRight = camera.x + viewport.worldVisRight + 220;
     const night = worldRenderer.getNightFactor();
@@ -1676,6 +1684,7 @@ function bootstrap() {
     interiorRenderer,
     dressUp,
     beautyGame,
+    bakeryGame,
     uiRenderer,
     interactions,
     particles,

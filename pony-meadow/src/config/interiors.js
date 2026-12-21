@@ -7,7 +7,7 @@ import { INTERIOR_WIDTH } from './constants.js';
  *  - barn         -> щенок Вайнона (winona)
  *  - cloudominium -> черепашка Танк с пропеллером (tank)
  *  - library      -> сова Совелий (owl)
- *  - sugarcube    -> крокодильчик Гамми (gummy)
+ *  - sugarcube    -> крокодильчик Гамми (gummy) + пекарня Пинки Пай (pinkie_bakery)!
  *  - boutique     -> кошечка Опал (cat) + примерка нарядов (dress_up)!
  */
 
@@ -104,6 +104,7 @@ export const INTERIORS = Object.freeze({
     props: [
       { id: 'sc_cake', kind: 'cake_tower', x: 930, y: 460, radius: 58, effect: 'party', color: '#ff63a5' },
       { id: 'sc_gummy', kind: 'gummy', x: 695, y: 556, radius: 48, effect: 'hearts', color: '#6be07d' },
+      { id: 'sc_bakery', kind: 'bakery', x: 815, y: 556, radius: 58, effect: 'pinkie_bakery', color: '#ff8ec6' },
       { id: 'sc_gramo', kind: 'gramophone', x: 1128, y: 510, radius: 52, effect: 'notes', color: '#ffea47' },
     ],
   },

@@ -948,6 +948,28 @@ export class InteriorRenderer {
       ctx.strokeStyle = '#d98236';
       ctx.lineWidth = 5;
       ctx.beginPath(); ctx.moveTo(-18, 2); ctx.quadraticCurveTo(-28, -10 + wag, -24, -18 + wag); ctx.stroke();
+    } else if (prop.kind === 'bakery') {
+      // Пекарский столик Пинки Пай — вход в мини-игру «Пекарня Пинки Пай»!
+      ctx.lineWidth = 2.4;
+      ctx.fillStyle = '#c98a52'; ctx.strokeStyle = '#7a4a1d';
+      ctx.beginPath(); ctx.roundRect(-34, 12, 9, 24, 3); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.roundRect(25, 12, 9, 24, 3); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffb3d6'; ctx.strokeStyle = '#c24885';
+      ctx.beginPath(); ctx.roundRect(-44, -4, 88, 20, 9); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#fff6fb'; ctx.strokeStyle = '#d9679f';
+      ctx.beginPath(); ctx.ellipse(-16, -14, 21, 16, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffd8ea';
+      ctx.beginPath(); ctx.ellipse(-16, -17, 14, 8, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#b5723c'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(-6, -20); ctx.lineTo(10, -46); ctx.stroke();
+      ctx.fillStyle = '#ffe28a'; ctx.strokeStyle = '#b3861b'; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.moveTo(12, -12); ctx.lineTo(16, -30); ctx.lineTo(34, -30); ctx.lineTo(38, -12); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ff8ec6';
+      ctx.beginPath(); ctx.arc(25, -34, 13, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ff3b5c';
+      ctx.beginPath(); ctx.arc(25, -48, 6, 0, Math.PI * 2); ctx.fill();
+      drawInteriorSparkle(ctx, -34, -44 + Math.sin(elapsed * 3 + prop.x) * 3, 7, '#ffe27a');
+      drawInteriorSparkle(ctx, 42, -26 + Math.sin(elapsed * 3.4 + prop.x) * 3, 6, '#ffffff');
     } else if (prop.kind === 'gummy') {
       // Крокодильчик Гамми (питомец Пинки Пай) с забавными большими глазами!
       ctx.fillStyle = '#6bd968';
