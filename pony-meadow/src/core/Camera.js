@@ -13,6 +13,8 @@ export class Camera {
     this.worldWidth = WORLD_WIDTH;
     this.smoothness = 4.8;
     this._lookAhead = 0;
+    this.free = false; // Свободная прокрутка мира стрелками (камера не следует за пони)
+    this.freeTargetX = this.x;
     this.minScroll = 0;
     this.maxScroll = Math.max(0, WORLD_WIDTH - DESIGN_WIDTH);
   }
@@ -43,14 +45,37 @@ export class Camera {
   /** Мгновенно центрирует камеру на указанной пони или точке { x }. */
   snapTo(target, viewport = null) {
     if (!target) return;
+    this.free = false;
     this._lookAhead = 0;
     const desiredX = target.x - DESIGN_WIDTH * 0.5;
     this.x = this._clampX(desiredX, viewport);
     this.y = 0;
   }
 
+  /** Прокручивает мир вбок, пока пони остаётся на месте. */
+  panBy(dx, viewport = null) {
+    const base = this.free ? this.freeTargetX : this.x;
+    this.free = true;
+    this.freeTargetX = this._clampX(base + dx, viewport);
+    this._lookAhead = 0;
+    return this.freeTargetX - base;
+  }
+
+  /** Возвращает камеру к слежению за выбранной пони. */
+  stopFreePan() {
+    this.free = false;
+    this.freeTargetX = this.x;
+  }
+
   /** Обновляет позицию камеры с плавным экспоненциальным сглаживанием. */
   update(dt, targetPony, viewport) {
+    if (this.free) {
+      const clamped = this._clampX(this.freeTargetX, viewport);
+      this.freeTargetX = clamped;
+      this.x += (clamped - this.x) * (1 - Math.exp(-9 * dt));
+      this.y = 0;
+      return;
+    }
     let desiredX = this.x;
     if (targetPony) {
       // В портрете опережение чуть мягче, чтобы пони всегда оставалась в центре внимания.

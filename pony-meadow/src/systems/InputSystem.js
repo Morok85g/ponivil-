@@ -436,20 +436,8 @@ export class InputSystem {
   }
 
   _emitExploreHold(dir) {
-    const pony = this.cb.getSelectedPony();
-    if (!pony) return;
-    const bounds = this.cb.getBounds
-      ? this.cb.getBounds()
-      : { minX: WORLD_LEFT_MARGIN, maxX: WORLD_WIDTH - WORLD_RIGHT_MARGIN, minZ: GROUND_Z_MIN, maxZ: GROUND_Z_MAX, maxAlt: 999, isIndoors: false };
-    const wantFly = pony.def.canFly && pony.alt > 30;
-    const tx = Math.max(bounds.minX, Math.min(bounds.maxX, pony.x + dir * 720));
-    const tz = wantFly ? bounds.minZ + 18 : Math.max(bounds.minZ + 20, Math.min(bounds.maxZ - 20, pony.z));
-    this.cb.onCommandMove(pony, tx, tz, wantFly ? Math.min(bounds.maxAlt, pony.alt) : 0, {
-      run: true,
-      wantFly,
-      fromPlayer: true,
-      showRipple: false,
-    });
+    // Стрелки ◀ / ▶ прокручивают мир, а пони остаётся на месте!
+    if (this.cb.onExploreHold) this.cb.onExploreHold(dir);
   }
 
   _emitHoldMove(now) {
@@ -482,22 +470,9 @@ export class InputSystem {
 
     if (this._pinchActive) return;
 
-    // При отпускании после долгого удержания стрелки ◀ / ▶ мягко тормозим впереди (а короткий клик делает полный шаг!).
-    if (wasExploreDir !== 0 && heldLong) {
-      const pony = this.cb.getSelectedPony();
-      if (pony) {
-        const bounds = this.cb.getBounds
-          ? this.cb.getBounds()
-          : { minX: WORLD_LEFT_MARGIN, maxX: WORLD_WIDTH - WORLD_RIGHT_MARGIN, minZ: GROUND_Z_MIN, maxZ: GROUND_Z_MAX, maxAlt: 999 };
-        const wantFly = pony.def.canFly && pony.alt > 30;
-        const tx = Math.max(bounds.minX, Math.min(bounds.maxX, pony.x + wasExploreDir * 110));
-        this.cb.onCommandMove(pony, tx, pony.z, wantFly ? pony.alt : 0, {
-          run: false,
-          wantFly,
-          fromPlayer: true,
-          showRipple: false,
-        });
-      }
+    // Отпустили стрелку ◀ / ▶ — прокрутка мира останавливается, пони и не двигалась.
+    if (wasExploreDir !== 0) {
+      if (this.cb.onExploreRelease) this.cb.onExploreRelease(wasExploreDir);
       return;
     }
 

@@ -1,5 +1,5 @@
 import { findSurfaceAltBelow } from '../physics/Physics.js';
-import { renderSpikeSilhouette, renderDiscordSilhouette } from './NPCSilhouetteRenderer.js?v=profile-rebuild-1';
+import { renderSpikeSilhouette, renderDiscordSilhouette } from './NPCSilhouetteRenderer.js?v=spike-loop-1';
 
 /**
  * Детализированный единый векторный скелетный рендерер пони в стиле
@@ -102,6 +102,10 @@ export class PonyRenderer {
     if (pony.diamondOrbitTimer > 0) {
       this._drawDiamondOrbit(ctx, pony, elapsed, scale, 'back');
     }
+    // 1c. Сияние «Кристального сердца любви» принцессы Каденс.
+    if (pony.cadanceLoveTimer > 0) {
+      this._drawLoveAura(ctx, pony, elapsed, scale, 'back');
+    }
 
     // 2. Трансформация: 2.5D-позиция, разворот, мёртвая петля, наклон на горке/качелях и squash/stretch.
     //    НЕ сплющиваем scaleX через cos(spinAngle), чтобы пони всегда оставалась объёмной и красивой!
@@ -156,6 +160,10 @@ export class PonyRenderer {
     // 2b. Передняя часть 3D-хоровода бриллиантов Рарити (идёт ПЕРЕД пони!).
     if (pony.diamondOrbitTimer > 0) {
       this._drawDiamondOrbit(ctx, pony, elapsed, scale, 'front');
+    }
+    // 2c. Передняя часть «Кристального сердца любви» принцессы Каденс.
+    if (pony.cadanceLoveTimer > 0) {
+      this._drawLoveAura(ctx, pony, elapsed, scale, 'front');
     }
 
     // 3. Золотистая плавающая звёздочка-индикатор над головой активной пони.
@@ -2439,6 +2447,110 @@ export class PonyRenderer {
       ctx.lineTo(-4 * ds, -2 * ds);
       ctx.closePath();
       ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  /** «Кристальное сердце любви» принцессы Каденс: розово-золотое сияние, хоровод сердечек и большое гранёное сердце-кристалл. */
+  _drawLoveAura(ctx, pony, elapsed, scale, layer) {
+    const dur = 2.4;
+    const progress = 1 - Math.max(0, Math.min(1, pony.cadanceLoveTimer / dur));
+    const fade = Math.sin(progress * Math.PI);
+    const alpha = Math.min(1, fade * 1.5);
+    const cx = pony.x;
+    const cy = pony.y - 64 * scale;
+
+    const heartPath = (x, y, r) => {
+      ctx.beginPath();
+      ctx.moveTo(x, y + r * 0.9);
+      ctx.bezierCurveTo(x - r * 1.35, y + r * 0.05, x - r * 1.05, y - r * 1.0, x, y - r * 0.35);
+      ctx.bezierCurveTo(x + r * 1.05, y - r * 1.0, x + r * 1.35, y + r * 0.05, x, y + r * 0.9);
+      ctx.closePath();
+    };
+
+    ctx.save();
+    if (layer === 'back') {
+      // Мягкое розово-золотое сияние любви позади принцессы.
+      const glow = ctx.createRadialGradient(cx, cy, 10 * scale, cx, cy, 112 * scale);
+      glow.addColorStop(0, `rgba(255, 190, 230, ${(alpha * 0.62).toFixed(3)})`);
+      glow.addColorStop(0.55, `rgba(255, 222, 140, ${(alpha * 0.3).toFixed(3)})`);
+      glow.addColorStop(1, 'rgba(160, 225, 255, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 112 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Хоровод из 8 сердечек вокруг Каденс.
+    const count = 8;
+    const rx = (70 + fade * 22) * scale;
+    const ry = (26 + fade * 6) * scale;
+    const cols = ['#ff6fb5', '#ffa6d6', '#ffd76e', '#8fe3ff'];
+    for (let i = 0; i < count; i++) {
+      const a = elapsed * 3.4 + (i * Math.PI * 2) / count;
+      const depth = Math.sin(a);
+      if ((layer === 'back' && depth >= 0) || (layer === 'front' && depth < 0)) continue;
+      const dx = cx + Math.cos(a) * rx;
+      const dy = cy + depth * ry - fade * 16 * scale;
+      const r = 10 * scale * (0.72 + (depth + 1) * 0.16) * (0.6 + fade * 0.45);
+      ctx.save();
+      ctx.globalAlpha = alpha * (0.74 + (depth + 1) * 0.13);
+      ctx.translate(dx, dy);
+      ctx.rotate(Math.sin(elapsed * 4 + i) * 0.2);
+      heartPath(0, 0, r);
+      ctx.fillStyle = cols[i % cols.length];
+      ctx.strokeStyle = '#b83d86';
+      ctx.lineWidth = 1.8;
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.38, -r * 0.32, r * 0.24, r * 0.16, -0.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (layer === 'front') {
+      // Большое гранёное сердце-кристалл парит над головой принцессы.
+      const hy = pony.y - (214 + fade * 8 + Math.sin(elapsed * 3.2) * 5) * scale;
+      const hr = 22 * scale * (0.55 + fade * 0.55);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(cx, hy);
+      ctx.rotate(Math.sin(elapsed * 2.6) * 0.12);
+      heartPath(0, 0, hr);
+      const grad = ctx.createLinearGradient(-hr, -hr, hr, hr);
+      grad.addColorStop(0, '#ffd1ec');
+      grad.addColorStop(0.45, '#ff6fb8');
+      grad.addColorStop(1, '#9adcff');
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = '#a6387f';
+      ctx.lineWidth = 2.2;
+      ctx.fill();
+      ctx.stroke();
+      // Светлая грань кристалла.
+      ctx.fillStyle = 'rgba(255,255,255,0.72)';
+      ctx.beginPath();
+      ctx.moveTo(0, hr * 0.7);
+      ctx.lineTo(-hr * 0.55, -hr * 0.2);
+      ctx.lineTo(0, -hr * 0.32);
+      ctx.lineTo(hr * 0.2, hr * 0.05);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      ctx.beginPath();
+      ctx.ellipse(-hr * 0.4, -hr * 0.34, hr * 0.2, hr * 0.12, -0.6, 0, Math.PI * 2);
+      ctx.fill();
+      // Золотые искорки-звёздочки вокруг кристалла.
+      ctx.fillStyle = '#fff3a8';
+      for (let i = 0; i < 4; i++) {
+        const a = elapsed * 2.2 + (i * Math.PI) / 2;
+        const sx = Math.cos(a) * hr * 1.55;
+        const sy = Math.sin(a) * hr * 1.1;
+        traceStar(ctx, sx, sy, 4, 3.4 * scale * (0.7 + fade * 0.4), 1.2 * scale, a);
+        ctx.fill();
+      }
       ctx.restore();
     }
     ctx.restore();

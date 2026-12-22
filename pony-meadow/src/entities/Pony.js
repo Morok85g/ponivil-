@@ -73,6 +73,7 @@ export class Pony {
     this.loopTimer = 0; // Для мёртвой петли Радуги Дэш (и сальто на максимуме батута!)
     this.buckTimer = 0; // Для игривого «яблочного» брыкания Эпплджек
     this.fireBreathTimer = 0; // Короткий анимированный выдох огня Спайка
+    this.cadanceLoveTimer = 0; // Сияющее «Кристальное сердце любви» принцессы Каденс
     this.sootTimer = 0; // Сколько ещё пони стоит обгоревшей (с сажей и недоумением).
     this.sootAmount = 0; // Текущая непрозрачность сажи (0..1), плавно сходит в конце.
     this.sootHitCooldown = 0; // Чтобы один выдох не поджигал несколько раз подряд.
@@ -249,6 +250,7 @@ export class Pony {
     if (this.loopTimer > 0) this.loopTimer = Math.max(0, this.loopTimer - dt);
     if (this.buckTimer > 0) this.buckTimer = Math.max(0, this.buckTimer - dt);
     if (this.fireBreathTimer > 0) this.fireBreathTimer = Math.max(0, this.fireBreathTimer - dt);
+    if (this.cadanceLoveTimer > 0) this.cadanceLoveTimer = Math.max(0, this.cadanceLoveTimer - dt);
     if (this.sootHitCooldown > 0) this.sootHitCooldown = Math.max(0, this.sootHitCooldown - dt);
     if (this.trampolineCooldown > 0) this.trampolineCooldown = Math.max(0, this.trampolineCooldown - dt);
 

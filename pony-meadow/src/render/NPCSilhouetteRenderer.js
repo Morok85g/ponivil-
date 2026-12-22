@@ -200,6 +200,13 @@ export function renderSpikeSilhouette(ctx, pony, elapsed, scale) {
   ctx.translate(pony.x, pony.y);
   ctx.scale(pony.facing * scale * (pony.squashX || 1), scale * (pony.squashY || 1));
   if (pony.rideTilt) { ctx.translate(0, -35); ctx.rotate(pony.rideTilt * pony.facing); ctx.translate(0, 35); }
+  // Сальто в воздухе после максимального прыжка на батуте (как у пони!).
+  if (pony.loopTimer > 0) {
+    const loopRot = ((0.65 - pony.loopTimer) / 0.65) * Math.PI * 2;
+    ctx.translate(0, -64);
+    ctx.rotate(loopRot);
+    ctx.translate(0, 64);
+  }
   ctx.scale(.107, .107);
   ctx.translate(-600, -1260);
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';

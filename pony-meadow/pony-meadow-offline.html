@@ -1818,6 +1818,8 @@ class Camera {
     this.worldWidth = WORLD_WIDTH;
     this.smoothness = 4.8;
     this._lookAhead = 0;
+    this.free = false; // Свободная прокрутка мира стрелками (камера не следует за пони)
+    this.freeTargetX = this.x;
     this.minScroll = 0;
     this.maxScroll = Math.max(0, WORLD_WIDTH - DESIGN_WIDTH);
   }
@@ -1848,14 +1850,37 @@ class Camera {
   /** Мгновенно центрирует камеру на указанной пони или точке { x }. */
   snapTo(target, viewport = null) {
     if (!target) return;
+    this.free = false;
     this._lookAhead = 0;
     const desiredX = target.x - DESIGN_WIDTH * 0.5;
     this.x = this._clampX(desiredX, viewport);
     this.y = 0;
   }
 
+  /** Прокручивает мир вбок, пока пони остаётся на месте. */
+  panBy(dx, viewport = null) {
+    const base = this.free ? this.freeTargetX : this.x;
+    this.free = true;
+    this.freeTargetX = this._clampX(base + dx, viewport);
+    this._lookAhead = 0;
+    return this.freeTargetX - base;
+  }
+
+  /** Возвращает камеру к слежению за выбранной пони. */
+  stopFreePan() {
+    this.free = false;
+    this.freeTargetX = this.x;
+  }
+
   /** Обновляет позицию камеры с плавным экспоненциальным сглаживанием. */
   update(dt, targetPony, viewport) {
+    if (this.free) {
+      const clamped = this._clampX(this.freeTargetX, viewport);
+      this.freeTargetX = clamped;
+      this.x += (clamped - this.x) * (1 - Math.exp(-9 * dt));
+      this.y = 0;
+      return;
+    }
     let desiredX = this.x;
     if (targetPony) {
       // В портрете опережение чуть мягче, чтобы пони всегда оставалась в центре внимания.
@@ -3133,6 +3158,7 @@ class Pony {
     this.loopTimer = 0; // Для мёртвой петли Радуги Дэш (и сальто на максимуме батута!)
     this.buckTimer = 0; // Для игривого «яблочного» брыкания Эпплджек
     this.fireBreathTimer = 0; // Короткий анимированный выдох огня Спайка
+    this.cadanceLoveTimer = 0; // Сияющее «Кристальное сердце любви» принцессы Каденс
     this.sootTimer = 0; // Сколько ещё пони стоит обгоревшей (с сажей и недоумением).
     this.sootAmount = 0; // Текущая непрозрачность сажи (0..1), плавно сходит в конце.
     this.sootHitCooldown = 0; // Чтобы один выдох не поджигал несколько раз подряд.
@@ -3309,6 +3335,7 @@ class Pony {
     if (this.loopTimer > 0) this.loopTimer = Math.max(0, this.loopTimer - dt);
     if (this.buckTimer > 0) this.buckTimer = Math.max(0, this.buckTimer - dt);
     if (this.fireBreathTimer > 0) this.fireBreathTimer = Math.max(0, this.fireBreathTimer - dt);
+    if (this.cadanceLoveTimer > 0) this.cadanceLoveTimer = Math.max(0, this.cadanceLoveTimer - dt);
     if (this.sootHitCooldown > 0) this.sootHitCooldown = Math.max(0, this.sootHitCooldown - dt);
     if (this.trampolineCooldown > 0) this.trampolineCooldown = Math.max(0, this.trampolineCooldown - dt);
 
@@ -4102,6 +4129,13 @@ function renderSpikeSilhouette(ctx, pony, elapsed, scale) {
   ctx.translate(pony.x, pony.y);
   ctx.scale(pony.facing * scale * (pony.squashX || 1), scale * (pony.squashY || 1));
   if (pony.rideTilt) { ctx.translate(0, -35); ctx.rotate(pony.rideTilt * pony.facing); ctx.translate(0, 35); }
+  // Сальто в воздухе после максимального прыжка на батуте (как у пони!).
+  if (pony.loopTimer > 0) {
+    const loopRot = ((0.65 - pony.loopTimer) / 0.65) * Math.PI * 2;
+    ctx.translate(0, -64);
+    ctx.rotate(loopRot);
+    ctx.translate(0, 64);
+  }
   ctx.scale(.107, .107);
   ctx.translate(-600, -1260);
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -4508,6 +4542,10 @@ class PonyRenderer {
     if (pony.diamondOrbitTimer > 0) {
       this._drawDiamondOrbit(ctx, pony, elapsed, scale, 'back');
     }
+    // 1c. Сияние «Кристального сердца любви» принцессы Каденс.
+    if (pony.cadanceLoveTimer > 0) {
+      this._drawLoveAura(ctx, pony, elapsed, scale, 'back');
+    }
 
     // 2. Трансформация: 2.5D-позиция, разворот, мёртвая петля, наклон на горке/качелях и squash/stretch.
     //    НЕ сплющиваем scaleX через cos(spinAngle), чтобы пони всегда оставалась объёмной и красивой!
@@ -4562,6 +4600,10 @@ class PonyRenderer {
     // 2b. Передняя часть 3D-хоровода бриллиантов Рарити (идёт ПЕРЕД пони!).
     if (pony.diamondOrbitTimer > 0) {
       this._drawDiamondOrbit(ctx, pony, elapsed, scale, 'front');
+    }
+    // 2c. Передняя часть «Кристального сердца любви» принцессы Каденс.
+    if (pony.cadanceLoveTimer > 0) {
+      this._drawLoveAura(ctx, pony, elapsed, scale, 'front');
     }
 
     // 3. Золотистая плавающая звёздочка-индикатор над головой активной пони.
@@ -6845,6 +6887,110 @@ class PonyRenderer {
       ctx.lineTo(-4 * ds, -2 * ds);
       ctx.closePath();
       ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  /** «Кристальное сердце любви» принцессы Каденс: розово-золотое сияние, хоровод сердечек и большое гранёное сердце-кристалл. */
+  _drawLoveAura(ctx, pony, elapsed, scale, layer) {
+    const dur = 2.4;
+    const progress = 1 - Math.max(0, Math.min(1, pony.cadanceLoveTimer / dur));
+    const fade = Math.sin(progress * Math.PI);
+    const alpha = Math.min(1, fade * 1.5);
+    const cx = pony.x;
+    const cy = pony.y - 64 * scale;
+
+    const heartPath = (x, y, r) => {
+      ctx.beginPath();
+      ctx.moveTo(x, y + r * 0.9);
+      ctx.bezierCurveTo(x - r * 1.35, y + r * 0.05, x - r * 1.05, y - r * 1.0, x, y - r * 0.35);
+      ctx.bezierCurveTo(x + r * 1.05, y - r * 1.0, x + r * 1.35, y + r * 0.05, x, y + r * 0.9);
+      ctx.closePath();
+    };
+
+    ctx.save();
+    if (layer === 'back') {
+      // Мягкое розово-золотое сияние любви позади принцессы.
+      const glow = ctx.createRadialGradient(cx, cy, 10 * scale, cx, cy, 112 * scale);
+      glow.addColorStop(0, `rgba(255, 190, 230, ${(alpha * 0.62).toFixed(3)})`);
+      glow.addColorStop(0.55, `rgba(255, 222, 140, ${(alpha * 0.3).toFixed(3)})`);
+      glow.addColorStop(1, 'rgba(160, 225, 255, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 112 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Хоровод из 8 сердечек вокруг Каденс.
+    const count = 8;
+    const rx = (70 + fade * 22) * scale;
+    const ry = (26 + fade * 6) * scale;
+    const cols = ['#ff6fb5', '#ffa6d6', '#ffd76e', '#8fe3ff'];
+    for (let i = 0; i < count; i++) {
+      const a = elapsed * 3.4 + (i * Math.PI * 2) / count;
+      const depth = Math.sin(a);
+      if ((layer === 'back' && depth >= 0) || (layer === 'front' && depth < 0)) continue;
+      const dx = cx + Math.cos(a) * rx;
+      const dy = cy + depth * ry - fade * 16 * scale;
+      const r = 10 * scale * (0.72 + (depth + 1) * 0.16) * (0.6 + fade * 0.45);
+      ctx.save();
+      ctx.globalAlpha = alpha * (0.74 + (depth + 1) * 0.13);
+      ctx.translate(dx, dy);
+      ctx.rotate(Math.sin(elapsed * 4 + i) * 0.2);
+      heartPath(0, 0, r);
+      ctx.fillStyle = cols[i % cols.length];
+      ctx.strokeStyle = '#b83d86';
+      ctx.lineWidth = 1.8;
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.38, -r * 0.32, r * 0.24, r * 0.16, -0.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    if (layer === 'front') {
+      // Большое гранёное сердце-кристалл парит над головой принцессы.
+      const hy = pony.y - (214 + fade * 8 + Math.sin(elapsed * 3.2) * 5) * scale;
+      const hr = 22 * scale * (0.55 + fade * 0.55);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(cx, hy);
+      ctx.rotate(Math.sin(elapsed * 2.6) * 0.12);
+      heartPath(0, 0, hr);
+      const grad = ctx.createLinearGradient(-hr, -hr, hr, hr);
+      grad.addColorStop(0, '#ffd1ec');
+      grad.addColorStop(0.45, '#ff6fb8');
+      grad.addColorStop(1, '#9adcff');
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = '#a6387f';
+      ctx.lineWidth = 2.2;
+      ctx.fill();
+      ctx.stroke();
+      // Светлая грань кристалла.
+      ctx.fillStyle = 'rgba(255,255,255,0.72)';
+      ctx.beginPath();
+      ctx.moveTo(0, hr * 0.7);
+      ctx.lineTo(-hr * 0.55, -hr * 0.2);
+      ctx.lineTo(0, -hr * 0.32);
+      ctx.lineTo(hr * 0.2, hr * 0.05);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      ctx.beginPath();
+      ctx.ellipse(-hr * 0.4, -hr * 0.34, hr * 0.2, hr * 0.12, -0.6, 0, Math.PI * 2);
+      ctx.fill();
+      // Золотые искорки-звёздочки вокруг кристалла.
+      ctx.fillStyle = '#fff3a8';
+      for (let i = 0; i < 4; i++) {
+        const a = elapsed * 2.2 + (i * Math.PI) / 2;
+        const sx = Math.cos(a) * hr * 1.55;
+        const sy = Math.sin(a) * hr * 1.1;
+        traceStar(ctx, sx, sy, 4, 3.4 * scale * (0.7 + fade * 0.4), 1.2 * scale, a);
+        ctx.fill();
+      }
       ctx.restore();
     }
     ctx.restore();
@@ -22757,20 +22903,8 @@ class InputSystem {
   }
 
   _emitExploreHold(dir) {
-    const pony = this.cb.getSelectedPony();
-    if (!pony) return;
-    const bounds = this.cb.getBounds
-      ? this.cb.getBounds()
-      : { minX: WORLD_LEFT_MARGIN, maxX: WORLD_WIDTH - WORLD_RIGHT_MARGIN, minZ: GROUND_Z_MIN, maxZ: GROUND_Z_MAX, maxAlt: 999, isIndoors: false };
-    const wantFly = pony.def.canFly && pony.alt > 30;
-    const tx = Math.max(bounds.minX, Math.min(bounds.maxX, pony.x + dir * 720));
-    const tz = wantFly ? bounds.minZ + 18 : Math.max(bounds.minZ + 20, Math.min(bounds.maxZ - 20, pony.z));
-    this.cb.onCommandMove(pony, tx, tz, wantFly ? Math.min(bounds.maxAlt, pony.alt) : 0, {
-      run: true,
-      wantFly,
-      fromPlayer: true,
-      showRipple: false,
-    });
+    // Стрелки ◀ / ▶ прокручивают мир, а пони остаётся на месте!
+    if (this.cb.onExploreHold) this.cb.onExploreHold(dir);
   }
 
   _emitHoldMove(now) {
@@ -22803,22 +22937,9 @@ class InputSystem {
 
     if (this._pinchActive) return;
 
-    // При отпускании после долгого удержания стрелки ◀ / ▶ мягко тормозим впереди (а короткий клик делает полный шаг!).
-    if (wasExploreDir !== 0 && heldLong) {
-      const pony = this.cb.getSelectedPony();
-      if (pony) {
-        const bounds = this.cb.getBounds
-          ? this.cb.getBounds()
-          : { minX: WORLD_LEFT_MARGIN, maxX: WORLD_WIDTH - WORLD_RIGHT_MARGIN, minZ: GROUND_Z_MIN, maxZ: GROUND_Z_MAX, maxAlt: 999 };
-        const wantFly = pony.def.canFly && pony.alt > 30;
-        const tx = Math.max(bounds.minX, Math.min(bounds.maxX, pony.x + wasExploreDir * 110));
-        this.cb.onCommandMove(pony, tx, pony.z, wantFly ? pony.alt : 0, {
-          run: false,
-          wantFly,
-          fromPlayer: true,
-          showRipple: false,
-        });
-      }
+    // Отпустили стрелку ◀ / ▶ — прокрутка мира останавливается, пони и не двигалась.
+    if (wasExploreDir !== 0) {
+      if (this.cb.onExploreRelease) this.cb.onExploreRelease(wasExploreDir);
       return;
     }
 
@@ -23221,6 +23342,7 @@ function bootstrap() {
 
   function selectPony(pony, fromUI = false) {
     if (!pony || !playablePonies.includes(pony) || transition.active) return;
+    camera.stopFreePan();
     if (pony === selectedPony) {
       if (fromUI) triggerSignatureTrick(pony);
       return;
@@ -23661,6 +23783,20 @@ function bootstrap() {
       } else {
         particles.spawnSparkles(pony.x + pony.facing * 26, pony.y - 78 * s, 10, '#ff6659', 95);
       }
+    } else if (pony.id === 'cadance') {
+      // Фирменная звёздочка принцессы Каденс: КРИСТАЛЬНОЕ СЕРДЦЕ ЛЮБВИ!
+      pony.cadanceLoveTimer = 2.4;
+      pony.setBubble('heart', 2.0, 'speech');
+      pony.expression = 'happy';
+      pony.mouth = 'big_smile';
+      pony.blush = 0.85;
+      sound.playCrystal();
+      sound.playMagic(660);
+      particles.spawnHearts(pony.x, pony.y - 88 * s, 16, ['#ff7cc0', '#ffb3da', '#ffe27a', '#8fe3ff']);
+      particles.spawnDiamonds(pony.x, pony.y - 72 * s, 14);
+      particles.spawnSparkles(headX, headY - 10, 24, '#ff9ed4', 135);
+      particles.spawnSparkles(pony.x, pony.y - 60 * s, 18, '#8fe3ff', 120);
+      pony.triggerSquash(1.12);
     } else if (pony.id === 'spike') {
       // Фирменная звёздочка Спайка: ДРАКОНИЙ ОГОНЬ! Широкая струя пламени из пасти на пару корпусов.
       pony.fireBreathTimer = 1.55;
@@ -24229,21 +24365,14 @@ function bootstrap() {
         sound.playMagic(760);
       } else if (btn.action === 'explore') {
         if (transition.active) return true;
+        // Стрелки ◀ / ▶ прокручивают мир, а пони остаётся на месте!
         interactions.cancelForPony(selectedPony);
-        const bounds = getBoundsFor(activeLocation);
-        const step = bounds.isIndoors ? 340 : viewport.isPortrait ? 580 : 1120;
-        const destX = Math.max(bounds.minX + 40, Math.min(bounds.maxX - 40, selectedPony.x + btn.dir * step));
-        const wantFly = selectedPony.def.canFly && selectedPony.alt > 30;
-        selectedPony.moveTo(
-          destX,
-          wantFly
-            ? bounds.minZ + 18
-            : Math.max(bounds.minZ + 20, Math.min(bounds.maxZ - 20, selectedPony.z)),
-          wantFly ? Math.min(bounds.maxAlt, selectedPony.alt) : 0,
-          { run: true, wantFly, fromPlayer: true }
-        );
+        selectedPony.target = null;
+        selectedPony.vx = 0;
+        const visW = viewport.worldVisRight - viewport.worldVisLeft;
+        camera.panBy(btn.dir * Math.max(260, visW * 0.5), viewport);
         sound.playTap(580);
-        return btn; // Передаём объект в InputSystem, чтобы при удержании ◀ / ▶ пони бежала непрерывно!
+        return btn; // Передаём объект в InputSystem, чтобы при удержании ◀ / ▶ мир прокручивался непрерывно!
       }
       return true;
     },
@@ -24313,7 +24442,14 @@ function bootstrap() {
       particles.spawnSparkles(x, y - 6, 12, '#ffffff', 95);
     },
 
+    onExploreHold: (dir) => {
+      if (transition.active) return;
+      const visW = viewport.worldVisRight - viewport.worldVisLeft;
+      camera.panBy(dir * Math.max(24, visW * 0.045), viewport);
+    },
+
     onCommandMove: (pony, tx, tz, tAlt, opts) => {
+      camera.stopFreePan();
       interactions.cancelForPony(pony);
       pony.moveTo(tx, tz, tAlt, opts);
       if (opts.showRipple) {

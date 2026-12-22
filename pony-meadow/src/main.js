@@ -17,13 +17,13 @@ import { APPLE_TREES, OUTDOOR_DOORS, PLATFORMS, WISHING_WELL, WORLD_PROPS } from
 import { INTERIORS } from './config/interiors.js';
 import { EventBus } from './core/EventBus.js';
 import { Viewport } from './core/Viewport.js?v=pony-5-42-full-res';
-import { Camera } from './core/Camera.js';
+import { Camera } from './core/Camera.js?v=camera-pan-1';
 import { AssetManager } from './core/AssetManager.js';
 import { Engine } from './core/Engine.js';
 import { SoundEngine } from './audio/SoundEngine.js';
 import { stepPonyPhysics, updatePlatforms } from './physics/Physics.js';
-import { Pony } from './entities/Pony.js';
-import { PonyRenderer } from './render/PonyRenderer.js';
+import { Pony } from './entities/Pony.js?v=cadance-love-1';
+import { PonyRenderer } from './render/PonyRenderer.js?v=spike-loop-1';
 import { BubbleRenderer } from './render/BubbleRenderer.js';
 import { WorldRenderer } from './render/WorldRenderer.js';
 import { InteriorRenderer } from './render/InteriorRenderer.js';
@@ -35,7 +35,7 @@ import { ParticleSystem } from './systems/ParticleSystem.js';
 import { AmbientSystem } from './systems/AmbientSystem.js';
 import { AISystem } from './systems/AISystem.js';
 import { InteractionSystem } from './systems/InteractionSystem.js';
-import { InputSystem } from './systems/InputSystem.js';
+import { InputSystem } from './systems/InputSystem.js?v=camera-pan-1';
 
 /**
  * Главный файл сборки игры «Понивилль — Полянка Дружбы» (Бета 3).
@@ -318,6 +318,7 @@ function bootstrap() {
 
   function selectPony(pony, fromUI = false) {
     if (!pony || !playablePonies.includes(pony) || transition.active) return;
+    camera.stopFreePan();
     if (pony === selectedPony) {
       if (fromUI) triggerSignatureTrick(pony);
       return;
@@ -758,6 +759,20 @@ function bootstrap() {
       } else {
         particles.spawnSparkles(pony.x + pony.facing * 26, pony.y - 78 * s, 10, '#ff6659', 95);
       }
+    } else if (pony.id === 'cadance') {
+      // Фирменная звёздочка принцессы Каденс: КРИСТАЛЬНОЕ СЕРДЦЕ ЛЮБВИ!
+      pony.cadanceLoveTimer = 2.4;
+      pony.setBubble('heart', 2.0, 'speech');
+      pony.expression = 'happy';
+      pony.mouth = 'big_smile';
+      pony.blush = 0.85;
+      sound.playCrystal();
+      sound.playMagic(660);
+      particles.spawnHearts(pony.x, pony.y - 88 * s, 16, ['#ff7cc0', '#ffb3da', '#ffe27a', '#8fe3ff']);
+      particles.spawnDiamonds(pony.x, pony.y - 72 * s, 14);
+      particles.spawnSparkles(headX, headY - 10, 24, '#ff9ed4', 135);
+      particles.spawnSparkles(pony.x, pony.y - 60 * s, 18, '#8fe3ff', 120);
+      pony.triggerSquash(1.12);
     } else if (pony.id === 'spike') {
       // Фирменная звёздочка Спайка: ДРАКОНИЙ ОГОНЬ! Широкая струя пламени из пасти на пару корпусов.
       pony.fireBreathTimer = 1.55;
@@ -1326,21 +1341,14 @@ function bootstrap() {
         sound.playMagic(760);
       } else if (btn.action === 'explore') {
         if (transition.active) return true;
+        // Стрелки ◀ / ▶ прокручивают мир, а пони остаётся на месте!
         interactions.cancelForPony(selectedPony);
-        const bounds = getBoundsFor(activeLocation);
-        const step = bounds.isIndoors ? 340 : viewport.isPortrait ? 580 : 1120;
-        const destX = Math.max(bounds.minX + 40, Math.min(bounds.maxX - 40, selectedPony.x + btn.dir * step));
-        const wantFly = selectedPony.def.canFly && selectedPony.alt > 30;
-        selectedPony.moveTo(
-          destX,
-          wantFly
-            ? bounds.minZ + 18
-            : Math.max(bounds.minZ + 20, Math.min(bounds.maxZ - 20, selectedPony.z)),
-          wantFly ? Math.min(bounds.maxAlt, selectedPony.alt) : 0,
-          { run: true, wantFly, fromPlayer: true }
-        );
+        selectedPony.target = null;
+        selectedPony.vx = 0;
+        const visW = viewport.worldVisRight - viewport.worldVisLeft;
+        camera.panBy(btn.dir * Math.max(260, visW * 0.5), viewport);
         sound.playTap(580);
-        return btn; // Передаём объект в InputSystem, чтобы при удержании ◀ / ▶ пони бежала непрерывно!
+        return btn; // Передаём объект в InputSystem, чтобы при удержании ◀ / ▶ мир прокручивался непрерывно!
       }
       return true;
     },
@@ -1410,7 +1418,14 @@ function bootstrap() {
       particles.spawnSparkles(x, y - 6, 12, '#ffffff', 95);
     },
 
+    onExploreHold: (dir) => {
+      if (transition.active) return;
+      const visW = viewport.worldVisRight - viewport.worldVisLeft;
+      camera.panBy(dir * Math.max(24, visW * 0.045), viewport);
+    },
+
     onCommandMove: (pony, tx, tz, tAlt, opts) => {
+      camera.stopFreePan();
       interactions.cancelForPony(pony);
       pony.moveTo(tx, tz, tAlt, opts);
       if (opts.showRipple) {
