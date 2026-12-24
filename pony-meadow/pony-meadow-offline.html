@@ -16271,17 +16271,26 @@ function duDrawTorsoAndLegs(ctx, skin, pose = {}) {
   // выступает наружу за ширину ткани. Самостоятельный силуэт полностью задаёт одежда.
   if (!pose.hideLegs) for (const side of [-1,1]) {
     const hipX=180+side*20, hipAngle=side<0?(pose.hipL||0):(pose.hipR||0), kneeAngle=side<0?(pose.legL||0):(pose.legR||0);
+    const LW=2.5;
+    const kneeT=()=>{ctx.translate(hipX,385);ctx.rotate(kneeAngle);ctx.translate(-hipX,-385);};
+    // Бедро: верх уходит под торс, низ — полукруг вокруг колена радиусом 13.
+    const thighPath=p=>{
+      p.moveTo(hipX+13,385);
+      if(side>0){p.quadraticCurveTo(hipX+24,320,hipX+side*14,286);p.lineTo(hipX-side*14,286);p.quadraticCurveTo(hipX-21,320,hipX-13,385);}
+      else{p.quadraticCurveTo(hipX+21,320,hipX-side*14,286);p.lineTo(hipX+side*14,286);p.quadraticCurveTo(hipX-24,320,hipX-13,385);}
+      p.arc(hipX,385,13,Math.PI,0,true);
+      p.closePath();
+    };
+    // Голень и стопа — один общий силуэт.
+    const legFootPath=p=>duLegFootPath(p,hipX,side,385);
     ctx.save();ctx.translate(hipX,300);ctx.rotate(hipAngle);ctx.translate(-hipX,-300);
-    // Голень рисуется первой, бедро перекрывает колено округлым краем без стыка.
-    ctx.save();ctx.translate(hipX,385);ctx.rotate(kneeAngle);ctx.translate(-hipX,-385);
-    ctx.beginPath();ctx.moveTo(hipX-12.6,385);ctx.quadraticCurveTo(hipX-11,414,hipX-10,456);ctx.quadraticCurveTo(hipX-9,468,hipX,468);ctx.quadraticCurveTo(hipX+11,468,hipX+11,456);ctx.quadraticCurveTo(hipX+11,414,hipX+12.6,385);ctx.closePath();ctx.fill();
-    ctx.beginPath();ctx.moveTo(hipX-12.6,391);ctx.quadraticCurveTo(hipX-11,414,hipX-10,456);ctx.quadraticCurveTo(hipX-9,468,hipX,468);ctx.moveTo(hipX+11,456);ctx.quadraticCurveTo(hipX+11,414,hipX+12.6,391);ctx.stroke();
-    ctx.restore();
-    // Верх ноги уходит в таз, торс закрывает его верхний край; обводки на плече и колене нет.
-    ctx.beginPath();ctx.moveTo(hipX-side*14,286);ctx.quadraticCurveTo(hipX+side*24,320,hipX+side*13,385);
-    if(side>0) ctx.arc(hipX,385,13,0,Math.PI,false); else ctx.arc(hipX,385,13,Math.PI,0,true);
-    ctx.quadraticCurveTo(hipX-side*21,320,hipX-side*14,286);ctx.closePath();ctx.fill();
-    ctx.beginPath();ctx.moveTo(hipX-side*14,286);ctx.quadraticCurveTo(hipX+side*24,320,hipX+side*13,385);ctx.moveTo(hipX-side*13,385);ctx.quadraticCurveTo(hipX-side*21,320,hipX-side*14,286);ctx.stroke();
+    // Сначала одна обводка той же толщины на голени и бедре, затем заливка поверх неё.
+    // Заливка скрывает внутренний стык в колене, поэтому контур снаружи и изнутри цельный.
+    ctx.strokeStyle=skin.stroke;ctx.lineWidth=LW;ctx.lineJoin='round';ctx.lineCap='round';
+    ctx.save();kneeT();ctx.beginPath();legFootPath(ctx);ctx.stroke();ctx.restore();
+    ctx.beginPath();thighPath(ctx);ctx.stroke();
+    ctx.save();kneeT();ctx.beginPath();legFootPath(ctx);ctx.fillStyle=sg;ctx.fill();ctx.restore();
+    ctx.beginPath();thighPath(ctx);ctx.fillStyle=sg;ctx.fill();
     ctx.restore();
   }
 
@@ -16463,6 +16472,22 @@ function duFootSideLines(ctx,cx,side){
   ctx.quadraticCurveTo(toe-7,477,toe+5,475);ctx.quadraticCurveTo(toe+14,474,toe+12,466);
   ctx.quadraticCurveTo(cx+11,459,cx+8,451);ctx.stroke();
 }
+// Общий силуэт голени со стопой: бок голени плавно сужается к щиколотке,
+// щиколотка без ступеньки переходит в стопу. topY=388 даёт носок-гольф.
+function duLegFootPath(p,px,side,topY=385){
+  const t=topY<=385?13:13-(topY-385)*(2/29);
+  p.moveTo(px+side*t,topY);
+  p.quadraticCurveTo(px+side*11,414,px+side*10.2,434);
+  p.quadraticCurveTo(px+side*10,448,px+side*10.2,450);
+  p.bezierCurveTo(px+side*10.5,458,px+side*16.4,461,px+side*16.4,470);
+  p.bezierCurveTo(px+side*16.4,476.5,px+side*11,478.5,px+side*5,477.3);
+  p.quadraticCurveTo(px+side*0.5,477,px-side,475.5);
+  p.quadraticCurveTo(px-side*10.5,474.5,px-side*9.8,466);
+  p.quadraticCurveTo(px-side*9,458,px-side*9.6,446);
+  p.quadraticCurveTo(px-side*10.2,432,px-side*11,414);
+  p.quadraticCurveTo(px-side*12,402,px-side*t,topY);
+  p.closePath();
+}
 function duDrawBareFeet(ctx,skin,pose={}){
   ctx.save();
   for(const side of [-1,1]){
@@ -16481,22 +16506,21 @@ function duDrawBareFeet(ctx,skin,pose={}){
 function duDrawSocks(ctx, item, pose = {}) {
   ctx.save();
   for (const s of [-1, 1]) {
-    const pivotX = 180 + s * 20;
-    ctx.save();ctx.translate(pivotX,300);ctx.rotate(s<0?(pose.hipL||0):(pose.hipR||0));ctx.translate(-pivotX,-300);
-    ctx.save();ctx.translate(pivotX,385);ctx.rotate(s<0?(pose.legL||0):(pose.legR||0));ctx.translate(-pivotX,-385);
-    const x = 180 + (s === -1 ? -30 : 10);
-    ctx.fillStyle = item.c1; ctx.strokeStyle = duOutline(item.c2, 0.35); ctx.lineWidth = 1.8;
-    ctx.beginPath(); ctx.roundRect(x, 388, 20, 72, 6); ctx.fill();
+    const px = 180 + s * 20;
+    ctx.save();ctx.translate(px,300);ctx.rotate(s<0?(pose.hipL||0):(pose.hipR||0));ctx.translate(-px,-300);
+    ctx.save();ctx.translate(px,385);ctx.rotate(s<0?(pose.legL||0):(pose.legR||0));ctx.translate(-px,-385);
+    // Носок повторяет силуэт ноги со стопой, поэтому сидит вплотную и без шва.
+    const sockPath = () => { ctx.beginPath(); duLegFootPath(ctx, px, s, 388); };
+    ctx.fillStyle = item.c1; ctx.strokeStyle = duOutline(item.c2, 0.35); ctx.lineWidth = 1.8; ctx.lineJoin = 'round';
+    sockPath(); ctx.fill();
+    ctx.save(); sockPath(); ctx.clip();
     if (item.pattern === 'rainbow') {
-      ctx.save(); ctx.beginPath(); ctx.roundRect(x, 388, 20, 72, 6); ctx.clip();
-      DU_RAINBOW.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(x, 392 + i * 5.2, 20, 4.5); });
-      ctx.restore();
+      DU_RAINBOW.forEach((c, i) => { ctx.fillStyle = c; ctx.fillRect(px - 20, 392 + i * 5.2, 40, 4.5); });
     } else {
-      ctx.fillStyle = item.c2; ctx.fillRect(x + 1, 394, 18, 6); ctx.fillRect(x + 1, 405, 18, 4);
+      ctx.fillStyle = item.c2; ctx.fillRect(px - 20, 394, 40, 6); ctx.fillRect(px - 20, 405, 40, 4);
     }
-    ctx.beginPath(); ctx.roundRect(x, 388, 20, 72, 6); ctx.stroke();
-    // Sock continues over the instep; shoe rendering later layers cleanly over the foot.
-    ctx.fillStyle=item.c1;ctx.strokeStyle=duOutline(item.c2,0.35);ctx.lineWidth=1.8;duFootPath(ctx,pivotX,s);ctx.fill();duFootSideLines(ctx,pivotX,s);
+    ctx.restore();
+    sockPath(); ctx.stroke();
     ctx.restore();ctx.restore();
   }
   ctx.restore();
@@ -17530,7 +17554,9 @@ function duRenderScene(ctx, outfit, state, viewW = DU_STAGE_W, viewH = DU_STAGE_
   // Высокие сапоги всегда под платьем, под юбкой и под шортами, как в жизни.
   const shoesUnder=!!(isLongPants || (dress && (isTallBoot || !['tutu','mini','sweater','balloon'].includes(dress.style))) || (isTallBoot && (isSkirt || isShorts)));
   duDrawTorsoAndLegs(ctx, skin, isLongPants ? { ...pose, hideLegs: true } : pose);
-  duDrawBareFeet(ctx, skin, pose);
+  // При длинных брюках ноги скрыты, поэтому стопы рисуем отдельно под штанинами.
+  // В остальных случаях стопа уже входит в общий силуэт ноги.
+  if (isLongPants) duDrawBareFeet(ctx, skin, pose);
   if (accSocks && !isLongPants) duDrawSocks(ctx, accSocks, pose);
   if(shoes&&shoesUnder) duDrawShoes(ctx,shoes,pose);
   if (!dress && bottom) duDrawBottom(ctx, bottom, pose);
