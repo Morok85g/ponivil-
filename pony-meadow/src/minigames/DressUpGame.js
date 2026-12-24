@@ -13,7 +13,7 @@ import {
   DU_TOPS,
   DU_UNIFORMS,
   duCreateDefaultOutfit,
-} from './DressUpCatalog.js';
+} from './DressUpCatalog.js?v=pony-5-69-clean';
 import {
   DU_ANIM_KINDS,
   DU_STAGE_H,
@@ -21,7 +21,7 @@ import {
   duGetIconSvg,
   duRenderItemThumb,
   duRenderScene,
-} from './DressUpRenderer.js?v=pony-5-37-coherent-flat-art';
+} from './DressUpRenderer.js?v=pony-5-69-clean';
 
 const DU_STORAGE_KEY = 'pony_meadow_dressup_v1';
 const DU_ANIM_DUR = Object.freeze({ wave:1.65,dance:2.2,jump:1.15,twirl:1.6,kiss:1.5,magic:1.85,groove:2.8,stomp:2.1,hop:2.0,spin:2.6,sparkleStep:2.35,moonHop:2.15,jellyWiggle:2.55 });
@@ -33,7 +33,7 @@ function duPickRandom(arr) {
 function duSetDotBg(setObj) {
   if (!setObj) return '#ccc';
   if (setObj.rainbow === true) return 'conic-gradient(#ff4b6e,#ffe047,#4cd964,#38bdf8,#9b5de5,#ff4b6e)';
-  if (setObj.rainbow === 'sky') return 'linear-gradient(135deg,#38bdf8 50%,#ff4b6e 50%,#ffe047 80%)';
+  if (setObj.rainbow === 'sky') return 'linear-gradient(135deg,#38bdf8 58%,#7dd3fc 58%,#7dd3fc 76%,#ffe047 76%)';
   if (setObj.rainbow === 'pastel') return 'conic-gradient(#ffa6d6,#fdffb6,#b5f7c8,#a0e7ff,#d6b8ff,#ffa6d6)';
   if (setObj.rainbow === 'galaxy') return 'linear-gradient(135deg,#312e81,#c026d3,#22d3ee)';
   if (setObj.rainbow === 'celestia') return 'linear-gradient(135deg,#f4c430 40%,#ff99cc 70%,#72efdd 100%)';
@@ -217,6 +217,8 @@ export class DressUpGame {
       s.className = 'du-swatch du-swatch-sm';
       s.dataset.hc = hc.id;
       s.style.background = hc.swatch || hc.fill;
+      s.title = hc.name ? 'Цвет волос: ' + hc.name : 'Цвет волос';
+      s.setAttribute('aria-label', hc.name ? 'Цвет волос: ' + hc.name : 'Цвет волос');
       s.addEventListener('click', () => this.setHairColor(hc.id));
       this._hairBarEl.appendChild(s);
     }
@@ -431,7 +433,8 @@ export class DressUpGame {
     const setKey = duPickRandom(Object.keys(DU_SETS));
     const pickCat = (cat, chance = 1) => {
       if (Math.random() > chance) return null;
-      const list = DU_CATALOG_MAP[cat];
+      const list = (DU_CATALOG_MAP[cat] || []).filter((x) => !x.hidden);
+      if (!list.length) return null;
       if (useSet) {
         const matched = list.filter((x) => x.set === setKey);
         if (matched.length) return duPickRandom(matched).id;
@@ -439,7 +442,7 @@ export class DressUpGame {
       return duPickRandom(list).id;
     };
     const useDress = Math.random() < 0.55;
-    this.outfit.hair = duPickRandom(DU_CATALOG_MAP.hair).id;
+    this.outfit.hair = duPickRandom(DU_CATALOG_MAP.hair.filter((x) => !x.hidden)).id;
     if (useSet) {
       const charMap = { twilight:['hc_tw','hair_twilight','sk_tw','#9333ea'], pinkie:['hc_pk','hair_pinkie','sk_pk','#ec4899'], rainbow:['hc_rb','hair_dash','sk_rd','#0ea5e9'], dash_sky:['hc_rb','hair_dash','sk_rd','#0ea5e9'], flutter:['hc_fl','hair_flutter','sk_fl','#14b8a6'], rarity:['hc_ra','hair_rarity','sk_ra','#6366f1'], applejack:['hc_aj','hair_applejack','sk_aj','#16a34a'], celestia:['hc_cel','hair_celestia','sk_ra','#f59e0b'], luna:['hc_lun','hair_luna','sk_ln','#1e293b'], cadance:['hc_cad','hair_cadance','sk_pk','#ec4899'], sunset:['hc_sun','hair_sunset','sk_sun','#ea580c'], trixie:['hc_tx','hair_trixie','sk_tx','#0ea5e9'], starlight:['hc_st','hair_starlight','sk_st','#a855f7'], vinyl:['hc_vn','hair_vinyl','sk_ra','#06b6d4'], derpy:['hc_dp','hair_derpy','sk_dp','#f59e0b'], sweetie:['hc_sw','hair_sweetie','sk_ra','#f43f8e'], scootaloo:['hc_sc','hair_scootaloo','sk_sc','#ea580c'], applebloom:['hc_ab','hair_applebloom','sk_ab','#eab308'], lyra:['hc_ly','hair_lyra','sk_ly','#14b8a6'], octavia:['hc_oc','hair_octavia','sk_oc','#334155'], galaxy:['hc_gal','hair_wolf',null,'#a855f7'], flurry:['hc_fh','hair_cadance','sk_fh','#f43f8e'] };
       const cm = charMap[setKey]; if (cm) { this.outfit.hairColor=cm[0]; if(DU_CATALOG_MAP.hair.some(x=>x.id===cm[1])) this.outfit.hair=cm[1]; if(cm[2]&&DU_SKINS.some(x=>x.id===cm[2])) this.outfit.skin=cm[2]; if(cm[3]) this.outfit.eye=cm[3]; }
@@ -457,7 +460,7 @@ export class DressUpGame {
     this.outfit.accessory = { glasses: null, back: null, hand: null, neck: null, socks: null };
     for (const slot of ['glasses', 'back', 'hand', 'socks']) {
       if (Math.random() < 0.35) {
-        const pool = DU_CATALOG_MAP.accessory.filter((x) => x.slot === slot);
+        const pool = DU_CATALOG_MAP.accessory.filter((x) => x.slot === slot && !x.hidden);
         const matched = useSet ? pool.filter((x) => x.set === setKey) : [];
         const src = matched.length ? matched : pool;
         if (src.length) this.outfit.accessory[slot] = duPickRandom(src).id;
@@ -474,6 +477,9 @@ export class DressUpGame {
     if (!this._hairBarEl) return;
     this._hairBarEl.querySelectorAll('[data-hc]').forEach((el) => {
       el.classList.toggle('is-selected', el.dataset.hc === this.outfit.hairColor);
+    });
+    if (this._gridEl) this._gridEl.querySelectorAll('[data-hc-quick]').forEach((el) => {
+      el.classList.toggle('is-selected', el.dataset.hcQuick === this.outfit.hairColor);
     });
   }
 
@@ -583,6 +589,32 @@ export class DressUpGame {
         card.addEventListener('click',()=>this.applyUniform(preset));frag.appendChild(card);
       }
       grid.appendChild(frag);return;
+    }
+    if (cat === 'hair') {
+      // Быстрый выбор цветов принцесс — они всегда под рукой над причёсками.
+      const quick = document.createElement('div');
+      quick.className = 'du-princess-hair';
+      const qTitle = document.createElement('b'); qTitle.textContent = 'Цвета принцесс:';
+      quick.appendChild(qTitle);
+      // Кнопки лежат в отдельной полоске: если не влезли, она листается вправо-влево.
+      const strip = document.createElement('div');
+      strip.className = 'du-princess-strip';
+      quick.appendChild(strip);
+      [['hc_cel', 'Селестия'], ['hc_lun', 'Луна'], ['hc_cad', 'Каденс']].forEach(([id, label]) => {
+        const hc = DU_HAIR_COLORS.find((x) => x.id === id); if (!hc) return;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'du-princess-btn' + (this.outfit.hairColor === id ? ' is-selected' : '');
+        b.dataset.hcQuick = id;
+        b.title = 'Цвет волос: ' + label;
+        b.setAttribute('aria-label', 'Цвет волос: ' + label);
+        const chip = document.createElement('i'); chip.style.background = hc.swatch || hc.fill;
+        b.appendChild(chip);
+        b.appendChild(document.createTextNode(label));
+        b.addEventListener('click', () => this.setHairColor(id));
+        strip.appendChild(b);
+      });
+      grid.appendChild(quick);
     }
     const list = cat==='shoes'
       ? [...DU_CATALOG_MAP.shoes,...DU_CATALOG_MAP.accessory.filter(x=>x.slot==='socks')]

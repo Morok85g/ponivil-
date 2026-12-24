@@ -74,6 +74,10 @@ export class Pony {
     this.buckTimer = 0; // Для игривого «яблочного» брыкания Эпплджек
     this.fireBreathTimer = 0; // Короткий анимированный выдох огня Спайка
     this.cadanceLoveTimer = 0; // Сияющее «Кристальное сердце любви» принцессы Каденс
+    this.dashTimer = 0; // Рывок Радуги Дэш (по звёздочке): стремительный полёт вперёд со шлейфом
+    this.dashDuration = 0.62;
+    this.dashSpeed = 1050;
+    this.dashTrail = []; // Точки радужного шлейфа: { x, y, life, max }
     this.sootTimer = 0; // Сколько ещё пони стоит обгоревшей (с сажей и недоумением).
     this.sootAmount = 0; // Текущая непрозрачность сажи (0..1), плавно сходит в конце.
     this.sootHitCooldown = 0; // Чтобы один выдох не поджигал несколько раз подряд.
@@ -251,6 +255,13 @@ export class Pony {
     if (this.buckTimer > 0) this.buckTimer = Math.max(0, this.buckTimer - dt);
     if (this.fireBreathTimer > 0) this.fireBreathTimer = Math.max(0, this.fireBreathTimer - dt);
     if (this.cadanceLoveTimer > 0) this.cadanceLoveTimer = Math.max(0, this.cadanceLoveTimer - dt);
+    // Точки радужного шлейфа рывка Радуги Дэш постепенно тают.
+    if (this.dashTrail.length) {
+      for (let i = this.dashTrail.length - 1; i >= 0; i--) {
+        this.dashTrail[i].life -= dt;
+        if (this.dashTrail[i].life <= 0) this.dashTrail.splice(i, 1);
+      }
+    }
     if (this.sootHitCooldown > 0) this.sootHitCooldown = Math.max(0, this.sootHitCooldown - dt);
     if (this.trampolineCooldown > 0) this.trampolineCooldown = Math.max(0, this.trampolineCooldown - dt);
 
@@ -338,7 +349,7 @@ export class Pony {
 
     if (this.def.canFly && this.wingSpread > 0.2) {
       const speed3 = Math.hypot(this.vx, this.valt);
-      const flapRate = this.state === PONY_STATE.FLY ? 11.5 + Math.min(5, speed3 / 90) : 9.2;
+      const flapRate = this.state === PONY_STATE.FLY ? 11.5 + Math.min(this.dashTimer > 0 ? 11 : 5, speed3 / 90) : 9.2;
       this.wingPhase += dt * flapRate;
       const cycle = Math.floor(this.wingPhase / (Math.PI * 2));
       if (cycle !== this._lastFlapCycle) {
@@ -550,12 +561,14 @@ export class Pony {
       }
 
       case PONY_STATE.FLY: {
-        const relVx = Math.max(-360, Math.min(360, this.vx * this.facing));
-        const speedRatio = Math.abs(relVx) / 315;
+        const dashing = this.dashTimer > 0;
+        const relVx = Math.max(dashing ? -1250 : -360, Math.min(dashing ? 1250 : 360, this.vx * this.facing));
+        const speedRatio = Math.min(dashing ? 1.25 : 1.14, Math.abs(relVx) / (dashing ? 720 : 315));
         const climbRatio = Math.max(-1, Math.min(1, this.valt / 280));
         const flap = Math.sin(this.wingPhase);
         bodyY = -flap * 4.2;
-        bodyTilt = 0.06 + speedRatio * 0.24 - climbRatio * 0.16;
+        // Во время рывка Радуга сильнее наклоняется вперёд, как будто очень быстро летит.
+        bodyTilt = 0.06 + speedRatio * 0.24 - climbRatio * 0.16 + (dashing ? 0.22 : 0);
         headTilt = -bodyTilt * 0.70;
         headBobX = speedRatio * 4.0;
 

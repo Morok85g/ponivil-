@@ -95,6 +95,11 @@ export class PonyRenderer {
       return;
     }
 
+    // 0. Радужный шлейф рывка Радуги Дэш (идёт позади пони).
+    if (pony.id === 'rainbow' && pony.dashTrail && pony.dashTrail.length > 1) {
+      this._drawDashTrail(ctx, pony);
+    }
+
     // 1. Тень на реальной поверхности строго под пони (земля z или платформа ниже).
     this._drawGroundShadow(ctx, pony, elapsed, scale, platforms);
 
@@ -206,6 +211,50 @@ export class PonyRenderer {
       canvas.width * worldScale, canvas.height * worldScale);
     ctx.restore();
     return true;
+  }
+
+  /** Радужный шлейф за Радугой Дэш во время быстрого рывка (по звёздочке). */
+  _drawDashTrail(ctx, pony) {
+    const pts = pony.dashTrail;
+    if (!pts || pts.length < 2) return;
+    const cols = ['#ee3124', '#f6821f', '#fff017', '#42b649', '#0093d8', '#7d3f98'];
+    const sc = Math.max(0.6, Math.min(1.5, pony.depthScale || 1));
+    const baseW = 17 * sc;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    // Мягкое белое свечение под лентой.
+    for (let i = pts.length - 1; i > 0; i--) {
+      const a = pts[i], b = pts[i - 1];
+      const fa = Math.max(0, a.life / a.max);
+      if (fa <= 0.02) continue;
+      ctx.globalAlpha = 0.22 * fa;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = baseW * (0.45 + 1.15 * fa);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+    // Шесть радужных полос, которые сужаются и тают к хвосту.
+    for (let j = 0; j < cols.length; j++) {
+      const off = (j - (cols.length - 1) / 2) * baseW * 0.33;
+      ctx.strokeStyle = cols[j];
+      for (let i = pts.length - 1; i > 0; i--) {
+        const a = pts[i], b = pts[i - 1];
+        const fa = Math.max(0, a.life / a.max), fb = Math.max(0, b.life / b.max);
+        const fm = (fa + fb) * 0.5;
+        if (fm <= 0.02) continue;
+        ctx.globalAlpha = Math.min(1, fm * 1.15);
+        ctx.lineWidth = baseW * (0.1 + 0.3 * fm) * 0.72;
+        const ka = 0.3 + 0.7 * fa, kb = 0.3 + 0.7 * fb;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y + off * ka);
+        ctx.lineTo(b.x, b.y + off * kb);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
   }
 
   _drawGroundShadow(ctx, pony, elapsed, scale, platforms) {

@@ -970,6 +970,33 @@ export class InteriorRenderer {
       ctx.beginPath(); ctx.arc(25, -48, 6, 0, Math.PI * 2); ctx.fill();
       drawInteriorSparkle(ctx, -34, -44 + Math.sin(elapsed * 3 + prop.x) * 3, 7, '#ffe27a');
       drawInteriorSparkle(ctx, 42, -26 + Math.sin(elapsed * 3.4 + prop.x) * 3, 6, '#ffffff');
+    } else if (prop.kind === 'workshop') {
+      // Верстак Эпплджек — вход в мини-игру «Стройка Эпплджек»!
+      ctx.lineWidth = 2.4;
+      ctx.fillStyle = '#c98a52'; ctx.strokeStyle = '#7a4a1d';
+      ctx.beginPath(); ctx.roundRect(-36, 16, 9, 22, 3); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.roundRect(27, 16, 9, 22, 3); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#d9a05b'; ctx.strokeStyle = '#7a4a1d';
+      ctx.beginPath(); ctx.roundRect(-46, 4, 92, 16, 6); ctx.fill(); ctx.stroke();
+      // чертёж на столе
+      ctx.fillStyle = '#fff6e0'; ctx.strokeStyle = '#b0723c'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(-22, 8, 42, 9, 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#7fb8e8'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(-17, 12); ctx.lineTo(-5, 12); ctx.moveTo(-17, 12); ctx.lineTo(-17, 8); ctx.stroke();
+      // домик-макет на столе
+      ctx.fillStyle = '#fff1d6'; ctx.strokeStyle = '#7a4a1d'; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.roundRect(4, -22, 30, 26, 3); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#e2574c'; ctx.strokeStyle = '#9c3a30';
+      ctx.beginPath(); ctx.moveTo(0, -22); ctx.lineTo(19, -40); ctx.lineTo(38, -22); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#7fd3f5'; ctx.fillRect(11, -14, 8, 8);
+      ctx.fillStyle = '#b5723c'; ctx.fillRect(24, -12, 7, 16);
+      // молоток
+      ctx.strokeStyle = '#b5723c'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(-34, 4); ctx.lineTo(-22, -26); ctx.stroke();
+      ctx.fillStyle = '#8a8fa0'; ctx.strokeStyle = '#4a4f60'; ctx.lineWidth = 2;
+      ctx.save(); ctx.translate(-21, -28); ctx.rotate(0.35); ctx.beginPath(); ctx.roundRect(-14, -6, 28, 12, 3); ctx.fill(); ctx.stroke(); ctx.restore();
+      drawInteriorSparkle(ctx, -40, -34 + Math.sin(elapsed * 3 + prop.x) * 3, 7, '#ffe27a');
+      drawInteriorSparkle(ctx, 44, -28 + Math.sin(elapsed * 3.4 + prop.x) * 3, 6, '#ffffff');
     } else if (prop.kind === 'gummy') {
       // Крокодильчик Гамми (питомец Пинки Пай) с забавными большими глазами!
       ctx.fillStyle = '#6bd968';

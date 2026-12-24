@@ -4,7 +4,7 @@ import { INTERIOR_WIDTH } from './constants.js';
  * Конфигурация 6 уютных интерьеров — по одному каноничному домику для каждой из 6 пони!
  * В каждом домике живёт каноничный питомец:
  *  - fluttershy   -> кролик Энджел (bunny)
- *  - barn         -> щенок Вайнона (winona)
+ *  - barn         -> щенок Вайнона (winona) + стройка домиков (applejack_builder)!
  *  - cloudominium -> черепашка Танк с пропеллером (tank)
  *  - library      -> сова Совелий (owl)
  *  - sugarcube    -> крокодильчик Гамми (gummy) + пекарня Пинки Пай (pinkie_bakery)!
@@ -59,6 +59,7 @@ export const INTERIORS = Object.freeze({
       { id: 'barn_winona', kind: 'winona', x: 808, y: 548, radius: 52, effect: 'hearts', color: '#ffad42' },
       { id: 'barn_guitar', kind: 'guitar', x: 300, y: 416, radius: 48, effect: 'notes', color: '#ffe066' },
       { id: 'barn_barrel', kind: 'cider_barrel', x: 1145, y: 534, radius: 48, effect: 'bubbles', color: '#ffd166' },
+      { id: 'barn_workshop', kind: 'workshop', x: 985, y: 546, radius: 58, effect: 'applejack_builder', color: '#ffb04a' },
     ],
   },
 

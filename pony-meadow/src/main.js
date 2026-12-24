@@ -17,20 +17,21 @@ import { APPLE_TREES, OUTDOOR_DOORS, PLATFORMS, WISHING_WELL, WORLD_PROPS } from
 import { INTERIORS } from './config/interiors.js';
 import { EventBus } from './core/EventBus.js';
 import { Viewport } from './core/Viewport.js?v=pony-5-42-full-res';
-import { Camera } from './core/Camera.js?v=camera-pan-1';
+import { Camera } from './core/Camera.js?v=camera-pan-2';
 import { AssetManager } from './core/AssetManager.js';
 import { Engine } from './core/Engine.js';
 import { SoundEngine } from './audio/SoundEngine.js';
 import { stepPonyPhysics, updatePlatforms } from './physics/Physics.js';
-import { Pony } from './entities/Pony.js?v=cadance-love-1';
-import { PonyRenderer } from './render/PonyRenderer.js?v=spike-loop-1';
+import { Pony } from './entities/Pony.js?v=rainbow-dash-1';
+import { PonyRenderer } from './render/PonyRenderer.js?v=rainbow-dash-1';
 import { BubbleRenderer } from './render/BubbleRenderer.js';
 import { WorldRenderer } from './render/WorldRenderer.js';
 import { InteriorRenderer } from './render/InteriorRenderer.js';
 import { UIRenderer } from './render/UIRenderer.js';
-import { DressUpGame } from './minigames/DressUpGame.js?v=pony-5-37-coherent-flat-art';
-import { FluttershyBeautyGame } from './minigames/FluttershyBeautyGame.js?v=beauty-manicure-hand-redesign-11';
-import { PinkieBakeryGame } from './minigames/PinkieBakeryGame.js?v=pinkie-bakery-9';
+import { DressUpGame } from './minigames/DressUpGame.js?v=pony-5-69-clean';
+import { FluttershyBeautyGame } from './minigames/FluttershyBeautyGame.js?v=beauty-photo-2';
+import { PinkieBakeryGame } from './minigames/PinkieBakeryGame.js?v=pinkie-bakery-11';
+import { ApplejackBuilderGame } from './minigames/ApplejackBuilderGame.js?v=ajb-7';
 import { ParticleSystem } from './systems/ParticleSystem.js';
 import { AmbientSystem } from './systems/AmbientSystem.js';
 import { AISystem } from './systems/AISystem.js';
@@ -77,6 +78,7 @@ function bootstrap() {
   interiorRenderer.setMannequinColors(dressUp.getMannequinColors());
   const beautyGame = new FluttershyBeautyGame({ sound });
   const bakeryGame = new PinkieBakeryGame();
+  const builderGame = new ApplejackBuilderGame();
   const uiRenderer = new UIRenderer(ponyRenderer);
 
   const particles = new ParticleSystem();
@@ -476,6 +478,12 @@ function bootstrap() {
       particles.spawnSparkles(prop.x, prop.y - 42, 18, '#ff8ec6', 110);
       sound.playCrystal();
       bakeryGame.open();
+    } else if (eff === 'applejack_builder') {
+      // «Стройка Эпплджек» в Красном амбаре: открываем мини-игру по постройке домиков!
+      if (input && typeof input._releaseHold === 'function') input._releaseHold();
+      particles.spawnSparkles(prop.x, prop.y - 42, 18, '#ffb04a', 110);
+      sound.playCrystal();
+      builderGame.open();
     } else if (eff === 'dress_up_game') {
       // Открываем большую мини-игру «Одевалка куколки» при нажатии на манекен Рарити!
       if (input && typeof input._releaseHold === 'function') input._releaseHold();
@@ -707,7 +715,10 @@ function bootstrap() {
         pony.setState(PONY_STATE.JUMP, { force: true });
       }
     } else if (pony.id === 'rainbow') {
+      // Фирменная звёздочка Радуги Дэш: РАДУЖНЫЙ РЫВОК! Резко ускоряется вперёд
+      // и очень быстро летит, оставляя за собой разноцветный шлейф.
       sound.playRainboom();
+      sound.playFlap(0.95);
       pony.setBubble('rainbow', 1.9, 'speech');
       pony.expression = 'excited';
       pony.mouth = 'big_smile';
@@ -716,18 +727,20 @@ function bootstrap() {
       for (let i = 0; i < 6; i++) {
         particles.spawnRainbowTrail(pony.x - pony.facing * i * 8, pony.y - 54 * s);
       }
-      pony.loopTimer = 0.65;
-      if (pony.grounded) {
-        pony.grounded = false;
-        pony.valt = 440;
-        pony.setState(PONY_STATE.FLY, { force: true });
-        pony.moveTo(
-          Math.max(bounds.minX + 60, Math.min(bounds.maxX - 60, pony.x + pony.facing * 220)),
-          Math.max(bounds.minZ + 18, Math.min(bounds.maxZ - 20, pony.z)),
-          Math.min(bounds.maxAlt - 20, pony.alt + (bounds.isIndoors ? 170 : 230)),
-          { wantFly: true, run: true, fromPlayer: true }
-        );
-      }
+      pony.loopTimer = 0; // Вместо мёртвой петли — стремительный рывок!
+      if (pony.ride) { pony.ride = null; pony.rideTilt = 0; }
+      // Длина рывка зависит от свободного места впереди, чтобы Радуга не врезалась в край.
+      const roomAhead = pony.facing > 0 ? bounds.maxX - 46 - pony.x : pony.x - (bounds.minX + 46);
+      const dashDur = Math.max(0.2, Math.min(0.62, roomAhead / 1050));
+      pony.dashSpeed = 1050;
+      pony.dashDuration = dashDur;
+      pony.dashTimer = dashDur;
+      pony.dashTrail.length = 0;
+      pony.grounded = false;
+      pony.groundPlatform = null;
+      pony.valt = Math.max(pony.valt, 150);
+      pony.setState(PONY_STATE.FLY, { force: true });
+      pony.triggerSquash(1.18);
     } else if (pony.id === 'fluttershy') {
       sound.playGiggle(getPitch(pony) * 1.05);
       pony.setBubble('butterfly', 2.0, 'speech');
@@ -1461,7 +1474,7 @@ function bootstrap() {
   }
 
   function onUpdate(dt, elapsed) {
-    if (dressUp.isOpen || beautyGame.opened || bakeryGame.opened) return;
+    if (dressUp.isOpen || beautyGame.opened || bakeryGame.opened || builderGame.opened) return;
     viewport.update(dt);
     input.update();
     worldRenderer.update(dt);
@@ -1500,6 +1513,12 @@ function bootstrap() {
         updatePonyRide(pony, dt, elapsed);
       } else {
         stepPonyPhysics(pony, getPlatformsFor(pony.location), dt, events, viewport, camera, getBoundsFor(pony.location));
+      }
+      // Радужный шлейф во время быстрого рывка Радуги Дэш (по звёздочке).
+      if (pony.id === 'rainbow' && pony.dashTimer > 0 && pony.location === activeLocation) {
+        const ds = pony.depthScale;
+        particles.spawnRainbowTrail(pony.x - pony.facing * 30 * ds, pony.y - 52 * ds);
+        if (Math.random() < 0.6) particles.spawnSparkles(pony.x - pony.facing * 54 * ds, pony.y - 54 * ds, 1, '#ffffff', 1.5);
       }
     }
 
@@ -1590,7 +1609,7 @@ function bootstrap() {
   }
 
   function onRender(elapsed) {
-    if (dressUp.isOpen || beautyGame.opened || bakeryGame.opened) return;
+    if (dressUp.isOpen || beautyGame.opened || bakeryGame.opened || builderGame.opened) return;
     const viewLeft = camera.x + viewport.worldVisLeft - 220;
     const viewRight = camera.x + viewport.worldVisRight + 220;
     const night = worldRenderer.getNightFactor();
@@ -1680,6 +1699,10 @@ function bootstrap() {
   if (/[?&]bakery=1\b/.test(window.location.search)) {
     bakeryGame.open();
   }
+  // Быстрый тест стройки: index.html?builder=1 сразу открывает «Стройку Эпплджек».
+  if (/[?&]builder=1\b/.test(window.location.search)) {
+    builderGame.open();
+  }
 
   const engine = new Engine({ onUpdate, onRender });
   document.addEventListener('visibilitychange', () => {
@@ -1706,6 +1729,7 @@ function bootstrap() {
     dressUp,
     beautyGame,
     bakeryGame,
+    builderGame,
     uiRenderer,
     interactions,
     particles,

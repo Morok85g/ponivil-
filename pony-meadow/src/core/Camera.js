@@ -88,7 +88,8 @@ export class Camera {
 
     const clamped = this._clampX(desiredX, viewport);
     const dist = Math.abs(clamped - this.x);
-    const spd = dist > 620 ? 6.2 : this.smoothness;
+    // Во время стремительного рывка Радуги Дэш камера догоняет её быстрее, чтобы она не убегала за край.
+    const spd = targetPony && targetPony.dashTimer > 0 ? 14 : dist > 620 ? 6.2 : this.smoothness;
     const t = 1 - Math.exp(-spd * dt);
     this.x += (clamped - this.x) * t;
     this.y = 0;

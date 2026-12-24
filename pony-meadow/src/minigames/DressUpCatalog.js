@@ -9,7 +9,7 @@
 
 export const DU_SETS = Object.freeze({
   // Радужные и Радуга Дэш
-  rainbow:    { color: '#ff4f7b', light: '#7de8ff', accent: '#ffe047', rainbow: true },
+  rainbow:    { color: '#38bdf8', light: '#7de8ff', accent: '#ffe047', rainbow: true },
   dash_sky:   { color: '#38bdf8', light: '#bae6fd', accent: '#ff4f7b', rainbow: 'sky' },
   pastel_rb:  { color: '#ff9ee2', light: '#c4f4ff', accent: '#fff08a', rainbow: 'pastel' },
   // Mane 6
@@ -148,9 +148,9 @@ export const DU_HAIR_COLORS = Object.freeze([
   { id: 'hc_fl',    fill: '#ffa6d2', shade: '#f073b2', stroke: '#9e386d', hi: '#ffe3f2' },
   { id: 'hc_aj',    fill: '#ffe169', shade: '#e8b923', stroke: '#946c0a', hi: '#fff8cc' },
   // Принцессы и второстепенные
-  { id: 'hc_cel',   fill: '#72efdd', shade: '#b892ff', stroke: '#4d3b7d', hi: '#ffffff', special: 'celestia',   swatch: 'linear-gradient(135deg,#ff99cc 0%,#72efdd 42%,#90e0ef 68%,#b892ff 100%)' },
-  { id: 'hc_lun',   fill: '#1e3a8a', shade: '#3b0764', stroke: '#0c0f2e', hi: '#67e8f9', special: 'luna',       swatch: 'linear-gradient(135deg,#1d4ed8 0%,#4c1d95 60%,#0f172a 100%)' },
-  { id: 'hc_cad',   fill: '#ff7eb6', shade: '#9b5de5', stroke: '#6b184a', hi: '#fff08a', special: 'cadance',    swatch: 'linear-gradient(135deg,#9b5de5 0%,#ff7eb6 52%,#ffe066 100%)' },
+  { id: 'hc_cel',   name: 'Селестия', fill: '#72efdd', shade: '#b892ff', stroke: '#4d3b7d', hi: '#ffffff', special: 'celestia',   swatch: 'linear-gradient(135deg,#ff99cc 0%,#ffe3f2 18%,#72efdd 46%,#90e0ef 68%,#c084fc 100%)' },
+  { id: 'hc_lun',   name: 'Луна',     fill: '#1e3a8a', shade: '#3b0764', stroke: '#0c0f2e', hi: '#67e8f9', special: 'luna',       swatch: 'radial-gradient(circle at 28% 30%,#ffffff 0 8%,transparent 9%),radial-gradient(circle at 68% 64%,#fff3a8 0 9%,transparent 10%),linear-gradient(135deg,#2f55d4 0%,#4c1d95 58%,#0f172a 100%)' },
+  { id: 'hc_cad',   name: 'Каденс',   fill: '#ff7eb6', shade: '#9b5de5', stroke: '#6b184a', hi: '#fff08a', special: 'cadance',    swatch: 'linear-gradient(135deg,#9b5de5 0%,#ff7eb6 52%,#ffe066 100%)' },
   { id: 'hc_fh',    fill: '#c4b5fd', shade: '#67e8f9', stroke: '#6d28d9', hi: '#ffffff', special: 'flurry',     swatch: 'linear-gradient(135deg,#f9a8d4 0%,#c084fc 48%,#67e8f9 100%)' },
   { id: 'hc_sh',    fill: '#1e40af', shade: '#0284c7', stroke: '#0f172a', hi: '#7dd3fc', special: 'shining',    swatch: 'linear-gradient(135deg,#1e3a8a 46%,#38bdf8 46%,#38bdf8 68%,#2563eb 68%)' },
   { id: 'hc_sun',   fill: '#e62e2d', shade: '#b81414', stroke: '#5e0808', hi: '#ffe047', special: 'sunset',     swatch: 'linear-gradient(135deg,#e62e2d 48%,#ff8c24 48%,#ffe047 68%)' },
@@ -246,7 +246,7 @@ export const DU_HAIRS = Object.freeze([
   { id: 'hair_pony',           style: 'pony' },
   { id: 'hair_bob',            style: 'bob' },
   { id: 'hair_braids',         style: 'braids' },
-  { id: 'hair_sidebraid',      style: 'sidebraid' },
+  { id: 'hair_sidebraid',      style: 'sidebraid',      hidden: true }, // та же причёска, что hair_lyra
   { id: 'hair_rapunzel',       style: 'rapunzel' },
   { id: 'hair_bun',            style: 'bun' },
   { id: 'hair_twobuns',        style: 'twobuns' },
@@ -254,31 +254,99 @@ export const DU_HAIRS = Object.freeze([
   { id: 'hair_halfup',         style: 'halfup' },
   { id: 'hair_hime',           style: 'hime' },
   { id: 'hair_spacebraid',     style: 'spacebraid' },
-  { id: 'hair_wolf',           style: 'wolf' },
+  { id: 'hair_wolf',           style: 'wolf',           hidden: true }, // та же причёска, что hair_scootaloo
   { id: 'hair_curls',          style: 'curls' },
-  { id: 'hair_side',           style: 'side' },
+  { id: 'hair_side',           style: 'side',           hidden: true }, // та же причёска, что hair_rarity
   { id: 'hair_pixie',          style: 'pixie' },
   { id: 'hair_hw_witch',       style: 'hw_witch',       set:'halloween' },
   { id: 'hair_hw_bat',         style: 'hw_bat',         set:'halloween' },
   { id: 'hair_hw_zombie',      style: 'hw_zombie',      set:'halloween' },
-  { id: 'hair_hw_vampire',     style: 'hw_vampire',     set:'halloween' },
+  { id: 'hair_hw_vampire',     style: 'hw_vampire',     set:'halloween', hidden: true }, // та же причёска, что hair_starlight_curl
   { id: 'hair_hw_mummy',       style: 'hw_mummy',       set:'halloween' },
   { id: 'hair_hw_pumpkin',     style: 'hw_pumpkin',     set:'halloween' },
 ]);
 
 const DU_MANE_SIX = Object.freeze([
   ['pinkie', '#ff5ca8'], ['twilight', '#7d4cdb'], ['flutter', '#ffe066'],
-  ['rarity', '#fffafc'], ['applejack', '#f58229'], ['rainbow', '#ef4b73'],
+  ['rarity', '#fffafc'], ['applejack', '#f58229'], ['rainbow', '#38bdf8'],
 ]);
 const duIsSpecialSet = (set, id) => set === 'halloween' || String(id).includes('_job_');
+
+// Цвета Радуги Дэш: голубой — основной, светло-голубой и жёлтый — отделка.
+const DU_RD = Object.freeze({ c1: '#38bdf8', c2: '#bae6fd', c3: '#ffe047' });
+const duRainbowKeepsOwnColors = (item) => ['rainbow', 'cloud', 'balloon'].includes(item.style);
+/** Красит вещи с радужной меткой в цвета Радуги Дэш: радуга рисуется узором, а без узора вещь голубая. */
+function duRainbowDashColors(item) {
+  if (item.set === 'rainbow' && !duRainbowKeepsOwnColors(item)) {
+    item.c1 = DU_RD.c1; item.c2 = DU_RD.c2; item.c3 = DU_RD.c3;
+    if (!item.pattern) item.pattern = 'rainbow';
+  }
+  return item;
+}
+
+// Карточки, которые выглядят точно так же, как другие карточки каталога.
+// Скрываем их, но записи оставляем: старые сохранения и образы продолжают работать.
+const DU_VISUAL_DUPES = new Set([
+  // Платья: одинаковые радужные и розовые модели
+  'dr_dash_mini_mane_rainbow', 'dr_dash_sw_mane_rainbow', 'dr_prb_maxi_mane_rainbow',
+  'dr_tw_royal_mane_rainbow', 'dr_pk_retro_mane_rainbow', 'dr_fl_fairy_mane_rainbow', 'dr_ra_merm_mane_rainbow',
+  'dr_pk_retro_mane_pinkie', 'dr_pk_retro_mane_twilight', 'dr_pk_retro_mane_flutter', 'dr_pk_retro_mane_rarity', 'dr_pk_retro_mane_applejack',
+  // Верх: одинаковые футболки, жилеты, свитера и водолазки
+  'tp_tw_vest_mane_pinkie', 'tp_ch_sw_mane_pinkie', 'tp_ch_tn_mane_pinkie',
+  'tp_tw_vest_mane_twilight', 'tp_ch_sw_mane_twilight', 'tp_ch_tn_mane_twilight',
+  'tp_tw_vest_mane_flutter', 'tp_ch_sw_mane_flutter', 'tp_ch_tn_mane_flutter',
+  'tp_tw_vest_mane_rarity', 'tp_ch_sw_mane_rarity', 'tp_ch_tn_mane_rarity',
+  'tp_tw_vest_mane_applejack', 'tp_ch_sw_mane_applejack', 'tp_ch_tn_mane_applejack',
+  'tp_tw_vest_mane_rainbow', 'tp_fh_hood_mane_rainbow', 'tp_ch_sw_mane_rainbow', 'tp_ch_tn_mane_rainbow',
+  'tp_pk_tee_mane_rainbow', 'tp_sun_crop_mane_rainbow', 'tp_ra_bl_mane_rarity',
+  // Низ: одинаковые радужные штаны и белые штаны
+  'bt_ch_leg_mane_rainbow', 'bt_denim_jn_mane_rainbow', 'bt_cel_pn_mane_rarity',
+  // Носки
+  'ac_sk_rb_mane_rainbow', 'ac_sk_white_mane_rainbow', 'ac_sk_stripe_mane_rainbow',
+  'ac_sk_white_mane_rarity', 'ac_sk_stripe_mane_rarity',
+  // Головные уборы
+  'ht_rb_uni_mane_rainbow', 'ht_dash_ears_mane_rainbow', 'ht_cat_ears_mane_rainbow',
+  'ht_ra_tiara_mane_rainbow', 'ht_ra_sun_mane_rarity', 'ht_ra_beretwinter_mane_rarity',
+  // Сумочки
+  'bg_fl_bun_mane_rainbow', 'bg_cel_cr_mane_rainbow', 'bg_vn_nt_mane_rainbow', 'bg_sapphire_mane_rainbow',
+  'bg_rb_cloud_mane_rarity', 'bg_fl_bun_mane_rarity', 'bg_cel_rd_mane_rarity',
+  // Бусы и серёжки
+  'nk_prb_beads_mane_rainbow', 'nk_pk_beads_mane_rainbow', 'nk_cel_pl_mane_rarity', 'nk_cad_hr_mane_flutter',
+  'er_rb_star_mane_rainbow', 'er_rb_heart_mane_rainbow', 'er_rb_star_mane_flutter',
+  // Аксессуары: очки, крылья, шарфы, плащ, мороженое, варежки
+  'ac_gl_rb_mane_rainbow', 'ac_bk_rb_mane_rainbow', 'ac_bk_dash_mane_rainbow',
+  'ac_bk_rb_mane_twilight', 'ac_bk_rb_mane_flutter', 'ac_bk_rb_mane_rarity', 'ac_bk_rb_mane_applejack',
+  'ac_winter_scarf_long_mane_pinkie', 'ac_winter_scarf_long_mane_twilight', 'ac_winter_scarf_long_mane_flutter',
+  'ac_winter_scarf_long_mane_rarity', 'ac_winter_scarf_long_mane_applejack',
+  'ac_hd_scarf_mane_rainbow', 'ac_nk_rb_mane_rainbow', 'ac_winter_scarf_long_mane_rainbow',
+  'ac_bk_cel_cp_mane_rarity', 'ac_hw_spooky_cape', 'ac_hd_ice_mane_pinkie',
+  'ac_mittens_berry_mane_rainbow', 'ac_mittens_rainbow_mane_rainbow',
+  // Одинаковые белые сумочки-облака и розовые бусы-цветочки (различия только в оттенке)
+  'bg_cel_cl', 'bg_cad_cloud', 'nk_fl_fl',
+  // Перекраски Мане-6, которые совпали с вещами принцесс и других наборов
+  'bt_ch_max_mane_rarity', 'bt_ch_max', 'bg_pk_cat', 'ht_gal_star_mane_flutter',
+  'ht_ra_beretwinter_mane_flutter', 'dr_fl_sun_mane_rarity', 'dr_tw_royal_mane_rarity',
+  'dr_ra_merm_mane_rarity', 'dr_dash_sw_mane_flutter', 'tp_snow_trench_mane_flutter',
+  'tp_pk_tee_mane_rarity', 'sh_aj_cow_mane_flutter',
+]);
+
+// Вещи этих наборов показываем все: у Сансет, Селестии, Луны и Каденс должны быть видны все их костюмы.
+const DU_ALL_VISIBLE_SETS = new Set(['sunset', 'celestia', 'luna', 'cadance']);
 
 function duUniqueVisuals(items) {
   const seen = new Set();
   return items.filter(item => {
+    if (DU_VISUAL_DUPES.has(item.id)) item.hidden = true;
+    if (DU_ALL_VISIBLE_SETS.has(item.set)) return true;
     // Скрытые записи оставляем для совместимости со старыми сохранениями и образами.
     if (item.hidden) return true;
-    const key = [item.style, item.slot || '', item.c1, item.c2, item.c3 || '', item.pattern || ''].join('|');
-    if (seen.has(key)) return false;
+    // Радужный узор полностью заменяет цвет основы, поэтому цвет в ключ не входит:
+    // одинаковые радужные шарфы, крылья и штаны схлопываются в одну карточку.
+    const fullPaint = ['rainbow', 'rainbow_v', 'pastel_rb'].includes(item.pattern);
+    const key = fullPaint
+      ? [item.style, item.slot || '', item.pattern].join('|')
+      : [item.style, item.slot || '', item.c1, item.c2, item.c3 || '', item.pattern || ''].join('|');
+    if (seen.has(key)) { item.hidden = true; return true; }
     seen.add(key); return true;
   });
 }
@@ -296,18 +364,19 @@ function duExpand(rows) {
   for (const [id, set, style, c1, c2, c3, pattern] of rows) {
     const base = pattern ? { id, set, style, c1, c2, c3, pattern } : { id, set, style, c1, c2, c3 };
     result.push(base);
-    if (duIsSpecialSet(set, id) || representatives.get(style)?.id !== id) {
-      if (!duIsSpecialSet(set,id)) base.hidden = true;
+    if (duIsSpecialSet(set, id)) continue;
+    if (representatives.get(style)?.id !== id) {
+      if (!DU_ALL_VISIBLE_SETS.has(set)) base.hidden = true;
       continue;
     }
     // Оставляем по одному непохожему крою каждого фасона; его базовый образ доступен в цветах Мане-6.
     for (const [mane, color] of DU_MANE_SIX) {
       const rainbow = mane === 'rainbow';
-      result.push({ ...base, id: `${id}_mane_${mane}`, set: mane, c1: rainbow ? '#ef4b73' : color,
+      result.push({ ...base, id: `${id}_mane_${mane}`, set: mane, c1: rainbow ? DU_RD.c1 : color,
         ...(rainbow ? { pattern: 'rainbow' } : {}) });
     }
   }
-  return Object.freeze(duUniqueVisuals(result));
+  return Object.freeze(duUniqueVisuals(result).map(duRainbowDashColors));
 }
 
 function duExpandAcc(rows) {
@@ -325,14 +394,17 @@ function duExpandAcc(rows) {
     result.push(base);
     if (duIsSpecialSet(set,id)) continue;
     const key = `${slot}|${style}|${pattern || ''}`;
-    if (representatives.get(key) !== id) { base.hidden = true; continue; }
+    if (representatives.get(key) !== id) {
+      if (!DU_ALL_VISIBLE_SETS.has(set)) base.hidden = true;
+      continue;
+    }
     for (const [mane, color] of DU_MANE_SIX) {
       const rainbow = mane === 'rainbow';
-      result.push({ ...base, id: `${id}_mane_${mane}`, set: mane, c1: rainbow ? '#ef4b73' : color,
+      result.push({ ...base, id: `${id}_mane_${mane}`, set: mane, c1: rainbow ? DU_RD.c1 : color,
         ...(rainbow ? { pattern: 'rainbow' } : {}) });
     }
   }
-  return Object.freeze(duUniqueVisuals(result));
+  return Object.freeze(duUniqueVisuals(result).map(duRainbowDashColors));
 }
 
 /**
@@ -411,6 +483,17 @@ export const DU_DRESSES = duExpand([
   ['dr_sun_tier',   'sunset',     'tiered',   '#f97316', '#facc15', '#14b8a6', 'stars'],
   ['dr_sun_mini',   'sunset',     'mini',     '#262333', '#ff5d22', '#ffe047', 'sun'],
   ['dr_sun_merm',   'sunset',     'mermaid',  '#dc2626', '#f97316', '#fde047', 'ombre'],
+  // Сансет Шиммер: яркие платья с солнечными принтами!
+  ['dr_sun_sun',    'sunset',     'sundress', '#fff3d6', '#ff8c24', '#ffe047', 'suns'],
+  ['dr_sun_tutu',   'sunset',     'tutu',     '#e6223a', '#ffe047', '#ff8c24', 'suns'],
+  ['dr_sun_maxi',   'sunset',     'maxi',     '#262333', '#ffe047', '#ff5d22', 'suns'],
+  ['dr_sun_fairy',  'sunset',     'fairy',    '#ff8c24', '#ffe047', '#e6223a', 'suns'],
+  ['dr_sun_long',   'sunset',     'longslv',  '#262333', '#ff5d22', '#ffe047', 'suns'],
+  ['dr_sun_rsun',   'sunset',     'royal',    '#e6223a', '#ffe047', '#262333', 'suns'],
+  ['dr_sun_col',    'sunset',     'collar',   '#ff5d22', '#ffe047', '#262333', 'suns'],
+  ['dr_sun_retro',  'sunset',     'retro',    '#ffe047', '#e6223a', '#262333', 'sun'],
+  ['dr_sun_sw',     'sunset',     'sweater',  '#fff3d6', '#ff5d22', '#ffe047', 'suns'],
+  ['dr_sun_baln',   'sunset',     'balloon',  '#ffb347', '#e6223a', '#262333', 'suns'],
   // Трикси
   ['dr_tx_ball',    'trixie',     'ball',     '#4c46b6', '#fde047', '#7dd3fc', 'stars'],
   ['dr_tx_long',    'trixie',     'longslv',  '#38bdf8', '#4c46b6', '#fde047', 'moon'],
@@ -478,6 +561,41 @@ export const DU_DRESSES = duExpand([
   ['dr_kigu_giraffe','halloween','ball','#f59e0b','#92400e','#fef08a','chevron'],
   ['dr_kigu_bunny','halloween','fairy','#fbcfe8','#ffffff','#c084fc','hearts'],
   ['dr_kigu_dino','halloween','longslv','#4ade80','#166534','#a3e635','dots'],
+  // Принцессы: новые платья в стиле Селестии, Луны и Каденс.
+  ['dr_cel_aline',  'celestia',  'aline',     '#fff7fc', '#f4c430', '#72efdd', 'sun'],
+  ['dr_cel_tutu',   'celestia',  'tutu',      '#ffd1e8', '#f4c430', '#ffffff', 'stars'],
+  ['dr_cel_fairy',  'celestia',  'fairy',     '#fef9c3', '#72efdd', '#ff99cc', 'sparkle'],
+  ['dr_cel_sun',    'celestia',  'sundress',  '#ffffff', '#f4c430', '#72efdd', 'flower'],
+  ['dr_cel_pin',    'celestia',  'pinafore',  '#ff99cc', '#fff7fc', '#f4c430', 'sun'],
+  ['dr_cel_col',    'celestia',  'collar',    '#f4c430', '#ffffff', '#ff99cc', 'diamond'],
+  ['dr_cel_ret',    'celestia',  'retro',     '#ffffff', '#ff99cc', '#f4c430', 'hearts'],
+  ['dr_cel_mini',   'celestia',  'mini',      '#fff7fc', '#72efdd', '#f4c430', 'sun'],
+  ['dr_cel_max',    'celestia',  'maxi',      '#f4c430', '#fff7fc', '#ff99cc', 'sun'],
+  ['dr_cel_baln',   'celestia',  'balloon',   '#fff7fc', '#f4c430', '#72efdd', 'swirl'],
+  ['dr_cel_sw',     'celestia',  'sweater',   '#f4c430', '#fff7fc', '#ff5ca8', 'stars'],
+  ['dr_lun_aline',  'luna',      'aline',     '#312e81', '#64dfdf', '#ffe066', 'moon'],
+  ['dr_lun_tier',   'luna',      'tiered',    '#1e1b6e', '#818cf8', '#64dfdf', 'stars'],
+  ['dr_lun_mini',   'luna',      'mini',      '#0f172a', '#64dfdf', '#ffe066', 'moon'],
+  ['dr_lun_max',    'luna',      'maxi',      '#1e1b6e', '#4c1d95', '#64dfdf', 'moon'],
+  ['dr_lun_fairy',  'luna',      'fairy',     '#17144a', '#64dfdf', '#818cf8', 'sparkle'],
+  ['dr_lun_col',    'luna',      'collar',    '#0f172a', '#ffe066', '#64dfdf', 'diamond'],
+  ['dr_lun_pin',    'luna',      'pinafore',  '#4c1d95', '#e2e8f0', '#64dfdf', 'moon'],
+  ['dr_lun_ret',    'luna',      'retro',     '#312e81', '#e2e8f0', '#ffe066', 'swirl'],
+  ['dr_lun_sun',    'luna',      'sundress',  '#7b8cde', '#1e1b6e', '#ffe066', 'stars'],
+  ['dr_lun_baln',   'luna',      'balloon',   '#312e81', '#64dfdf', '#e2e8f0', 'swirl'],
+  ['dr_lun_sw',     'luna',      'sweater',   '#1e1b6e', '#ffe066', '#64dfdf', 'moon'],
+  ['dr_cad_tutu',   'cadance',   'tutu',      '#ffc2e0', '#ffd166', '#ffffff', 'hearts'],
+  ['dr_cad_merm',   'cadance',   'mermaid',   '#ff7eb6', '#ffd166', '#72efdd', 'stars'],
+  ['dr_cad_aline',  'cadance',   'aline',     '#ff85ba', '#ffd166', '#ffffff', 'hearts'],
+  ['dr_cad_mini',   'cadance',   'mini',      '#f472b6', '#ffd166', '#72efdd', 'hearts'],
+  ['dr_cad_max',    'cadance',   'maxi',      '#ffc2e0', '#ff7eb6', '#ffd166', 'hearts'],
+  ['dr_cad_fairy',  'cadance',   'fairy',     '#fff5fb', '#ff85ba', '#72efdd', 'hearts'],
+  ['dr_cad_col',    'cadance',   'collar',    '#ff7eb6', '#ffd166', '#fff5fb', 'diamond'],
+  ['dr_cad_pin',    'cadance',   'pinafore',  '#ffd166', '#fff5fb', '#ff7eb6', 'hearts'],
+  ['dr_cad_ret',    'cadance',   'retro',     '#ffc2e0', '#9b5de5', '#ffd166', 'stars'],
+  ['dr_cad_sun',    'cadance',   'sundress',  '#fff5fb', '#ff7eb6', '#72efdd', 'flower'],
+  ['dr_cad_baln',   'cadance',   'balloon',   '#f9a8d4', '#ffd166', '#72efdd', 'swirl'],
+  ['dr_cad_sw',     'cadance',   'sweater',   '#ffd166', '#ff85ba', '#fff5fb', 'hearts'],
 
 ]);
 
@@ -513,7 +631,7 @@ export const DU_TOPS = duExpand([
   ['tp_lun_sw',     'luna',       'sweater',    '#1e1b6e', '#64dfdf', '#ffe066', 'moon'],
   ['tp_lun_hood',   'luna',       'hoodie',     '#312e81', '#7b8cde', '#ffe066', 'stars'],
   ['tp_lun_jk',     'luna',       'jacket',     '#17144a', '#64dfdf', '#ffe066', 'star'],
-  ['tp_lun_tn',     'luna',       'turtleneck', '#0f172a', '#64dfdf', '#818cf8', 'sparkle'],
+  ['tp_lun_tn',     'luna',       'turtleneck', '#0f172a', '#64dfdf', '#ffe066', 'moon'],
   // Тёплая зимняя верхняя одежда: фасоны отличаются кроем, длиной и отделкой.
   ['tp_snow_longpuffer','snow','longpuffer','#eaf8ff','#7dd3fc','#ffffff','quilted'],
   ['tp_snow_longpuffer_pink','pinkie','longpuffer','#ef7eb8','#ffd1e8','#fff8fc','quilted'],
@@ -583,6 +701,24 @@ export const DU_TOPS = duExpand([
   ['tp_sun_hood',   'sunset',     'hoodie',     '#e6223a', '#ff8c24', '#ffe047', 'sun'],
   ['tp_sun_tee',    'sunset',     'tee',        '#14b8a6', '#ff5d22', '#ffe047', 'sun'],
   ['tp_sun_crop',   'sunset',     'crop',       '#262333', '#ff5d22', '#ffe047', 'star'],
+  // Сансет Шиммер: новый верх всех фасонов с яркими солнцами!
+  ['tp_sun_tee2',   'sunset',     'tee',        '#ffe047', '#e6223a', '#ff5d22', 'suns'],
+  ['tp_sun_sw',     'sunset',     'sweater',    '#262333', '#ffe047', '#ff5d22', 'suns'],
+  ['tp_sun_cd',     'sunset',     'cardigan',   '#fff3d6', '#ff5d22', '#ffe047', 'suns'],
+  ['tp_sun_sh',     'sunset',     'shirt',      '#e6223a', '#ffe047', '#262333', 'suns'],
+  ['tp_sun_tank',   'sunset',     'tank',       '#ff8c24', '#ffe047', '#262333', 'suns'],
+  ['tp_sun_over',   'sunset',     'oversize',   '#262333', '#ffe047', '#ff5d22', 'suns'],
+  ['tp_sun_ch',     'sunset',     'crophood',   '#e6223a', '#ffe047', '#ff8c24', 'suns'],
+  ['tp_sun_bl',     'sunset',     'blouse',     '#fff7e0', '#ff5d22', '#ffe047', 'suns'],
+  ['tp_sun_vest',   'sunset',     'vest',       '#e6223a', '#ffe047', '#262333', 'suns'],
+  ['tp_sun_tn',     'sunset',     'turtleneck', '#262333', '#ff8c24', '#ffe047', 'suns'],
+  ['tp_sun_pon',    'sunset',     'poncho',     '#ff8c24', '#ffe047', '#e6223a', 'suns'],
+  ['tp_sun_long',   'sunset',     'longpuffer', '#262333', '#ff5d22', '#ffe047', 'quilted'],
+  ['tp_sun_parka',  'sunset',     'parka',      '#ff8c24', '#ffe047', '#262333', 'hoodfur'],
+  ['tp_sun_fur',    'sunset',     'furcoat',    '#ffe047', '#ff5d22', '#e6223a', 'fur'],
+  ['tp_sun_duffle', 'sunset',     'duffle',     '#e6223a', '#ffe047', '#262333', 'toggle'],
+  ['tp_sun_ski2',   'sunset',     'ski_jacket', '#262333', '#ffe047', '#ff5d22', 'suns'],
+  ['tp_sun_cape',   'sunset',     'wintercape', '#ff8c24', '#ffe047', '#262333', 'furtrim'],
   ['tp_tx_bl',      'trixie',     'blouse',     '#7dd3fc', '#4c46b6', '#fde047', 'bow'],
   ['tp_tx_cd',      'trixie',     'cardigan',   '#4c46b6', '#e0f2fe', '#fde047', 'stars'],
   ['tp_tx_hood',    'trixie',     'hoodie',     '#5b21b6', '#7dd3fc', '#fde047', 'moon'],
@@ -633,6 +769,55 @@ export const DU_TOPS = duExpand([
   ['tp_hw_spider','halloween','turtleneck','#111827','#7c3aed','#fb923c','dots'],
   ['tp_hw_skeleton','halloween','shirt','#f3f4f6','#111827','#a855f7','chevron'],
   ['tp_hw_pumpkin','halloween','oversize','#f97316','#166534','#facc15','dots'],
+  // Принцессы: новые вещи для верха и верхней одежды.
+  ['tp_cel_tee',    'celestia',   'tee',        '#fff7fc', '#f4c430', '#ff99cc', 'sun'],
+  ['tp_cel_over',   'celestia',   'oversize',   '#f4c430', '#fff7fc', '#72efdd', 'sun'],
+  ['tp_cel_crop',   'celestia',   'crop',       '#ffb3d9', '#f4c430', '#ffffff', 'sun'],
+  ['tp_cel_tank',   'celestia',   'tank',       '#fff7fc', '#72efdd', '#f4c430', 'sun'],
+  ['tp_cel_hood',   'celestia',   'hoodie',     '#f4c430', '#fff7fc', '#ff99cc', 'sun'],
+  ['tp_cel_ch',     'celestia',   'crophood',   '#ff99cc', '#f4c430', '#fff7fc', 'stars'],
+  ['tp_cel_sw',     'celestia',   'sweater',    '#fff7fc', '#f4c430', '#72efdd', 'sun'],
+  ['tp_cel_tn',     'celestia',   'turtleneck', '#f4c430', '#fef9c3', '#ff99cc', 'diamond'],
+  ['tp_cel_sh',     'celestia',   'shirt',      '#ffffff', '#f4c430', '#72efdd', 'plaid'],
+  ['tp_cel_vest',   'celestia',   'vest',       '#72efdd', '#f4c430', '#fff7fc', 'sun'],
+  ['tp_cel_jk2',    'celestia',   'jacket',     '#f4c430', '#fff7fc', '#ff99cc', 'sun'],
+  ['tp_cel_long',   'celestia',   'longpuffer', '#fff7fc', '#f4c430', '#72efdd', 'quilted'],
+  ['tp_cel_parka',  'celestia',   'parka',      '#fef9c3', '#f4c430', '#ff99cc', 'hoodfur'],
+  ['tp_cel_cape',   'celestia',   'wintercape', '#ff99cc', '#f4c430', '#fff7fc', 'furtrim'],
+  ['tp_cel_ski',    'celestia',   'ski_jacket', '#fff7fc', '#f4c430', '#72efdd', 'sun'],
+  ['tp_cel_fur',    'celestia',   'furcoat',    '#f4c430', '#fff7fc', '#ff99cc', 'sun'],
+  ['tp_lun_tee',    'luna',       'tee',        '#1e1b6e', '#64dfdf', '#ffe066', 'moon'],
+  ['tp_lun_over',   'luna',       'oversize',   '#312e81', '#7b8cde', '#e2e8f0', 'moon'],
+  ['tp_lun_crop',   'luna',       'crop',       '#17144a', '#64dfdf', '#ffe066', 'stars'],
+  ['tp_lun_tank',   'luna',       'tank',       '#0f172a', '#818cf8', '#64dfdf', 'moon'],
+  ['tp_lun_ch',     'luna',       'crophood',   '#1e1b6e', '#ffe066', '#64dfdf', 'moon'],
+  ['tp_lun_cd',     'luna',       'cardigan',   '#312e81', '#e2e8f0', '#64dfdf', 'moon'],
+  ['tp_lun_bl',     'luna',       'blouse',     '#1e1b6e', '#e2e8f0', '#ffe066', 'moon'],
+  ['tp_lun_sh',     'luna',       'shirt',      '#0f172a', '#7b8cde', '#64dfdf', 'stars'],
+  ['tp_lun_vest',   'luna',       'vest',       '#4c1d95', '#ffe066', '#64dfdf', 'stars'],
+  ['tp_lun_pon',    'luna',       'poncho',     '#312e81', '#64dfdf', '#ffe066', 'moon'],
+  ['tp_lun_cape',   'luna',       'wintercape', '#0f172a', '#64dfdf', '#818cf8', 'furtrim'],
+  ['tp_lun_parka',  'luna',       'parka',      '#1e1b6e', '#7b8cde', '#ffe066', 'hoodfur'],
+  ['tp_lun_fur',    'luna',       'furcoat',    '#312e81', '#818cf8', '#e2e8f0', 'fur'],
+  ['tp_lun_duffle', 'luna',       'duffle',     '#17144a', '#64dfdf', '#ffe066', 'toggle'],
+  ['tp_lun_ski',    'luna',       'ski_jacket', '#1e1b6e', '#64dfdf', '#e2e8f0', 'colorblock'],
+  ['tp_cad_tee',    'cadance',    'tee',        '#fff5fb', '#ff7eb6', '#ffd166', 'hearts'],
+  ['tp_cad_over',   'cadance',    'oversize',   '#ffc2e0', '#ff7eb6', '#72efdd', 'hearts'],
+  ['tp_cad_crop',   'cadance',    'crop',       '#f472b6', '#ffd166', '#fff5fb', 'hearts'],
+  ['tp_cad_tank',   'cadance',    'tank',       '#fff5fb', '#ff7eb6', '#72efdd', 'hearts'],
+  ['tp_cad_hood',   'cadance',    'hoodie',     '#ff7eb6', '#ffd166', '#fff5fb', 'hearts'],
+  ['tp_cad_ch',     'cadance',    'crophood',   '#ff85ba', '#fff5fb', '#72efdd', 'hearts'],
+  ['tp_cad_sw',     'cadance',    'sweater',    '#f9a8d4', '#ffd166', '#fff5fb', 'hearts'],
+  ['tp_cad_tn',     'cadance',    'turtleneck', '#ffd166', '#ff7eb6', '#fff5fb', 'diamond'],
+  ['tp_cad_sh',     'cadance',    'shirt',      '#fff5fb', '#ff7eb6', '#ffd166', 'dots'],
+  ['tp_cad_vest',   'cadance',    'vest',       '#ffd166', '#ff7eb6', '#fff5fb', 'hearts'],
+  ['tp_cad_jk',     'cadance',    'jacket',     '#ff7eb6', '#ffd166', '#72efdd', 'hearts'],
+  ['tp_cad_pon',    'cadance',    'poncho',     '#ffc2e0', '#ff7eb6', '#ffd166', 'hearts'],
+  ['tp_cad_long',   'cadance',    'longpuffer', '#fff5fb', '#ff7eb6', '#72efdd', 'quilted'],
+  ['tp_cad_parka',  'cadance',    'parka',      '#ffd166', '#ff7eb6', '#fff5fb', 'hoodfur'],
+  ['tp_cad_cape',   'cadance',    'wintercape', '#f9a8d4', '#ffd166', '#72efdd', 'furtrim'],
+  ['tp_cad_ski',    'cadance',    'ski_jacket', '#ff85ba', '#ffd166', '#72efdd', 'colorblock'],
+  ['tp_cad_duffle', 'cadance',    'duffle',     '#ff7eb6', '#fff5fb', '#ffd166', 'toggle'],
 ]);
 
 /**
@@ -678,6 +863,18 @@ export const DU_BOTTOMS = duExpand([
   ['bt_sun_leg',    'sunset',     'leggings', '#262333', '#ff5d22', '#ffe047', 'stars'],
   ['bt_sun_sh',     'sunset',     'shorts',   '#f97316', '#262333', '#ffe047', 'none'],
   ['bt_sun_mini',   'sunset',     'mini',     '#262333', '#ffe047', '#e6223a', 'sun'],
+  // Сансет Шиммер: новый низ всех фасонов с яркими солнцами!
+  ['bt_sun_flr',    'sunset',     'flared',   '#262333', '#ffe047', '#e6223a', 'suns'],
+  ['bt_sun_tier',   'sunset',     'tiered',   '#ff5d22', '#ffe047', '#e6223a', 'suns'],
+  ['bt_sun_jn2',    'sunset',     'jeans',    '#e6223a', '#ffe047', '#ff8c24', 'suns'],
+  ['bt_sun_pn',     'sunset',     'pants',    '#262333', '#ffe047', '#e6223a', 'suns'],
+  ['bt_sun_flrpn',  'sunset',     'flarepn',  '#e6223a', '#ffe047', '#ff5d22', 'suns'],
+  ['bt_sun_jog',    'sunset',     'joggers',  '#ff8c24', '#262333', '#ffe047', 'suns'],
+  ['bt_sun_ov',     'sunset',     'overalls', '#ffe047', '#e6223a', '#262333', 'suns'],
+  ['bt_sun_ber',    'sunset',     'bermuda',  '#262333', '#ffe047', '#e6223a', 'suns'],
+  ['bt_sun_max',    'sunset',     'maxi',     '#e6223a', '#ff8c24', '#ffe047', 'suns'],
+  ['bt_sun_mid',    'sunset',     'midi',     '#ffe047', '#262333', '#e6223a', 'suns'],
+  ['bt_sun_sh2',    'sunset',     'shorts',   '#262333', '#ffe047', '#e6223a', 'suns'],
   ['bt_tx_sk',      'trixie',     'pleated',  '#4c46b6', '#fde047', '#7dd3fc', 'stars'],
   ['bt_tx_leg',     'trixie',     'leggings', '#38bdf8', '#4c46b6', '#fde047', 'stars'],
   ['bt_tx_tutu',    'trixie',     'tutu',     '#5b21b6', '#fde047', '#7dd3fc', 'moon'],
@@ -737,6 +934,43 @@ export const DU_BOTTOMS = duExpand([
   ['bt_hw_bat','halloween','flarepn','#111827','#7c3aed','#fb923c','moon'],
   ['bt_hw_tutu','halloween','mini','#6b21a8','#f97316','#facc15','stars'],
   ['bt_hw_skeleton','halloween','pants','#171923','#f8f7ed','#e74c5b','stripes'],
+  // Принцессы: новый низ в стиле Селестии, Луны и Каденс.
+  ['bt_cel_pl',     'celestia', 'pleated',  '#fff7fc', '#f4c430', '#72efdd', 'sun'],
+  ['bt_cel_flr',    'celestia', 'flared',   '#f4c430', '#fff7fc', '#ff99cc', 'stars'],
+  ['bt_cel_tutu',   'celestia', 'tutu',     '#ffc2e0', '#f4c430', '#ffffff', 'sun'],
+  ['bt_cel_mini',   'celestia', 'mini',     '#fff7fc', '#72efdd', '#f4c430', 'sun'],
+  ['bt_cel_mid',    'celestia', 'midi',     '#fef9c3', '#f4c430', '#ff99cc', 'dots'],
+  ['bt_cel_sh',     'celestia', 'shorts',   '#72efdd', '#f4c430', '#fff7fc', 'sun'],
+  ['bt_cel_ber',    'celestia', 'bermuda',  '#ffffff', '#f4c430', '#72efdd', 'stripes'],
+  ['bt_cel_leg',    'celestia', 'leggings', '#f4c430', '#fff7fc', '#ff99cc', 'stars'],
+  ['bt_cel_jn',     'celestia', 'jeans',    '#fff7fc', '#f4c430', '#72efdd', 'diamond'],
+  ['bt_cel_pants',  'celestia', 'pants',    '#f4c430', '#ff99cc', '#fff7fc', 'plaid'],
+  ['bt_cel_jog',    'celestia', 'joggers',  '#ff99cc', '#f4c430', '#fff7fc', 'sun'],
+  ['bt_cel_ov',     'celestia', 'overalls', '#72efdd', '#f4c430', '#fff7fc', 'sun'],
+  ['bt_lun_tier',   'luna',     'tiered',   '#1e1b6e', '#64dfdf', '#ffe066', 'moon'],
+  ['bt_lun_flr',    'luna',     'flared',   '#312e81', '#7b8cde', '#e2e8f0', 'stars'],
+  ['bt_lun_tutu',   'luna',     'tutu',     '#1e1b6e', '#64dfdf', '#ffe066', 'moon'],
+  ['bt_lun_mini',   'luna',     'mini',     '#0f172a', '#64dfdf', '#818cf8', 'moon'],
+  ['bt_lun_mid',    'luna',     'midi',     '#17144a', '#7b8cde', '#ffe066', 'stars'],
+  ['bt_lun_sh',     'luna',     'shorts',   '#312e81', '#e2e8f0', '#64dfdf', 'moon'],
+  ['bt_lun_ber',    'luna',     'bermuda',  '#1e1b6e', '#818cf8', '#ffe066', 'stars'],
+  ['bt_lun_jn',     'luna',     'jeans',    '#0f172a', '#7b8cde', '#64dfdf', 'diamond'],
+  ['bt_lun_pn',     'luna',     'pants',    '#1e1b6e', '#64dfdf', '#ffe066', 'plaid'],
+  ['bt_lun_jog',    'luna',     'joggers',  '#17144a', '#818cf8', '#e2e8f0', 'moon'],
+  ['bt_lun_flrpn',  'luna',     'flarepn',  '#312e81', '#ffe066', '#64dfdf', 'stars'],
+  ['bt_lun_ov',     'luna',     'overalls', '#4c1d95', '#64dfdf', '#ffe066', 'moon'],
+  ['bt_cad_pl',     'cadance',  'pleated',  '#ffc2e0', '#ffd166', '#72efdd', 'hearts'],
+  ['bt_cad_flr',    'cadance',  'flared',   '#ff7eb6', '#ffd166', '#fff5fb', 'hearts'],
+  ['bt_cad_tier',   'cadance',  'tiered',   '#fff5fb', '#ff7eb6', '#72efdd', 'hearts'],
+  ['bt_cad_mini',   'cadance',  'mini',     '#f472b6', '#ffd166', '#72efdd', 'hearts'],
+  ['bt_cad_max',    'cadance',  'maxi',     '#ffc2e0', '#ff7eb6', '#fff5fb', 'hearts'],
+  ['bt_cad_sh',     'cadance',  'shorts',   '#72efdd', '#ff7eb6', '#ffd166', 'dots'],
+  ['bt_cad_ber',    'cadance',  'bermuda',  '#ffd166', '#ff7eb6', '#fff5fb', 'dots'],
+  ['bt_cad_leg',    'cadance',  'leggings', '#f9a8d4', '#ffd166', '#72efdd', 'hearts'],
+  ['bt_cad_jn',     'cadance',  'jeans',    '#ffc2e0', '#9b5de5', '#ffd166', 'diamond'],
+  ['bt_cad_jog',    'cadance',  'joggers',  '#ff85ba', '#ffd166', '#fff5fb', 'hearts'],
+  ['bt_cad_flrpn',  'cadance',  'flarepn',  '#fff5fb', '#72efdd', '#ff7eb6', 'hearts'],
+  ['bt_cad_ov',     'cadance',  'overalls', '#72efdd', '#ffd166', '#ff7eb6', 'hearts'],
 ]);
 
 /**
@@ -783,6 +1017,13 @@ export const DU_SHOES = duExpand([
   ['sh_sun_sn',     'sunset',     'sneaker',  '#262333', '#ffe047', '#ff5d22'],
   ['sh_sun_boots',  'sunset',     'boots',    '#262333', '#ff5d22', '#ffe047'],
   ['sh_sun_lace',   'sunset',     'laceboot', '#18181b', '#e6223a', '#ffe047'],
+  // Сансет Шиммер: новая обувь в солнечных цветах.
+  ['sh_sun_sn2',    'sunset',     'sneaker',  '#e6223a', '#ffe047', '#262333'],
+  ['sh_sun_bt2',    'sunset',     'boots',    '#ff8c24', '#ffe047', '#262333'],
+  ['sh_sun_tall',   'sunset',     'tallboot', '#262333', '#ffe047', '#e6223a'],
+  ['sh_sun_ch',     'sunset',     'chunky',   '#ffe047', '#262333', '#e6223a'],
+  ['sh_sun_mj',     'sunset',     'maryjane', '#ffe047', '#e6223a', '#262333'],
+  ['sh_sun_cow',    'sunset',     'cowboy',   '#262333', '#ffe047', '#ff5d22'],
   ['sh_tx_tall',    'trixie',     'tallboot', '#4c46b6', '#fde047', '#7dd3fc'],
   ['sh_tx_mj',      'trixie',     'maryjane', '#38bdf8', '#4c46b6', '#fde047'],
   ['sh_tx_ok',      'trixie',     'overknee', '#3730a3', '#fde047', '#7dd3fc'],
@@ -829,6 +1070,37 @@ export const DU_SHOES = duExpand([
   ['sh_job_chef','snow','boots','#fffdf8','#c8d0db','#e04654'],
   ['sh_job_pilot','dash_sky','boots','#263a56','#e7bd56','#ffffff'],
   ['sh_job_garden','emerald','boots','#4d6f45','#b7dc79','#fff0b2'],
+  // Принцессы: новая обувь в стиле Селестии, Луны и Каденс.
+  ['sh_cel_mj',     'celestia', 'maryjane', '#f4c430', '#fff7fc', '#72efdd'],
+  ['sh_cel_bow',    'celestia', 'bowflat',  '#fff7fc', '#f4c430', '#ff99cc'],
+  ['sh_cel_bal',    'celestia', 'ballet',   '#ff99cc', '#f4c430', '#fff7fc'],
+  ['sh_cel_sn',     'celestia', 'sneaker',  '#ffffff', '#f4c430', '#72efdd'],
+  ['sh_cel_ch',     'celestia', 'chunky',   '#f4c430', '#ff99cc', '#ffffff'],
+  ['sh_cel_bt',     'celestia', 'boots',    '#fff7fc', '#f4c430', '#72efdd'],
+  ['sh_cel_cow',    'celestia', 'cowboy',   '#f4c430', '#ffffff', '#ff99cc'],
+  ['sh_cel_lace',   'celestia', 'laceboot', '#fff7fc', '#ff99cc', '#f4c430'],
+  ['sh_cel_ok',     'celestia', 'overknee', '#f4c430', '#fff7fc', '#ff99cc'],
+  ['sh_cel_fur',    'celestia', 'furboot',  '#fef9c3', '#f4c430', '#ff99cc'],
+  ['sh_lun_bow',    'luna',     'bowflat',  '#312e81', '#64dfdf', '#ffe066'],
+  ['sh_lun_sd',     'luna',     'sandal',   '#1e1b6e', '#64dfdf', '#e2e8f0'],
+  ['sh_lun_heel',   'luna',     'heel',     '#0f172a', '#64dfdf', '#ffe066'],
+  ['sh_lun_bal',    'luna',     'ballet',   '#312e81', '#818cf8', '#e2e8f0'],
+  ['sh_lun_sn',     'luna',     'sneaker',  '#1e1b6e', '#ffe066', '#64dfdf'],
+  ['sh_lun_ch',     'luna',     'chunky',   '#17144a', '#64dfdf', '#818cf8'],
+  ['sh_lun_bt',     'luna',     'boots',    '#0f172a', '#7b8cde', '#64dfdf'],
+  ['sh_lun_cow',    'luna',     'cowboy',   '#312e81', '#e2e8f0', '#ffe066'],
+  ['sh_lun_lace',   'luna',     'laceboot', '#1e1b6e', '#64dfdf', '#ffe066'],
+  ['sh_lun_fur',    'luna',     'furboot',  '#1e1b6e', '#e2e8f0', '#64dfdf'],
+  ['sh_cad_mj',     'cadance',  'maryjane', '#ffd166', '#ff7eb6', '#72efdd'],
+  ['sh_cad_sd',     'cadance',  'sandal',   '#ffc2e0', '#ffd166', '#72efdd'],
+  ['sh_cad_bal',    'cadance',  'ballet',   '#fff5fb', '#ff85ba', '#ffd166'],
+  ['sh_cad_sn',     'cadance',  'sneaker',  '#ff7eb6', '#ffffff', '#ffd166'],
+  ['sh_cad_ch',     'cadance',  'chunky',   '#ffd166', '#72efdd', '#ff7eb6'],
+  ['sh_cad_bt',     'cadance',  'boots',    '#ff85ba', '#fff5fb', '#ffd166'],
+  ['sh_cad_cow',    'cadance',  'cowboy',   '#ffd166', '#ff7eb6', '#fff5fb'],
+  ['sh_cad_lace',   'cadance',  'laceboot', '#f472b6', '#ffd166', '#fff5fb'],
+  ['sh_cad_ok',     'cadance',  'overknee', '#ff7eb6', '#ffd166', '#72efdd'],
+  ['sh_cad_fur',    'cadance',  'furboot',  '#fff5fb', '#ff85ba', '#ffd166'],
 ]);
 
 /** 64 головных убора (вкл. огромный бант Эппл Блум, наушники с кошачьими ушками, панамку, фату, заколку!) */
@@ -872,6 +1144,12 @@ export const DU_HATS = duExpand([
   ['ht_sun_band',   'sunset',     'sunband',    '#ffe047', '#ff5d22', '#e6223a'],
   ['ht_sun_uni',    'sunset',     'unicorn',    '#ffe047', '#ff5d22', '#ffe596'],
   ['ht_sun_bow',    'sunset',     'bow',        '#e6223a', '#ffe047', '#262333'],
+  ['ht_sun_cap',    'sunset',     'cap',        '#e6223a', '#ffe047', '#262333'],
+  ['ht_sun_bean',   'sunset',     'beanie',     '#ffe047', '#ff5d22', '#e6223a'],
+  ['ht_sun_big',    'sunset',     'bigbow',     '#e6223a', '#ffe047', '#262333'],
+  ['ht_sun_sunhat', 'sunset',     'sunhat',     '#ffe047', '#e6223a', '#ff5d22'],
+  ['ht_sun_ber',    'sunset',     'beret',      '#e6223a', '#ffe047', '#262333'],
+  ['ht_sun_crown',  'sunset',     'crown',      '#ffe047', '#e6223a', '#ff5d22'],
   ['ht_tx_hat',     'trixie',     'trixie',     '#4c46b6', '#fde047', '#7dd3fc'],
   ['ht_tx_uni',     'trixie',     'unicorn',    '#7dd3fc', '#4c46b6', '#b5e3ff'],
   ['ht_st_uni',     'starlight',  'unicorn',    '#5eead4', '#a855f7', '#f0d9ff'],
@@ -934,6 +1212,50 @@ export const DU_HATS = duExpand([
   ['ht_hw_vamp','halloween','crown','#7f1d1d','#111827','#ef4444'],
   ['ht_hw_cat','halloween','cathp','#312e81','#111827','#a855f7'],
   ['ht_hw_mummy','halloween','veil','#e5e7eb','#9ca3af','#ffffff'],
+  // Принцессы: новые головные уборы в стиле Селестии, Луны и Каденс.
+  ['ht_cel_tiara',  'celestia',  'tiara',        '#72efdd', '#f4c430', '#fff7fc'],
+  ['ht_cel_sun',    'celestia',  'sunhat',       '#fff7fc', '#f4c430', '#ff99cc'],
+  ['ht_cel_fl',     'celestia',  'floral',       '#ff99cc', '#f4c430', '#72efdd'],
+  ['ht_cel_ber',    'celestia',  'beret',        '#f4c430', '#fff7fc', '#ff99cc'],
+  ['ht_cel_bow',    'celestia',  'bow',          '#f4c430', '#ff5ca8', '#fff7fc'],
+  ['ht_cel_big',    'celestia',  'bigbow',       '#f4c430', '#ff99cc', '#ffffff'],
+  ['ht_cel_clip',   'celestia',  'clipstar',     '#f4c430', '#ff5ca8', '#72efdd'],
+  ['ht_cel_cap',    'celestia',  'cap',          '#fff7fc', '#f4c430', '#72efdd'],
+  ['ht_cel_bean',   'celestia',  'beanie',       '#f4c430', '#fff7fc', '#ff99cc'],
+  ['ht_cel_pom',    'celestia',  'pombeanie',    '#fff7fc', '#f4c430', '#72efdd'],
+  ['ht_cel_wber',   'celestia',  'winterberet',  '#f4c430', '#fff7fc', '#ff99cc'],
+  ['ht_cel_ear',    'celestia',  'earmuffs',     '#f4c430', '#fff7fc', '#ff99cc'],
+  ['ht_cel_band',   'celestia',  'sunband',      '#f4c430', '#ff99cc', '#72efdd'],
+  ['ht_cel_cat',    'celestia',  'catears',      '#f4c430', '#ff99cc', '#fff7fc'],
+  ['ht_cel_star',   'celestia',  'starhat',      '#f4c430', '#fff7fc', '#72efdd'],
+  ['ht_lun_tiara',  'luna',      'tiara',        '#64dfdf', '#e2e8f0', '#ffe066'],
+  ['ht_lun_ber',    'luna',      'beret',        '#312e81', '#e2e8f0', '#64dfdf'],
+  ['ht_lun_bean',   'luna',      'beanie',       '#1e1b6e', '#64dfdf', '#ffe066'],
+  ['ht_lun_pom',    'luna',      'pombeanie',    '#1e1b6e', '#818cf8', '#e2e8f0'],
+  ['ht_lun_ear',    'luna',      'earmuffs',     '#1e1b6e', '#64dfdf', '#ffe066'],
+  ['ht_lun_trap',   'luna',      'trapper',      '#312e81', '#818cf8', '#e2e8f0'],
+  ['ht_lun_cap',    'luna',      'cap',          '#0f172a', '#64dfdf', '#ffe066'],
+  ['ht_lun_bow',    'luna',      'bow',          '#312e81', '#64dfdf', '#ffe066'],
+  ['ht_lun_star',   'luna',      'starhat',      '#1e1b6e', '#ffe066', '#64dfdf'],
+  ['ht_lun_cat',    'luna',      'catears',      '#312e81', '#64dfdf', '#ffe066'],
+  ['ht_lun_clip',   'luna',      'clipstar',     '#ffe066', '#64dfdf', '#1e1b6e'],
+  ['ht_lun_fl',     'luna',      'floral',       '#7b8cde', '#e2e8f0', '#ffe066'],
+  ['ht_lun_wber',   'luna',      'winterberet',  '#1e1b6e', '#64dfdf', '#ffe066'],
+  ['ht_lun_hp',     'luna',      'headphones',   '#1e1b6e', '#64dfdf', '#ffe066'],
+  ['ht_cad_tiara',  'cadance',   'tiara',        '#ffd166', '#ff7eb6', '#72efdd'],
+  ['ht_cad_fl',     'cadance',   'floral',       '#ff7eb6', '#ffd166', '#fff5fb'],
+  ['ht_cad_ber',    'cadance',   'beret',        '#ff7eb6', '#ffd166', '#72efdd'],
+  ['ht_cad_bow',    'cadance',   'bow',          '#72efdd', '#ff7eb6', '#ffd166'],
+  ['ht_cad_big',    'cadance',   'bigbow',       '#ff85ba', '#ffd166', '#72efdd'],
+  ['ht_cad_clip',   'cadance',   'clipstar',     '#ffd166', '#ff7eb6', '#72efdd'],
+  ['ht_cad_sun',    'cadance',   'sunhat',       '#fff5fb', '#ff7eb6', '#ffd166'],
+  ['ht_cad_bean',   'cadance',   'beanie',       '#ffc2e0', '#ff7eb6', '#ffd166'],
+  ['ht_cad_ear',    'cadance',   'earmuffs',     '#ff7eb6', '#ffd166', '#fff5fb'],
+  ['ht_cad_wber',   'cadance',   'winterberet',  '#ffd166', '#ff7eb6', '#72efdd'],
+  ['ht_cad_cap',    'cadance',   'cap',          '#ff7eb6', '#fff5fb', '#ffd166'],
+  ['ht_cad_star',   'cadance',   'starhat',      '#ffd166', '#ff85ba', '#72efdd'],
+  ['ht_cad_cat',    'cadance',   'catears',      '#ff7eb6', '#ffd166', '#fff5fb'],
+  ['ht_cad_bkt',    'cadance',   'bucket',       '#ffd166', '#ff7eb6', '#72efdd'],
 ]);
 
 /** 54 сумочки (вкл. зайчика, клубничку, корону, нотку!) */
@@ -963,6 +1285,11 @@ export const DU_BAGS = duExpand([
   ['bg_sh_cr',      'shining',    'crown',      '#1d4ed8', '#fbbf24', '#ffffff'],
   ['bg_sun_sun',    'sunset',     'sun',        '#ff5d22', '#ffe047', '#e6223a'],
   ['bg_sun_cl',     'sunset',     'coffin',         '#262333', '#e6223a', '#ffe047'],
+  ['bg_sun_st',     'sunset',     'star',       '#e6223a', '#ffe047', '#262333'],
+  ['bg_sun_hr',     'sunset',     'heart',      '#ffe047', '#e6223a', '#262333'],
+  ['bg_sun_rd',     'sunset',     'round',      '#ff8c24', '#ffe047', '#262333'],
+  ['bg_sun_bf',     'sunset',     'butterfly',  '#ffe047', '#e6223a', '#ff8c24'],
+  ['bg_sun_dm',     'sunset',     'diamond',    '#ff8c24', '#262333', '#ffe047'],
   ['bg_tx_st',      'trixie',     'star',       '#4c46b6', '#fde047', '#7dd3fc'],
   ['bg_tx_moon',    'trixie',     'moon',       '#38bdf8', '#4c46b6', '#fde047'],
   ['bg_st_cat',     'starlight',  'cat',        '#a855f7', '#5eead4', '#ffffff'],
@@ -994,6 +1321,29 @@ export const DU_BAGS = duExpand([
   ['bg_choco_bun',  'choco',      'bunny',      '#b45309', '#fde68a', '#f9a8d4'],
   ['bg_hw_pumpkin','halloween','pumpkin','#f97316','#166534','#facc15'],
   ['bg_hw_bat','halloween','bat','#111827','#7c3aed','#fb923c'],
+  // Принцессы: новые сумочки в стиле Селестии, Луны и Каденс.
+  ['bg_cel_st',     'celestia',   'star',      '#f4c430', '#fff7fc', '#72efdd'],
+  ['bg_cel_hr',     'celestia',   'heart',     '#ff99cc', '#f4c430', '#fff7fc'],
+  ['bg_cel_fl',     'celestia',   'flower',    '#f4c430', '#fff7fc', '#72efdd'],
+  ['bg_cel_dm',     'celestia',   'diamond',   '#72efdd', '#f4c430', '#fff7fc'],
+  ['bg_cel_cl',     'celestia',   'cloud',     '#fff7fc', '#f4c430', '#ff99cc'],
+  ['bg_cel_bf',     'celestia',   'butterfly', '#ff99cc', '#f4c430', '#72efdd'],
+  ['bg_lun_rd',     'luna',       'round',     '#312e81', '#64dfdf', '#ffe066'],
+  ['bg_lun_cr',     'luna',       'crown',     '#1e1b6e', '#64dfdf', '#ffe066'],
+  ['bg_lun_cl',     'luna',       'cloud',     '#e2e8f0', '#64dfdf', '#312e81'],
+  ['bg_lun_dm',     'luna',       'diamond',   '#64dfdf', '#1e1b6e', '#e2e8f0'],
+  ['bg_lun_hr',     'luna',       'heart',     '#4c1d95', '#64dfdf', '#ffe066'],
+  ['bg_lun_fl',     'luna',       'flower',    '#7b8cde', '#e2e8f0', '#64dfdf'],
+  ['bg_lun_cat',    'luna',       'cat',       '#0f172a', '#64dfdf', '#ffe066'],
+  ['bg_lun_bf',     'luna',       'butterfly', '#312e81', '#e2e8f0', '#64dfdf'],
+  ['bg_cad_rd',     'cadance',    'round',     '#fff5fb', '#ff7eb6', '#ffd166'],
+  ['bg_cad_st',     'cadance',    'star',      '#ff7eb6', '#ffd166', '#fff5fb'],
+  ['bg_cad_cr',     'cadance',    'crown',     '#ffd166', '#ff7eb6', '#fff5fb'],
+  ['bg_cad_bun',    'cadance',    'bunny',     '#ffc2e0', '#ffd166', '#72efdd'],
+  ['bg_cad_dm',     'cadance',    'diamond',   '#72efdd', '#ffd166', '#ff7eb6'],
+  ['bg_cad_cloud',  'cadance',    'cloud',     '#fff5fb', '#ff85ba', '#ffd166'],
+  ['bg_cad_bf',     'cadance',    'butterfly', '#ff85ba', '#ffd166', '#fff5fb'],
+  ['bg_cad_cat',    'cadance',    'cat',       '#ff7eb6', '#fff5fb', '#ffd166'],
 ]);
 
 /** 44 ожерелья/бусы */
@@ -1016,6 +1366,11 @@ export const DU_NECKLACES = duExpand([
   ['nk_sh_roy',     'shining',    'royal',     '#1d4ed8', '#fbbf24', '#ffffff'],
   ['nk_sun_ch',     'sunset',     'choker',    '#262333', '#ffe047', '#e6223a'],
   ['nk_sun_st',     'sunset',     'pendant_s', '#ff5d22', '#ffe047', '#e6223a'],
+  ['nk_sun_roy',    'sunset',     'royal',     '#ffe047', '#e6223a', '#262333'],
+  ['nk_sun_lay',    'sunset',     'layered',   '#e6223a', '#ffe047', '#ff8c24'],
+  ['nk_sun_pd',     'sunset',     'pendant_d', '#ffe047', '#e6223a', '#262333'],
+  ['nk_sun_tr',     'sunset',     'triple',    '#ff8c24', '#ffe047', '#e6223a'],
+  ['nk_sun_bd',     'sunset',     'beads',     '#e6223a', '#ffe047', '#ff8c24'],
   ['nk_tx_st',      'trixie',     'pendant_s', '#fde047', '#4c46b6', '#7dd3fc'],
   ['nk_tx_lay',     'trixie',     'layered',   '#fde047', '#7dd3fc', '#4c46b6'],
   ['nk_st_lay',     'starlight',  'layered',   '#a855f7', '#5eead4', '#ffffff'],
@@ -1042,13 +1397,38 @@ export const DU_NECKLACES = duExpand([
   ['nk_goth_ch',    'gothpink',   'choker',    '#18181b', '#ff4d9e', '#ffffff'],
   ['nk_lav_pl',     'lavender',   'pearls',    '#c4b5fd', '#f9a8d4', '#ffffff'],
   ['nk_choco_pl',   'choco',      'pearls',    '#fde68a', '#78350f', '#f9a8d4'],
+  // Принцессы: новые ожерелья в стиле Селестии, Луны и Каденс.
+  ['nk_cel_pd',     'celestia',   'pendant_d', '#72efdd', '#f4c430', '#fff7fc'],
+  ['nk_cel_ph',     'celestia',   'pendant_h', '#ff99cc', '#f4c430', '#fff7fc'],
+  ['nk_cel_ps',     'celestia',   'pendant_s', '#f4c430', '#fff7fc', '#ff99cc'],
+  ['nk_cel_ch',     'celestia',   'choker',    '#f4c430', '#ff5ca8', '#fff7fc'],
+  ['nk_cel_lay',    'celestia',   'layered',   '#f4c430', '#72efdd', '#ff99cc'],
+  ['nk_cel_tr',     'celestia',   'triple',    '#fff7fc', '#f4c430', '#72efdd'],
+  ['nk_cel_fl',     'celestia',   'flowers',   '#ff99cc', '#f4c430', '#72efdd'],
+  ['nk_cel_bd',     'celestia',   'beads',     '#f4c430', '#ff99cc', '#72efdd'],
+  ['nk_lun_pl',     'luna',       'pearls',    '#64dfdf', '#312e81', '#e2e8f0'],
+  ['nk_lun_pd',     'luna',       'pendant_d', '#64dfdf', '#e2e8f0', '#312e81'],
+  ['nk_lun_ph',     'luna',       'pendant_h', '#7b8cde', '#64dfdf', '#ffe066'],
+  ['nk_lun_ch',     'luna',       'choker',    '#312e81', '#64dfdf', '#ffe066'],
+  ['nk_lun_lay',    'luna',       'layered',   '#64dfdf', '#818cf8', '#e2e8f0'],
+  ['nk_lun_tr',     'luna',       'triple',    '#e2e8f0', '#64dfdf', '#ffe066'],
+  ['nk_lun_fl',     'luna',       'flowers',   '#7b8cde', '#e2e8f0', '#64dfdf'],
+  ['nk_lun_bd',     'luna',       'beads',     '#1e1b6e', '#64dfdf', '#ffe066'],
+  ['nk_cad_pl',     'cadance',    'pearls',    '#fff5fb', '#ffd166', '#ff7eb6'],
+  ['nk_cad_pd',     'cadance',    'pendant_d', '#72efdd', '#ffd166', '#ff7eb6'],
+  ['nk_cad_ps',     'cadance',    'pendant_s', '#ff85ba', '#ffd166', '#fff5fb'],
+  ['nk_cad_ch',     'cadance',    'choker',    '#ff7eb6', '#ffd166', '#fff5fb'],
+  ['nk_cad_lay',    'cadance',    'layered',   '#ff7eb6', '#ffd166', '#72efdd'],
+  ['nk_cad_tr',     'cadance',    'triple',    '#ff85ba', '#ffd166', '#fff5fb'],
+  ['nk_cad_fl',     'cadance',    'flowers',   '#ff7eb6', '#ffd166', '#72efdd'],
+  ['nk_cad_bd',     'cadance',    'beads',     '#ffc2e0', '#ffd166', '#ff7eb6'],
 ]);
 
 /** 44 пары серёжек */
 export const DU_EARRINGS = duExpand([
   ['er_rb_star',    'rainbow',    'star',    '#ff4f7b', '#ffe047'],
   ['er_rb_heart',   'rainbow',    'heart',   '#38bdf8', '#ff4f7b'],
-  ['er_dash_bolt',  'dash_sky',   'star',    '#ffe047', '#38bdf8'],
+  ['er_dash_bolt',  'dash_sky',   'star',    '#38bdf8', '#ffe047'],
   ['er_prb_bow',    'pastel_rb',  'bow',     '#ff9ee2', '#a0e7ff'],
   ['er_tw_star',    'twilight',   'star',    '#ff3fa4', '#7c3aed'],
   ['er_pk_hr',      'pinkie',     'heart',   '#ff5ca8', '#5cd6ff'],
@@ -1058,13 +1438,16 @@ export const DU_EARRINGS = duExpand([
   ['er_cel_dm',     'celestia',   'diamond', '#f4c430', '#ff5ca8'],
   ['er_cel_st',     'celestia',   'star',    '#f4c430', '#72efdd'],
   ['er_lun_moon',   'luna',       'moon',    '#64dfdf', '#ffe066'],
-  ['er_lun_st',     'luna',       'star',    '#ffe066', '#312e81'],
+  ['er_lun_st',     'luna',       'star',    '#64dfdf', '#e2e8f0'],
   ['er_cad_hr',     'cadance',    'heart',   '#72efdd', '#ffd166'],
   ['er_cad_dm',     'cadance',    'diamond', '#ff7eb6', '#ffd166'],
   ['er_fh_hr',      'flurry',     'heart',   '#f9a8d4', '#67e8f9'],
   ['er_sh_st',      'shining',    'star',    '#fbbf24', '#1d4ed8'],
   ['er_sun_hp',     'sunset',     'hoop',    '#ff5d22', '#ffe047'],
   ['er_sun_st',     'sunset',     'star',    '#ffe047', '#e6223a'],
+  ['er_sun_fl',     'sunset',     'flower',  '#ffe047', '#e6223a'],
+  ['er_sun_dm',     'sunset',     'diamond', '#ff8c24', '#ffe047'],
+  ['er_sun_bow',    'sunset',     'bow',     '#e6223a', '#ffe047'],
   ['er_tx_st',      'trixie',     'star',    '#fde047', '#4c46b6'],
   ['er_tx_moon',    'trixie',     'moon',    '#7dd3fc', '#fde047'],
   ['er_st_st',      'starlight',  'star',    '#2dd4bf', '#a855f7'],
@@ -1090,6 +1473,23 @@ export const DU_EARRINGS = duExpand([
   ['er_goth_hp',    'gothpink',   'hoop',    '#ff4d9e', '#18181b'],
   ['er_em_dm',      'emerald',    'diamond', '#10b981', '#fde047'],
   ['er_lemon_bow',  'lemon',      'bow',     '#facc15', '#4ade80'],
+  // Принцессы: новые серёжки в стиле Селестии, Луны и Каденс.
+  ['er_cel_hr',     'celestia',   'heart',   '#ff7eb6', '#f4c430'],
+  ['er_cel_fl',     'celestia',   'flower',  '#f4c430', '#72efdd'],
+  ['er_cel_moon',   'celestia',   'moon',    '#f4c430', '#fff7fc'],
+  ['er_cel_hp',     'celestia',   'hoop',    '#f4c430', '#ff99cc'],
+  ['er_cel_bow',    'celestia',   'bow',     '#f4c430', '#ff5ca8'],
+  ['er_lun_dm',     'luna',       'diamond', '#64dfdf', '#312e81'],
+  ['er_lun_pr',     'luna',       'pearl',   '#e2e8f0', '#64dfdf'],
+  ['er_lun_hp',     'luna',       'hoop',    '#64dfdf', '#1e1b6e'],
+  ['er_lun_fl',     'luna',       'flower',  '#7b8cde', '#e2e8f0'],
+  ['er_lun_hr',     'luna',       'heart',   '#818cf8', '#64dfdf'],
+  ['er_lun_bow',    'luna',       'bow',     '#312e81', '#64dfdf'],
+  ['er_cad_st',     'cadance',    'star',    '#ff7eb6', '#ffd166'],
+  ['er_cad_fl',     'cadance',    'flower',  '#ff7eb6', '#ffd166'],
+  ['er_cad_bow',    'cadance',    'bow',     '#72efdd', '#ff7eb6'],
+  ['er_cad_hp',     'cadance',    'hoop',    '#ff85ba', '#ffd166'],
+  ['er_cad_moon',   'cadance',    'moon',    '#72efdd', '#ff7eb6'],
 ]);
 
 /** 72 аксессуара (5 подслотов: glasses, back, hand, neck, socks — надеваются одновременно!) */
@@ -1097,8 +1497,9 @@ export const DU_ACCESSORIES = duExpandAcc([
   // Очки (glasses)
   ['ac_gl_vn',      'vinyl',      'glasses', 'visor',      '#1e1b4b', '#c026d3'],
   ['ac_gl_rb',      'rainbow',    'glasses', 'star',       '#ff4f7b', '#ffe047'],
-  ['ac_gl_dash',    'dash_sky',   'glasses', 'cool',       '#ff4f7b', '#38bdf8'],
+  ['ac_gl_dash',    'dash_sky',   'glasses', 'cool',       '#0ea5e9', '#7dd3fc'],
   ['ac_gl_sun',     'sunset',     'glasses', 'cool',       '#e6223a', '#ffe047'],
+  ['ac_gl_sun2',    'sunset',     'glasses', 'star',       '#ffe047', '#e6223a'],
   ['ac_gl_heart',   'pinkie',     'glasses', 'heart',      '#ff479b', '#ffc2e0'],
   ['ac_gl_tw',      'twilight',   'glasses', 'round',      '#2e2b6b', '#e9d5ff'],
   ['ac_gl_rarity',  'rarity',     'glasses', 'round',      '#9b5de5', '#bae6fd'],
@@ -1120,6 +1521,9 @@ export const DU_ACCESSORIES = duExpandAcc([
   ['ac_bk_cad',     'cadance',    'back',    'pegasus',    '#ffc2e0', '#9b5de5'],
   ['ac_bk_fh',      'flurry',     'back',    'pegasus',    '#fbcfe8', '#67e8f9'],
   ['ac_bk_sun',     'sunset',     'back',    'pegasus',    '#ff8c24', '#e6223a'],
+  ['ac_bk_sun_wg',  'sunset',     'back',    'wings',      '#ffe047', '#e6223a'],
+  ['ac_bk_sun_bp',  'sunset',     'back',    'backpack',   '#e6223a', '#ffe047'],
+  ['ac_bk_sun_cp',  'sunset',     'back',    'cape',       '#262333', '#ffe047'],
   ['ac_bk_dp',      'derpy',      'back',    'pegasus',    '#cbd5e1', '#64748b'],
   ['ac_bk_sc',      'scootaloo',  'back',    'pegasus',    '#fb923c', '#c026d3'],
   ['ac_bk_ch',      'chrysalis',  'back',    'wings',      '#2dd4bf', '#0f766e'],
@@ -1199,6 +1603,8 @@ export const DU_ACCESSORIES = duExpandAcc([
   ['ac_sk_stripe',  'dash_sky',   'socks',   'socks',      '#ffffff', '#38bdf8'],
   ['ac_sk_tw',      'twilight',   'socks',   'socks',      '#e9d5ff', '#ff3fa4'],
   ['ac_sk_sun',     'sunset',     'socks',   'socks',      '#262333', '#ff5d22'],
+  ['ac_sk_sun2',    'sunset',     'socks',   'lace',       '#ffe047', '#e6223a'],
+  ['ac_nk_sun',     'sunset',     'neck',    'scarf',      '#e6223a', '#ffe047'],
   ['ac_sk_st',      'starlight',  'socks',   'lace',       '#ffffff', '#2dd4bf'],
   ['ac_sk_tx',      'trixie',     'socks',   'socks',      '#4c46b6', '#fde047'],
   ['ac_sk_goth',    'gothpink',   'socks',   'socks',      '#18181b', '#ff4d9e'],
@@ -1211,6 +1617,50 @@ export const DU_ACCESSORIES = duExpandAcc([
   ['ac_hw_sword','halloween','hand','sword','#cbd5e1','#b77932','#e54a52'],
   ['ac_hw_spooky_cape','halloween','back','cape','#f1f5f9','#94a3b8','#a78bfa'],
   ['ac_hw_pirate_eye','halloween','glasses','piratepatch','#171923','#b73445','#f4c94b'],
+  // Принцессы: новые аксессуары, носки и варежки в стиле Селестии, Луны и Каденс.
+  ['ac_gl_cel_rd',   'celestia',  'glasses', 'round',     '#f4c430', '#fff7fc'],
+  ['ac_gl_cel_cool', 'celestia',  'glasses', 'cool',      '#fff7fc', '#f4c430'],
+  ['ac_gl_cel_hr',   'celestia',  'glasses', 'heart',     '#ff99cc', '#f4c430'],
+  ['ac_gl_lun_rd',   'luna',      'glasses', 'round',     '#1e1b6e', '#64dfdf'],
+  ['ac_gl_lun_visor','luna',      'glasses', 'visor',     '#0f172a', '#64dfdf'],
+  ['ac_gl_lun_star', 'luna',      'glasses', 'star',      '#64dfdf', '#ffe066'],
+  ['ac_gl_cad_hr',   'cadance',   'glasses', 'heart',     '#ff7eb6', '#ffd166'],
+  ['ac_gl_cad_rd',   'cadance',   'glasses', 'round',     '#ffd166', '#72efdd'],
+  ['ac_gl_cad_cool', 'cadance',   'glasses', 'cool',      '#fff5fb', '#ff7eb6'],
+  ['ac_bk_cel_wg',   'celestia',  'back',    'wings',     '#f4c430', '#fff7fc'],
+  ['ac_bk_cel_cp2',  'celestia',  'back',    'trixiecape', '#f4c430', '#72efdd'],
+  ['ac_bk_cel_bp',   'celestia',  'back',    'backpack',  '#fff7fc', '#f4c430'],
+  ['ac_bk_lun_wg',   'luna',      'back',    'wings',     '#312e81', '#64dfdf'],
+  ['ac_bk_lun_tc',   'luna',      'back',    'trixiecape', '#1e1b6e', '#64dfdf'],
+  ['ac_bk_lun_bp',   'luna',      'back',    'backpack',  '#1e1b6e', '#ffe066'],
+  ['ac_bk_cad_wg',   'cadance',   'back',    'wings',     '#ffc2e0', '#ffd166'],
+  ['ac_bk_cad_cp',   'cadance',   'back',    'cape',      '#ff7eb6', '#ffd166'],
+  ['ac_bk_cad_tc',   'cadance',   'back',    'trixiecape', '#ffd166', '#ff7eb6'],
+  ['ac_bk_cad_bp',   'cadance',   'back',    'backpack',  '#ff85ba', '#ffd166'],
+  ['ac_hd_wand_cl2', 'celestia',  'hand',    'wand',      '#f4c430', '#ff99cc'],
+  ['ac_hd_bouq_cl',  'celestia',  'hand',    'bouquet',   '#f4c430', '#ff99cc'],
+  ['ac_hd_book_cl',  'celestia',  'hand',    'book',      '#f4c430', '#fff7fc'],
+  ['ac_hd_bal_cel',  'celestia',  'hand',    'balloon',   '#f4c430', '#ff99cc', '#fff7fc'],
+  ['ac_hd_wand_ln2', 'luna',      'hand',    'wand',      '#64dfdf', '#1e1b6e'],
+  ['ac_hd_book_ln',  'luna',      'hand',    'book',      '#312e81', '#64dfdf'],
+  ['ac_hd_bouq_ln',  'luna',      'hand',    'bouquet',   '#7b8cde', '#e2e8f0'],
+  ['ac_hd_bal_lun',  'luna',      'hand',    'balloon',   '#312e81', '#64dfdf', '#ffe066'],
+  ['ac_hd_bouq_cad', 'cadance',   'hand',    'bouquet',   '#ff7eb6', '#72efdd'],
+  ['ac_hd_teddy_cad','cadance',   'hand',    'teddy',     '#ffc2e0', '#ffd166', '#ff7eb6'],
+  ['ac_hd_book_cad', 'cadance',   'hand',    'book',      '#ffd166', '#ff7eb6', '#fff5fb'],
+  ['ac_hd_bal_cad',  'cadance',   'hand',    'balloon',   '#ff85ba', '#ffd166', '#72efdd'],
+  ['ac_nk_cel',      'celestia',  'neck',    'scarf',     '#f4c430', '#fff7fc'],
+  ['ac_nk_lun',      'luna',      'neck',    'scarf',     '#1e1b6e', '#64dfdf'],
+  ['ac_nk_cad',      'cadance',   'neck',    'scarf',     '#ff7eb6', '#ffd166'],
+  ['ac_sk_cel',      'celestia',  'socks',   'socks',     '#fff7fc', '#f4c430'],
+  ['ac_sk_cel_lace', 'celestia',  'socks',   'lace',      '#f4c430', '#fff7fc'],
+  ['ac_sk_lun',      'luna',      'socks',   'socks',     '#1e1b6e', '#64dfdf'],
+  ['ac_sk_lun_lace', 'luna',      'socks',   'lace',      '#312e81', '#ffe066'],
+  ['ac_sk_cad',      'cadance',   'socks',   'socks',     '#fff5fb', '#ffd166'],
+  ['ac_sk_cad_lace', 'cadance',   'socks',   'lace',      '#ff7eb6', '#fff5fb'],
+  ['ac_mittens_cel', 'celestia',  'hand',    'mittens',   '#f4c430', '#fff7fc', '#ff99cc', 'hearts'],
+  ['ac_mittens_lun', 'luna',      'hand',    'mittens',   '#1e1b6e', '#64dfdf', '#ffe066', 'hearts'],
+  ['ac_mittens_cad', 'cadance',   'hand',    'mittens',   '#ff7eb6', '#ffd166', '#fff5fb', 'hearts'],
 
 ]);
 

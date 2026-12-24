@@ -14,7 +14,7 @@ import {
   DU_SHOES,
   DU_SKINS,
   DU_TOPS,
-} from './DressUpCatalog.js';
+} from './DressUpCatalog.js?v=pony-5-64-clean';
 
 /**
  * Детализированный векторный рендерер куколки, 45 причёсок (вкл. фирменные и
@@ -378,6 +378,27 @@ function duDrawPattern(ctx, pattern, x0, y0, w, h, c2, c3) {
         ctx.beginPath(); ctx.arc(x, y, 3.6, 0, Math.PI * 2); ctx.fill();
       }
     }
+  } else if (pattern === 'suns') {
+    // Яркие солнышки: лучи, золотой диск, огненная серединка и белый блик.
+    for (let y = y0 + 24; y < y0 + h; y += 38) {
+      const off = (Math.floor((y - y0) / 38) % 2) * 19;
+      for (let x = x0 + 19 + off; x < x0 + w; x += 38) {
+        ctx.fillStyle = c2 || '#ffe047';
+        for (let k = 0; k < 12; k++) {
+          const a = k * Math.PI / 6;
+          ctx.beginPath();
+          ctx.moveTo(x + Math.cos(a - 0.17) * 5.2, y + Math.sin(a - 0.17) * 5.2);
+          ctx.lineTo(x + Math.cos(a) * 11.6, y + Math.sin(a) * 11.6);
+          ctx.lineTo(x + Math.cos(a + 0.17) * 5.2, y + Math.sin(a + 0.17) * 5.2);
+          ctx.closePath(); ctx.fill();
+        }
+        ctx.beginPath(); ctx.arc(x, y, 5.4, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = c3 || '#ff8c24';
+        ctx.beginPath(); ctx.arc(x, y, 3.6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.beginPath(); ctx.arc(x - 1.4, y - 1.6, 1.4, 0, Math.PI * 2); ctx.fill();
+      }
+    }
   } else if (pattern === 'bubbles') {
     for (let y = y0 + 16; y < y0 + h; y += 26) {
       const off = (Math.floor((y - y0) / 26) % 2) * 13;
@@ -687,10 +708,28 @@ function duPaintHairClipped(ctx, hc, elapsed = 0) {
     ctx.fillStyle = '#7c3aed'; ctx.fillRect(130, 120, 9, 260);
     ctx.fillStyle = '#ff3fa4'; ctx.fillRect(138, 120, 6, 260);
   } else if (hc.special === 'celestia') {
+    const shift = Math.sin(elapsed * 1.8) * 0.05;
     const cg = ctx.createLinearGradient(100, 60, 260, 380);
-    cg.addColorStop(0, '#ff99cc'); cg.addColorStop(0.36, '#72efdd');
-    cg.addColorStop(0.68, '#90e0ef'); cg.addColorStop(1, '#c084fc');
+    cg.addColorStop(0, '#ff99cc');
+    cg.addColorStop(Math.max(0.2, Math.min(0.5, 0.36 + shift)), '#72efdd');
+    cg.addColorStop(Math.max(0.55, Math.min(0.82, 0.68 + shift)), '#90e0ef');
+    cg.addColorStop(1, '#c084fc');
     ctx.fillStyle = cg; ctx.fillRect(60, 40, 240, 380);
+    // Переливчатые пряди: волосы мягко колышутся, как у принцессы Селестии.
+    ctx.save(); ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) {
+      const px = 122 + i * 39, ph = elapsed * 2.7 + i * 1.35;
+      ctx.strokeStyle = i % 2 ? 'rgba(255,255,255,0.36)' : 'rgba(255,214,240,0.38)';
+      ctx.lineWidth = i % 2 ? 8 : 10;
+      ctx.beginPath();
+      for (let y = 78; y <= 392; y += 14) {
+        const k = Math.min(1, Math.max(0, (y - 70) / 130));
+        const x = px + Math.sin(y * 0.034 + ph) * (3 + i * 1.7) * k;
+        if (y === 78) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
   } else if (hc.special === 'cadance') {
     const cg = ctx.createLinearGradient(110, 70, 250, 370);
     cg.addColorStop(0, '#9b5de5'); cg.addColorStop(0.48, '#ff7eb6'); cg.addColorStop(1, '#ffe066');
@@ -713,14 +752,25 @@ function duPaintHairClipped(ctx, hc, elapsed = 0) {
     ctx.fillStyle = '#ffffff'; ctx.fillRect(166, 40, 20, 380);
     ctx.fillStyle = '#99f6e4'; ctx.fillRect(136, 120, 14, 260); ctx.fillRect(212, 120, 14, 260);
   } else if (hc.special === 'luna') {
-    ctx.fillStyle = '#ffffff';
-    for (let i = 0; i < 16; i++) {
-      const sx = 104 + ((i * 53) % 152);
-      const sy = 90 + ((i * 67) % 270);
-      ctx.globalAlpha = 0.45 + 0.45 * Math.sin(elapsed * 3.5 + i);
-      duStarPath(ctx, sx, sy, 3.2, 1.3); ctx.fill();
+    // Звёздное небо Луны: крупные яркие звёздочки с мягким сиянием.
+    ctx.save();
+    for (let i = 0; i < 24; i++) {
+      const sx = 102 + ((i * 47 + ((i * i * 13) % 31)) % 156);
+      const sy = 78 + ((i * 61 + ((i * i * 7) % 23)) % 288);
+      const pulse = 0.78 + 0.22 * Math.sin(elapsed * 3.4 + i * 1.7);
+      const big = i % 4 === 0;
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = i % 5 === 0 ? '#fff3a8' : (i % 3 === 0 ? '#a5f3ff' : '#ffffff');
+      ctx.shadowColor = i % 5 === 0 ? '#ffe47a' : '#9be8ff';
+      ctx.shadowBlur = big ? 10 : 5;
+      duStarPath(ctx, sx, sy, big ? 7.2 : 4.8, big ? 2.2 : 1.7);
+      ctx.fill();
+      if (big) {
+        ctx.globalAlpha = pulse * 0.85; ctx.fillStyle = '#ffffff';
+        duStarPath(ctx, sx, sy, 3.4, 1.0); ctx.fill();
+      }
     }
-    ctx.globalAlpha = 1;
+    ctx.restore();
   }
 
   // Мягкие вертикальные линии прядей для объёма!
@@ -732,6 +782,12 @@ function duPaintHairClipped(ctx, hc, elapsed = 0) {
 
 function duFillStrokeHair(ctx, trace, hc, elapsed) {
   ctx.save();
+  if (hc.special === 'celestia') {
+    // Лёгкое покачивание всей причёски, как у Селестии в мультике.
+    const t = elapsed || 0;
+    const sway = Math.sin(t * 2.2) * 0.03 + Math.sin(t * 3.7 + 0.9) * 0.012;
+    ctx.translate(180, 96); ctx.rotate(sway); ctx.translate(-180, -96);
+  }
   trace(); ctx.fillStyle = hc.fill; ctx.fill();
   ctx.save(); trace(); ctx.clip(); duPaintHairClipped(ctx, hc, elapsed); ctx.restore();
   ctx.strokeStyle = hc.stroke; ctx.lineWidth = 2.6; ctx.lineJoin = 'round';
@@ -739,8 +795,402 @@ function duFillStrokeHair(ctx, trace, hc, elapsed) {
   ctx.restore();
 }
 
+// ---- Канонические причёски пони из мультика ----
+// Формы сверены с мультсериалом: прямые с ровной чёлкой у Искорки, облако кудрей
+// у Пинки, короткие пёрышки у Радуги, один низкий хвост с красной резинкой
+// у Эпплджек, тугие локоны-спиральки у Рарити, длинные волны с завитком на конце
+// у Флаттершай, триколорные локоны Каденс, звёздные волосы Луны и другие.
+function duCanonCurls(ctx, arr) {
+  for (const [x, y, r0, n, dy] of arr) {
+    for (let i = 0; i < n; i++) {
+      const r = r0 * (1 - i * 0.05);
+      const cx = x + Math.sin(i * 1.15) * r * 0.32;
+      const cy = y + i * dy;
+      ctx.moveTo(cx + r, cy);
+      ctx.ellipse(cx, cy, r, r * 0.9, 0, 0, Math.PI * 2);
+    }
+  }
+}
+
+const DU_CANON_BACK = new Set(['twilight','dash','rarity','applejack','flutter','cadance','sunset','trixie','starlight','vinyl','derpy','sweetie','scootaloo','applebloom','lyra','chrysalis','octavia']);
+const DU_CANON_FRONT = new Set([...DU_CANON_BACK, 'celestia', 'luna']);
+
+function duDrawCanonHairBack(ctx, style, hc, elapsed) {
+  const back = (fn) => duFillStrokeHair(ctx, () => { ctx.beginPath(); fn(); }, hc, elapsed);
+  const shine = (arcs, col, lw) => {
+    ctx.save(); ctx.strokeStyle = col || 'rgba(255,255,255,0.4)'; ctx.lineWidth = lw || 3; ctx.lineCap = 'round';
+    for (const [cx, cy, r, a0, a1] of arcs) { ctx.beginPath(); ctx.arc(cx, cy, r, a0, a1); ctx.stroke(); }
+    ctx.restore();
+  };
+  if (style === 'twilight') {
+    // Прямые длинные волосы с ровным срезом и маленькими фликами на концах.
+    back(() => {
+      ctx.moveTo(124,132);
+      ctx.bezierCurveTo(112,200,112,290,116,334);
+      ctx.bezierCurveTo(124,346,142,346,152,338);
+      ctx.bezierCurveTo(162,346,198,346,208,338);
+      ctx.bezierCurveTo(218,346,236,346,244,334);
+      ctx.bezierCurveTo(248,290,248,200,236,132);
+      ctx.closePath();
+    });
+    return;
+  }
+  if (style === 'dash') {
+    // Короткая взъерошенная грива: острые пёрышки на затылке, не длиннее плеч.
+    back(() => {
+      ctx.moveTo(126,134);
+      ctx.lineTo(102,168); ctx.lineTo(120,176); ctx.lineTo(98,202); ctx.lineTo(128,200);
+      ctx.lineTo(118,222); ctx.lineTo(150,208); ctx.lineTo(160,224); ctx.lineTo(176,210);
+      ctx.lineTo(198,224); ctx.lineTo(204,208); ctx.lineTo(236,222); ctx.lineTo(232,200);
+      ctx.lineTo(262,202); ctx.lineTo(240,176); ctx.lineTo(258,168); ctx.lineTo(234,134);
+      ctx.closePath();
+    });
+    return;
+  }
+  if (style === 'rarity') {
+    // Высокая причёска с крупными тугими локонами-спиральками по бокам.
+    back(() => {
+      ctx.moveTo(124,136);
+      ctx.bezierCurveTo(90,150,86,202,110,220);
+      ctx.bezierCurveTo(78,236,84,290,114,298);
+      ctx.bezierCurveTo(96,322,112,356,144,348);
+      ctx.bezierCurveTo(158,366,202,366,216,348);
+      ctx.bezierCurveTo(248,356,264,322,246,298);
+      ctx.bezierCurveTo(276,290,282,236,250,220);
+      ctx.bezierCurveTo(274,202,270,150,236,136);
+      ctx.closePath();
+    });
+    shine([[100,186,20,-2.5,-0.6],[102,256,22,-2.5,-0.6],[126,318,20,-2.5,-0.6],[260,186,20,-0.6,-2.5],[258,256,22,-0.6,-2.5],[234,318,20,-0.6,-2.5]], 'rgba(255,255,255,0.42)', 4);
+    return;
+  }
+  if (style === 'applejack') {
+    // Гладкая чёлка набок и один низкий хвост на боку с красной резинкой.
+    back(() => {
+      ctx.moveTo(198,162);
+      ctx.bezierCurveTo(246,172,266,246,250,326);
+      ctx.bezierCurveTo(242,356,214,368,198,354);
+      ctx.bezierCurveTo(214,330,226,254,194,194);
+      ctx.closePath();
+      ctx.moveTo(150,168);
+      ctx.quadraticCurveTo(170,186,194,176);
+      ctx.quadraticCurveTo(210,172,216,162);
+      ctx.quadraticCurveTo(190,150,160,154);
+      ctx.closePath();
+    });
+    duBow(ctx, 240, 206, 13, '#e63946', '#ffe066');
+    return;
+  }
+  if (style === 'flutter') {
+    // Очень длинные мягкие волосы, концы загибаются внутрь.
+    back(() => {
+      ctx.moveTo(120,132);
+      ctx.bezierCurveTo(94,190,106,260,100,310);
+      ctx.bezierCurveTo(96,352,122,376,148,366);
+      ctx.bezierCurveTo(162,382,198,382,212,366);
+      ctx.bezierCurveTo(238,376,264,352,260,310);
+      ctx.bezierCurveTo(254,260,266,190,240,132);
+      ctx.closePath();
+    });
+    shine([[112,190,22,-2.6,-1.6],[108,280,20,-2.8,-1.5],[252,190,22,-1.5,-0.5],[256,280,20,-1.6,-0.3]], 'rgba(255,255,255,0.36)', 4);
+    return;
+  }
+  if (style === 'cadance') {
+    // Длинные пышные волны трёх цветов с локонами-спиральками на концах.
+    back(() => {
+      ctx.moveTo(122,132);
+      ctx.bezierCurveTo(92,178,118,214,100,252);
+      ctx.bezierCurveTo(84,288,106,320,96,342);
+      ctx.bezierCurveTo(112,368,148,360,166,346);
+      ctx.quadraticCurveTo(180,356,194,346);
+      ctx.bezierCurveTo(212,360,248,368,264,342);
+      ctx.bezierCurveTo(254,320,276,288,260,252);
+      ctx.bezierCurveTo(242,214,268,178,238,132);
+      ctx.closePath();
+      duCanonCurls(ctx, [[104,326,17,3,15],[256,326,17,3,15],[126,358,13,2,12],[234,358,13,2,12]]);
+    });
+    shine([[122,186,22,-2.6,-1.5],[114,264,20,-2.8,-1.5],[242,186,22,-1.6,-0.5],[246,264,20,-1.6,-0.3]], 'rgba(255,255,255,0.38)', 4);
+    return;
+  }
+  if (style === 'sunset') {
+    // Пышные огненные волны с завитками на концах и большой чёлкой набок.
+    back(() => {
+      ctx.moveTo(120,130);
+      ctx.bezierCurveTo(92,178,108,242,92,312);
+      ctx.bezierCurveTo(86,366,132,392,162,376);
+      ctx.quadraticCurveTo(180,396,198,376);
+      ctx.bezierCurveTo(228,392,274,366,268,312);
+      ctx.bezierCurveTo(252,242,268,178,240,130);
+      ctx.closePath();
+      duCanonCurls(ctx, [[106,340,17,3,14],[254,340,17,3,14]]);
+    });
+    shine([[116,196,22,-2.6,-1.5],[106,286,20,-2.8,-1.4],[246,196,22,-1.6,-0.5],[250,286,20,-1.6,-0.3]], 'rgba(255,255,255,0.34)', 4);
+    return;
+  }
+  if (style === 'trixie') {
+    // Театральная волна средней длины с подкрученными кончиками.
+    back(() => {
+      ctx.moveTo(122,134);
+      ctx.bezierCurveTo(98,176,114,214,96,248);
+      ctx.bezierCurveTo(88,278,116,300,140,288);
+      ctx.bezierCurveTo(152,300,162,296,168,286);
+      ctx.lineTo(192,286);
+      ctx.bezierCurveTo(198,296,208,300,220,288);
+      ctx.bezierCurveTo(244,300,272,278,264,248);
+      ctx.bezierCurveTo(246,214,262,176,238,134);
+      ctx.closePath();
+      duCanonCurls(ctx, [[108,262,14,2,12],[252,262,14,2,12]]);
+    });
+    shine([[118,192,20,-2.6,-1.5],[248,192,20,-1.6,-0.5]], 'rgba(255,255,255,0.5)', 4);
+    return;
+  }
+  if (style === 'starlight') {
+    // Гладкие длинные волосы, концы мягко подкручены наружу.
+    back(() => {
+      ctx.moveTo(122,134);
+      ctx.bezierCurveTo(108,224,112,304,100,344);
+      ctx.bezierCurveTo(114,364,140,362,158,350);
+      ctx.lineTo(202,350);
+      ctx.bezierCurveTo(220,362,246,364,260,344);
+      ctx.bezierCurveTo(248,304,252,224,238,134);
+      ctx.closePath();
+    });
+    shine([[116,200,22,-2.6,-1.5],[114,300,18,-2.8,-1.4],[246,200,22,-1.6,-0.5],[248,300,18,-1.6,-0.3]], 'rgba(255,255,255,0.34)', 4);
+    return;
+  }
+  if (style === 'vinyl') {
+    // Короткий дерзкий ёжик из острых прядей.
+    back(() => {
+      ctx.moveTo(126,136);
+      ctx.lineTo(104,124); ctx.lineTo(122,108); ctx.lineTo(106,88); ctx.lineTo(140,96);
+      ctx.lineTo(164,74); ctx.lineTo(186,96); ctx.lineTo(214,80); ctx.lineTo(226,104);
+      ctx.lineTo(256,100); ctx.lineTo(246,128); ctx.lineTo(268,152); ctx.lineTo(240,166);
+      ctx.lineTo(252,196); ctx.lineTo(220,206); ctx.lineTo(140,206); ctx.lineTo(108,196); ctx.lineTo(120,166);
+      ctx.closePath();
+    });
+    return;
+  }
+  if (style === 'derpy') {
+    // Растрёпанное короткое каре с торчащими прядками.
+    back(() => {
+      ctx.moveTo(124,136);
+      ctx.bezierCurveTo(110,172,106,206,96,224);
+      ctx.bezierCurveTo(120,236,146,230,168,222);
+      ctx.lineTo(180,230); ctx.lineTo(192,222);
+      ctx.bezierCurveTo(214,230,240,236,264,224);
+      ctx.bezierCurveTo(254,206,250,172,236,136);
+      ctx.closePath();
+    });
+    return;
+  }
+  if (style === 'sweetie') {
+    // Короткие мягкие кудряшки-облачко.
+    back(() => {
+      ctx.moveTo(120,136);
+      ctx.bezierCurveTo(98,158,100,188,110,204);
+      ctx.bezierCurveTo(98,226,124,250,148,240);
+      ctx.bezierCurveTo(160,256,200,256,212,240);
+      ctx.bezierCurveTo(236,250,262,226,250,204);
+      ctx.bezierCurveTo(260,188,262,158,240,136);
+      ctx.closePath();
+      duCanonCurls(ctx, [[112,206,13,2,11],[248,206,13,2,11]]);
+    });
+    shine([[126,180,16,-2.5,-1.2],[234,180,16,-1.9,-0.6]], 'rgba(255,255,255,0.45)', 3.5);
+    return;
+  }
+  if (style === 'scootaloo') {
+    // Короткие пёрышки-пряди, как у маленькой пегаски.
+    back(() => {
+      ctx.moveTo(126,134);
+      ctx.lineTo(104,158); ctx.lineTo(120,168); ctx.lineTo(104,194); ctx.lineTo(132,192);
+      ctx.lineTo(126,216); ctx.lineTo(154,204); ctx.lineTo(176,220); ctx.lineTo(198,204);
+      ctx.lineTo(224,216); ctx.lineTo(220,192); ctx.lineTo(248,194); ctx.lineTo(232,168);
+      ctx.lineTo(250,158); ctx.lineTo(234,134);
+      ctx.closePath();
+    });
+    return;
+  }
+  if (style === 'applebloom') {
+    // Короткое каре с кончиками-фликами и большим розовым бантом.
+    back(() => {
+      ctx.moveTo(122,136);
+      ctx.bezierCurveTo(100,170,106,206,94,224);
+      ctx.bezierCurveTo(116,238,146,232,168,224);
+      ctx.lineTo(180,230); ctx.lineTo(192,224);
+      ctx.bezierCurveTo(214,232,244,238,266,224);
+      ctx.bezierCurveTo(254,206,260,170,238,136);
+      ctx.closePath();
+    });
+    duBow(ctx, 180, 80, 32, '#ff4fa3', '#ffd1e8');
+    return;
+  }
+  if (style === 'lyra') {
+    // Небрежные волны до плеч.
+    back(() => {
+      ctx.moveTo(122,134);
+      ctx.bezierCurveTo(98,180,112,214,98,250);
+      ctx.bezierCurveTo(92,278,126,300,152,290);
+      ctx.bezierCurveTo(164,300,196,300,208,290);
+      ctx.bezierCurveTo(234,300,268,278,262,250);
+      ctx.bezierCurveTo(248,214,262,180,238,134);
+      ctx.closePath();
+    });
+    shine([[118,196,20,-2.6,-1.5],[112,262,16,-2.8,-1.4],[242,196,20,-1.6,-0.5],[248,262,16,-1.6,-0.3]], 'rgba(255,255,255,0.36)', 4);
+    return;
+  }
+  if (style === 'chrysalis') {
+    // Длинные рваные пряди с дырками, как у королевы чейнджлингов.
+    back(() => {
+      ctx.moveTo(122,132);
+      ctx.bezierCurveTo(96,190,108,240,96,290);
+      ctx.lineTo(86,362); ctx.lineTo(112,338); ctx.lineTo(106,392); ctx.lineTo(134,346);
+      ctx.lineTo(142,386); ctx.lineTo(160,342); ctx.lineTo(180,392); ctx.lineTo(200,342);
+      ctx.lineTo(218,386); ctx.lineTo(226,346); ctx.lineTo(254,392); ctx.lineTo(248,338);
+      ctx.lineTo(274,362); ctx.lineTo(264,290);
+      ctx.bezierCurveTo(252,240,264,190,238,132);
+      ctx.closePath();
+    });
+    ctx.save(); ctx.fillStyle = hc.stroke; ctx.globalAlpha = 0.85;
+    for (const [x, y, rx, ry, rot] of [[124,300,6,9,-0.2],[146,334,5,7,0.2],[236,300,6,9,0.2],[214,334,5,7,-0.2],[180,318,4.5,7,0]]) {
+      ctx.beginPath(); ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
+  if (style === 'octavia') {
+    // Гладкие длинные прямые волосы со светлой прядью.
+    back(() => {
+      ctx.moveTo(124,134);
+      ctx.bezierCurveTo(112,220,114,300,118,352);
+      ctx.bezierCurveTo(128,372,160,374,180,370);
+      ctx.bezierCurveTo(200,374,232,372,242,352);
+      ctx.bezierCurveTo(246,300,248,220,236,134);
+      ctx.closePath();
+    });
+    shine([[116,200,22,-2.6,-1.5],[116,300,16,-2.8,-1.4],[244,200,22,-1.6,-0.5],[244,300,16,-1.6,-0.3]], 'rgba(255,255,255,0.28)', 4);
+    return;
+  }
+}
+
+function duDrawCanonHairFront(ctx, style, hc, elapsed) {
+  const front = (fn) => duFillStrokeHair(ctx, () => { ctx.beginPath(); fn(); }, hc, elapsed);
+  const short = ['dash','vinyl','derpy','sweetie','scootaloo','applebloom'].includes(style);
+  const sideEnd = short ? 174 : 198;
+  const head = () => {
+    ctx.moveTo(126,154);
+    ctx.bezierCurveTo(120,102,148,86,180,86);
+    ctx.bezierCurveTo(212,86,240,102,234,154);
+    ctx.quadraticCurveTo(234,sideEnd-12,222,sideEnd);
+    ctx.quadraticCurveTo(222,166,218,142);
+  };
+  const closeSide = () => {
+    ctx.quadraticCurveTo(138,166,138,sideEnd);
+    ctx.quadraticCurveTo(126,sideEnd-12,126,154);
+    ctx.closePath();
+  };
+  if (style === 'twilight') {
+    // Ровная прямая чёлка с маленьким промежутком-уголком посередине.
+    front(() => { head(); ctx.lineTo(206,138); ctx.lineTo(190,140); ctx.lineTo(187,123); ctx.lineTo(173,140); ctx.lineTo(150,138); ctx.lineTo(142,142); closeSide(); });
+  } else if (style === 'dash') {
+    // Косые острые пряди чёлки.
+    front(() => { head(); ctx.lineTo(212,122); ctx.lineTo(198,142); ctx.lineTo(180,114); ctx.lineTo(170,143); ctx.lineTo(150,118); ctx.lineTo(142,144); closeSide(); });
+  } else if (style === 'rarity') {
+    // Высокий завитой набок начёс с локоном-волной.
+    front(() => {
+      head();
+      ctx.bezierCurveTo(224,116,204,106,184,112);
+      ctx.bezierCurveTo(162,118,150,132,148,152);
+      ctx.bezierCurveTo(160,134,174,128,190,128);
+      ctx.bezierCurveTo(172,136,158,146,154,162);
+      ctx.quadraticCurveTo(146,150,142,142);
+      closeSide();
+    });
+  } else if (style === 'applejack') {
+    front(() => { head(); ctx.bezierCurveTo(218,112,188,108,164,120); ctx.bezierCurveTo(152,126,144,134,142,144); closeSide(); });
+  } else if (style === 'flutter') {
+    // Длинная косая чёлка, закрывающая один глаз.
+    front(() => {
+      ctx.moveTo(126,154);
+      ctx.bezierCurveTo(120,102,148,86,180,86);
+      ctx.bezierCurveTo(212,86,240,102,234,154);
+      ctx.quadraticCurveTo(234,186,222,198);
+      ctx.quadraticCurveTo(222,166,218,142);
+      ctx.bezierCurveTo(216,118,196,110,178,122);
+      ctx.bezierCurveTo(158,134,144,156,140,178);
+      ctx.quadraticCurveTo(136,190,138,198);
+      ctx.quadraticCurveTo(126,186,126,154);
+      ctx.closePath();
+    });
+  } else if (style === 'cadance') {
+    // Волосы зачёсаны назад от лица, у щёк локоны-спиральки.
+    front(() => {
+      ctx.moveTo(126,154);
+      ctx.bezierCurveTo(120,102,148,86,180,86);
+      ctx.bezierCurveTo(212,86,240,102,234,154);
+      ctx.quadraticCurveTo(234,184,224,196);
+      ctx.quadraticCurveTo(222,166,218,140);
+      ctx.bezierCurveTo(216,112,190,102,164,110);
+      ctx.bezierCurveTo(148,116,138,128,134,144);
+      ctx.quadraticCurveTo(138,168,138,198);
+      ctx.quadraticCurveTo(126,186,126,154);
+      ctx.closePath();
+    });
+    front(() => { duCanonCurls(ctx, [[132,178,13,4,13],[228,178,13,4,13]]); });
+  } else if (style === 'celestia' || style === 'luna') {
+    // Волосы плавно зачёсаны назад, без прямой чёлки.
+    front(() => {
+      ctx.moveTo(126,154);
+      ctx.bezierCurveTo(120,102,148,86,180,86);
+      ctx.bezierCurveTo(212,86,240,102,234,154);
+      ctx.quadraticCurveTo(234,186,222,198);
+      ctx.quadraticCurveTo(222,166,218,140);
+      ctx.bezierCurveTo(214,112,190,100,164,108);
+      ctx.bezierCurveTo(148,114,138,128,134,144);
+      ctx.quadraticCurveTo(138,166,138,198);
+      ctx.quadraticCurveTo(126,186,126,154);
+      ctx.closePath();
+    });
+  } else if (style === 'vinyl') {
+    // Длинная чёлка, зачёсанная набок.
+    front(() => { head(); ctx.bezierCurveTo(214,116,190,106,166,116); ctx.bezierCurveTo(150,122,142,132,140,144); closeSide(); });
+  } else if (style === 'derpy') {
+    front(() => { head(); ctx.lineTo(210,124); ctx.lineTo(198,144); ctx.lineTo(186,122); ctx.lineTo(174,146); ctx.lineTo(160,124); ctx.lineTo(142,144); closeSide(); });
+    // Маленькие взъерошенные вихры на макушке, без «рожков».
+    ctx.save(); ctx.fillStyle = hc.fill; ctx.strokeStyle = hc.stroke; ctx.lineWidth = 2.4; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(160,92); ctx.lineTo(152,78); ctx.lineTo(172,86); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(202,88); ctx.lineTo(212,76); ctx.lineTo(212,94); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  } else if (style === 'sweetie') {
+    front(() => { head(); ctx.bezierCurveTo(224,116,204,110,184,116); ctx.bezierCurveTo(168,120,152,132,144,148); ctx.bezierCurveTo(162,136,178,132,192,134); ctx.quadraticCurveTo(168,140,154,152); ctx.quadraticCurveTo(146,146,142,144); closeSide(); });
+  } else if (style === 'scootaloo') {
+    front(() => { head(); ctx.lineTo(210,122); ctx.lineTo(198,144); ctx.lineTo(184,116); ctx.lineTo(172,146); ctx.lineTo(154,120); ctx.lineTo(142,144); closeSide(); });
+  } else if (style === 'applebloom') {
+    front(() => { head(); ctx.bezierCurveTo(218,114,190,108,168,118); ctx.bezierCurveTo(154,124,146,134,142,144); closeSide(); });
+  } else if (style === 'lyra') {
+    front(() => { head(); ctx.bezierCurveTo(220,114,196,106,172,116); ctx.bezierCurveTo(156,122,146,132,142,144); closeSide(); });
+  } else if (style === 'chrysalis') {
+    front(() => { head(); ctx.lineTo(212,116); ctx.lineTo(202,138); ctx.lineTo(190,108); ctx.lineTo(180,146); ctx.lineTo(166,110); ctx.lineTo(156,140); ctx.lineTo(142,118); closeSide(); });
+  } else if (style === 'octavia') {
+    front(() => { head(); ctx.bezierCurveTo(220,116,194,108,168,118); ctx.bezierCurveTo(154,124,146,134,142,146); closeSide(); });
+  } else if (style === 'trixie') {
+    front(() => { head(); ctx.bezierCurveTo(226,114,206,104,182,112); ctx.bezierCurveTo(160,120,148,136,146,154); ctx.bezierCurveTo(160,136,176,130,192,130); ctx.quadraticCurveTo(176,140,160,156); ctx.quadraticCurveTo(148,150,142,144); closeSide(); });
+  } else {
+    // sunset, starlight и другие: крупная чёлка набок.
+    front(() => { head(); ctx.bezierCurveTo(222,114,196,106,170,118); ctx.bezierCurveTo(154,126,146,136,142,146); closeSide(); });
+  }
+  // Двойной блик на волосах.
+  ctx.save();
+  ctx.strokeStyle = hc.hi || '#ffffff'; ctx.lineCap = 'round';
+  ctx.lineWidth = 4.5; ctx.globalAlpha = 0.72;
+  ctx.beginPath(); ctx.arc(180, 134, 34, -2.32, -1.78); ctx.stroke();
+  ctx.beginPath(); ctx.arc(180, 134, 34, -1.48, -0.92); ctx.stroke();
+  ctx.lineWidth = 2.4; ctx.globalAlpha = 0.55;
+  ctx.beginPath(); ctx.arc(180, 134, 28, -2.18, -1.92); ctx.stroke();
+  ctx.restore();
+}
+
 function duDrawHairBack(ctx, style, hc, elapsed = 0) {
   const requestedStyle = style;
+  if (DU_CANON_BACK.has(style)) { duDrawCanonHairBack(ctx, style, hc, elapsed); return; }
   const silhouette = { twilight:'bob', celestia:'princess', luna:'waves', cadance:'drills', flutter:'waves', starlight_curl:'rarity', derpy:'bob', sweetie:'twobuns', scootaloo:'dash', applebloom:'lowpony', lyra:'sidebraid', chrysalis:'long', octavia:'bun', pinkie_twin:'twintail', dash_pony:'pony', tw_pony:'pony', rapunzel:'princess', hime:'long', spacebraid:'braids', wolf:'dash', hw_witch:'waves', hw_bat:'twintail', hw_zombie:'curls', hw_vampire:'side', hw_mummy:'braids', hw_pumpkin:'pinkie' };
   style = silhouette[requestedStyle] || style;
   if (style === 'pixie') return;
@@ -881,10 +1331,13 @@ function duDrawHairBack(ctx, style, hc, elapsed = 0) {
   // Уникальные акценты у фирменных и тематических фасонов — не повторяющиеся пустые каре.
   ctx.save(); ctx.strokeStyle=hc.hi||'#fff'; ctx.fillStyle=hc.fill; ctx.lineWidth=3.2; ctx.lineCap='round';
   if (requestedStyle==='celestia' || requestedStyle==='rapunzel') {
-    ctx.beginPath();ctx.moveTo(118,168);ctx.bezierCurveTo(98,270,120,368,150,402);ctx.moveTo(242,168);ctx.bezierCurveTo(262,270,240,368,210,402);ctx.stroke();
-    if(requestedStyle==='celestia'){duFlower(ctx,136,322,9,hc.hi||'#fff','#ffe066');duFlower(ctx,224,342,8,hc.hi||'#fff','#72efdd');}
+    const sw = Math.sin((elapsed || 0) * 2.6) * 10, sw2 = Math.cos((elapsed || 0) * 2.2 + 0.5) * 8;
+    ctx.beginPath();ctx.moveTo(118,168);ctx.bezierCurveTo(98+sw*.4,270,120+sw,368,150+sw,402);ctx.moveTo(242,168);ctx.bezierCurveTo(262+sw2*.4,270,240+sw2,368,210+sw2,402);ctx.stroke();
+    if(requestedStyle==='celestia'){duFlower(ctx,136+sw*.6,322,9,hc.hi||'#fff','#ffe066');duFlower(ctx,224+sw2*.8,342,8,hc.hi||'#fff','#72efdd');}
   } else if (requestedStyle==='luna') {
-    ctx.globalAlpha=.8;for(let i=0;i<5;i++){duStarPath(ctx,132+i*24,274+(i%2)*35,6,2.7);ctx.fill();}
+    ctx.save();ctx.fillStyle='#f6fbff';ctx.shadowColor='#9be8ff';ctx.shadowBlur=8;ctx.globalAlpha=.95;
+    for(let i=0;i<7;i++){const big=i%2===0;duStarPath(ctx,124+i*19,268+(i%3)*37,big?7.2:4.6,big?2.2:1.6);ctx.fill();}
+    ctx.restore();
   } else if (requestedStyle==='cadance' || requestedStyle==='starlight_curl') {
     for(const [x,y,r] of (requestedStyle==='cadance'?[[112,186,15],[248,204,15],[120,252,12],[240,270,12]]:[[142,132,17],[150,160,10]])){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.arc(x,y,r*.58,0,Math.PI*1.65);ctx.stroke();}
   } else if (requestedStyle==='derpy' || requestedStyle==='wolf' || requestedStyle==='scootaloo') {
@@ -903,7 +1356,7 @@ function duDrawHairBack(ctx, style, hc, elapsed = 0) {
     for(let y=180;y<340;y+=24){ctx.beginPath();ctx.ellipse(234,y,11,15,.2,0,Math.PI*2);ctx.stroke();}
   } else if (requestedStyle==='dash_pony' || requestedStyle==='hw_bat') {
     ctx.beginPath();ctx.moveTo(212,108);ctx.lineTo(245,81);ctx.lineTo(230,123);ctx.lineTo(260,105);ctx.stroke();
-  } else if (requestedStyle==='flutter' || requestedStyle==='hw_witch') {
+  } else if (requestedStyle==='hw_witch') {
     ctx.beginPath();ctx.moveTo(137,112);ctx.quadraticCurveTo(91,128,122,164);ctx.quadraticCurveTo(140,178,131,198);ctx.stroke();
   } else if (requestedStyle==='hw_zombie') {
     ctx.beginPath();ctx.moveTo(120,114);ctx.lineTo(108,88);ctx.lineTo(139,107);ctx.moveTo(238,125);ctx.lineTo(254,99);ctx.lineTo(246,142);ctx.stroke();
@@ -921,6 +1374,7 @@ function duDrawHairBack(ctx, style, hc, elapsed = 0) {
 }
 
 function duDrawHairFront(ctx, style, hc, elapsed = 0) {
+  if (DU_CANON_FRONT.has(style)) { duDrawCanonHairFront(ctx, style, hc, elapsed); return; }
   const specialBang = ['celestia','luna','cadance','flutter','starlight_curl','derpy','sweetie','scootaloo','applebloom','lyra','chrysalis','octavia','pinkie_twin','dash_pony','tw_pony','rapunzel','hime','spacebraid','wolf','hw_witch','hw_bat','hw_zombie','hw_vampire','hw_mummy','hw_pumpkin'].includes(style);
   duFillStrokeHair(ctx, () => {
     ctx.beginPath();
@@ -975,32 +1429,42 @@ function duDrawHairFront(ctx, style, hc, elapsed = 0) {
 
 function duDrawArm(ctx,side,angle,elbowAngle,skin,sleeveItem){
   ctx.save();const shX=180+side*27;ctx.translate(shX,DU_SH_Y);ctx.rotate(angle);
-  const strokePart=(w,top,len,color,width)=>{
-    ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();
-    if(top){ctx.moveTo(-w,len-5);ctx.lineTo(-w,2);ctx.quadraticCurveTo(-w,-6,0,-6);ctx.quadraticCurveTo(w,-6,w,2);ctx.lineTo(w,len-5);}
-    else{ctx.moveTo(-w,-7);ctx.lineTo(-w,len-8);ctx.quadraticCurveTo(-w,len,w,len-8);ctx.lineTo(w,-7);}
-    ctx.stroke();
-  };
-  const limb=(len,sleeve,upper)=>{
-    const top=upper?-8:-9,w=7.6;
-    const grad=ctx.createLinearGradient(-w,0,w,len);grad.addColorStop(0,skin.fill);grad.addColorStop(1,skin.shade);
-    ctx.fillStyle=grad;ctx.beginPath();ctx.roundRect(-w,top,w*2,len-top,[7,7,8,8]);ctx.fill();
-    if(sleeve){ctx.fillStyle=sleeve.c1;ctx.beginPath();ctx.roundRect(-9,top-1,18,upper?len*.72+9:len*.72+8,[8,8,7,7]);ctx.fill();strokePart(9,upper,upper?len*.72+8:len*.72+8,duOutline(sleeve.c1),2.2);}
-    strokePart(w,upper,len,skin.stroke,2.3);
-  };
   const mode=sleeveItem&&sleeveItem.sleeveMode;
-  // Верхняя рука и предплечье перекрываются у локтя; общей непрерывной обводкой убираем «стык деталей».
-  limb(51,mode==='long'||mode==='short'?sleeveItem:null,true);
+  const w=8.0;
+  const grad=ctx.createLinearGradient(-w,0,w,88);grad.addColorStop(0,skin.fill);grad.addColorStop(1,skin.shade);
+  // Предплечье рисуем первым, верхняя часть руки перекрывает локоть округлым краем без шва.
+  ctx.save();ctx.translate(0,39);ctx.rotate(elbowAngle||0);
+  ctx.fillStyle=grad;ctx.beginPath();ctx.roundRect(-w,-9,w*2,57,[12,12,9,9]);ctx.fill();
+  if(mode==='long'){
+    ctx.fillStyle=sleeveItem.c1;ctx.beginPath();ctx.roundRect(-w-1.6,-10,w*2+3.2,49,[12,12,8,8]);ctx.fill();
+    ctx.strokeStyle=duOutline(sleeveItem.c1);ctx.lineWidth=2.2;ctx.lineCap='round';ctx.lineJoin='round';
+    ctx.beginPath();ctx.moveTo(-w-1.6,2);ctx.lineTo(-w-1.6,34);ctx.moveTo(w+1.6,34);ctx.lineTo(w+1.6,2);ctx.stroke();
+    ctx.fillStyle=sleeveItem.c2||'#fff';ctx.beginPath();ctx.roundRect(-w-1.6,31,w*2+3.2,6,3);ctx.fill();ctx.stroke();
+    ctx.strokeStyle=skin.stroke;ctx.lineWidth=2.3;
+    ctx.beginPath();ctx.moveTo(-w,37);ctx.lineTo(-w,43);ctx.moveTo(w,43);ctx.lineTo(w,37);ctx.stroke();
+  } else {
+    ctx.strokeStyle=skin.stroke;ctx.lineWidth=2.3;ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(-w,0);ctx.lineTo(-w,42);ctx.moveTo(w,42);ctx.lineTo(w,0);ctx.stroke();
+  }
+  ctx.fillStyle=skin.fill;ctx.strokeStyle=skin.stroke;ctx.lineWidth=2.2;
+  ctx.beginPath();ctx.ellipse(0,42,9,9.5,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+  ctx.beginPath();ctx.ellipse(-side*6,38,3,4.8,-side*.35,0,Math.PI*2);ctx.fill();ctx.stroke();
+  ctx.restore();
+  // Верхняя часть руки: без обводки по плечу и локтю, поэтому рука выглядит единой.
+  ctx.fillStyle=grad;ctx.beginPath();ctx.roundRect(-w,-8,w*2,63,[9,9,13,13]);ctx.fill();
+  if(mode==='long'||mode==='short'){
+    const end=mode==='short'?33:47;
+    ctx.fillStyle=sleeveItem.c1;ctx.beginPath();ctx.roundRect(-w-1.6,-9,w*2+3.2,end+9,[9,9,13,13]);ctx.fill();
+    ctx.strokeStyle=duOutline(sleeveItem.c1);ctx.lineWidth=2.2;ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(-w-1.6,2);ctx.lineTo(-w-1.6,end-9);ctx.moveTo(w+1.6,end-9);ctx.lineTo(w+1.6,2);ctx.stroke();
+  } else {
+    ctx.strokeStyle=skin.stroke;ctx.lineWidth=2.3;ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(-w,4);ctx.lineTo(-w,38);ctx.moveTo(w,38);ctx.lineTo(w,4);ctx.stroke();
+  }
   if(mode==='puff'){
     ctx.fillStyle=sleeveItem.puffColor||sleeveItem.c1;ctx.strokeStyle=duOutline(sleeveItem.c1);ctx.lineWidth=2.1;
     ctx.beginPath();ctx.ellipse(0,3,14,15,0,0,Math.PI*2);ctx.fill();ctx.stroke();
   }
-  ctx.translate(0,39);ctx.rotate(elbowAngle||0);
-  limb(47,mode==='long'?sleeveItem:null,false);
-  // Манжета и кисть расположены на конце предплечья и поворачиваются вместе с ним.
-  if(mode==='long'){ctx.fillStyle=sleeveItem.c2||'#fff';ctx.fillRect(-8,31,16,5);}
-  ctx.fillStyle=skin.fill;ctx.strokeStyle=skin.stroke;ctx.lineWidth=2.2;ctx.beginPath();ctx.ellipse(0,42,9,9.5,0,0,Math.PI*2);ctx.fill();ctx.stroke();
-  ctx.beginPath();ctx.ellipse(-side*6,38,3,4.8,-side*.35,0,Math.PI*2);ctx.fill();ctx.stroke();
   ctx.restore();
 }
 
@@ -1015,40 +1479,58 @@ function duDrawTorsoAndLegs(ctx, skin, pose = {}) {
   if (!pose.hideLegs) for (const side of [-1,1]) {
     const hipX=180+side*20, hipAngle=side<0?(pose.hipL||0):(pose.hipR||0), kneeAngle=side<0?(pose.legL||0):(pose.legR||0);
     ctx.save();ctx.translate(hipX,300);ctx.rotate(hipAngle);ctx.translate(-hipX,-300);
-    // Upper leg runs into the pelvis; the torso covers its top edge so there is no hip seam.
-    ctx.beginPath();ctx.moveTo(hipX-side*14,286);ctx.quadraticCurveTo(hipX+side*24,320,hipX+side*13,385);ctx.quadraticCurveTo(hipX+side*13,397,hipX,397);ctx.quadraticCurveTo(hipX-side*13,397,hipX-side*13,384);ctx.quadraticCurveTo(hipX-side*21,320,hipX-side*14,286);ctx.closePath();ctx.fill();
-    ctx.beginPath();ctx.moveTo(hipX-side*14,286);ctx.quadraticCurveTo(hipX+side*24,320,hipX+side*13,385);ctx.moveTo(hipX-side*13,384);ctx.quadraticCurveTo(hipX-side*21,320,hipX-side*14,286);ctx.stroke();
+    // Голень рисуется первой, бедро перекрывает колено округлым краем без стыка.
     ctx.save();ctx.translate(hipX,385);ctx.rotate(kneeAngle);ctx.translate(-hipX,-385);
-    ctx.beginPath();ctx.moveTo(hipX-13,374);ctx.quadraticCurveTo(hipX-11,414,hipX-10,456);ctx.quadraticCurveTo(hipX-9,468,hipX,468);ctx.quadraticCurveTo(hipX+11,468,hipX+11,456);ctx.quadraticCurveTo(hipX+11,414,hipX+13,374);ctx.closePath();ctx.fill();
-    // No stroke across the knee: only the continuous side contours and rounded foot-end.
-    ctx.beginPath();ctx.moveTo(hipX-13,374);ctx.quadraticCurveTo(hipX-11,414,hipX-10,456);ctx.quadraticCurveTo(hipX-9,468,hipX,468);ctx.moveTo(hipX+11,456);ctx.quadraticCurveTo(hipX+11,414,hipX+13,374);ctx.stroke();
-    ctx.fillStyle='rgba(220,120,150,.16)';ctx.beginPath();ctx.ellipse(hipX,385,6,3.2,0,0,Math.PI*2);ctx.fill();ctx.fillStyle=sg;
-    ctx.restore();ctx.restore();
+    ctx.beginPath();ctx.moveTo(hipX-12.6,385);ctx.quadraticCurveTo(hipX-11,414,hipX-10,456);ctx.quadraticCurveTo(hipX-9,468,hipX,468);ctx.quadraticCurveTo(hipX+11,468,hipX+11,456);ctx.quadraticCurveTo(hipX+11,414,hipX+12.6,385);ctx.closePath();ctx.fill();
+    ctx.beginPath();ctx.moveTo(hipX-12.6,391);ctx.quadraticCurveTo(hipX-11,414,hipX-10,456);ctx.quadraticCurveTo(hipX-9,468,hipX,468);ctx.moveTo(hipX+11,456);ctx.quadraticCurveTo(hipX+11,414,hipX+12.6,391);ctx.stroke();
+    ctx.restore();
+    // Верх ноги уходит в таз, торс закрывает его верхний край; обводки на плече и колене нет.
+    ctx.beginPath();ctx.moveTo(hipX-side*14,286);ctx.quadraticCurveTo(hipX+side*24,320,hipX+side*13,385);
+    if(side>0) ctx.arc(hipX,385,13,0,Math.PI,false); else ctx.arc(hipX,385,13,Math.PI,0,true);
+    ctx.quadraticCurveTo(hipX-side*21,320,hipX-side*14,286);ctx.closePath();ctx.fill();
+    ctx.beginPath();ctx.moveTo(hipX-side*14,286);ctx.quadraticCurveTo(hipX+side*24,320,hipX+side*13,385);ctx.moveTo(hipX-side*13,385);ctx.quadraticCurveTo(hipX-side*21,320,hipX-side*14,286);ctx.stroke();
+    ctx.restore();
   }
 
   // Туловище.
   ctx.beginPath();
   ctx.moveTo(152, 214); ctx.quadraticCurveTo(180, 206, 208, 214);
   ctx.bezierCurveTo(211, 238, 203, 258, 201, 276);
-  ctx.bezierCurveTo(210, 290, 213, 302, 209, 314);
-  ctx.quadraticCurveTo(180, 326, 151, 314);
-  ctx.bezierCurveTo(147, 302, 150, 290, 159, 276);
+  if (pose.hideLegs) {
+    // Под длинными штанами таз не рисуем: иначе кожа выступает между штанинами.
+    ctx.quadraticCurveTo(180, 287, 159, 276);
+  } else {
+    ctx.bezierCurveTo(210, 290, 213, 302, 209, 314);
+    ctx.quadraticCurveTo(180, 326, 151, 314);
+    ctx.bezierCurveTo(147, 302, 150, 290, 159, 276);
+  }
   ctx.bezierCurveTo(157, 258, 149, 238, 152, 214);
   ctx.closePath(); ctx.fill(); ctx.stroke();
 
-  // Аккуратная базовая белая маечка и шортики.
-  ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#e3b8d8'; ctx.lineWidth = 1.9;
-  ctx.beginPath();
-  ctx.moveTo(157, 214); ctx.lineTo(164, 214); ctx.quadraticCurveTo(180, 228, 196, 214); ctx.lineTo(203, 214);
-  ctx.lineTo(199, 280); ctx.quadraticCurveTo(180, 284, 161, 280); ctx.closePath(); ctx.fill();
+  // Базовые белые трусики по размеру: верх под маечкой, бока плавно по бёдрам,
+  // округлый вырез между ног. Рисуем их первыми, чтобы маечка аккуратно легла сверху.
   if (!pose.hideLegs) {
-    // Белые участки — продолжение силуэта тела, без отдельного контура и выступающих краёв.
+    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#e3b8d8'; ctx.lineWidth = 1.9; ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.moveTo(153, 280); ctx.quadraticCurveTo(180, 286, 207, 280);
-    ctx.quadraticCurveTo(218, 301, 214, 322); ctx.lineTo(184, 322);
-    ctx.lineTo(180, 312); ctx.lineTo(176, 322); ctx.lineTo(146, 322);
-    ctx.quadraticCurveTo(142, 301, 153, 280); ctx.closePath(); ctx.fill();
+    ctx.moveTo(158, 272); ctx.lineTo(202, 272);
+    ctx.bezierCurveTo(207, 283, 211, 296, 212, 306);
+    ctx.bezierCurveTo(212.5, 313, 208, 318, 201, 321);
+    ctx.quadraticCurveTo(194, 324, 188, 322);
+    ctx.quadraticCurveTo(183, 320, 180, 326);
+    ctx.quadraticCurveTo(177, 320, 172, 322);
+    ctx.quadraticCurveTo(166, 324, 159, 321);
+    ctx.bezierCurveTo(152, 318, 147.5, 313, 148, 306);
+    ctx.bezierCurveTo(149, 296, 153, 283, 158, 272);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
   }
+  // Базовая белая маечка: сидит точно по силуэту, без зазоров и выступов.
+  ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#e3b8d8'; ctx.lineWidth = 1.9; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(152, 214); ctx.lineTo(164, 214); ctx.quadraticCurveTo(180, 228, 196, 214); ctx.lineTo(208, 214);
+  ctx.bezierCurveTo(211, 235, 204, 256, 202, 274);
+  ctx.quadraticCurveTo(180, 282, 158, 274);
+  ctx.bezierCurveTo(156, 256, 149, 235, 152, 214);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
 
   // Шея + мягкая тень под подбородком.
   ctx.fillStyle = skin.fill; ctx.strokeStyle = skin.stroke; ctx.lineWidth = 2.4;
@@ -1263,17 +1745,17 @@ function duDrawShoes(ctx, item, pose = {}) {
       ctx.beginPath(); ctx.roundRect(cx - 17, 471, 34, 7, 3); ctx.fill(); ctx.stroke();
       ctx.fillStyle = item.c3; ctx.fillRect(cx - 7, 454, 14, 4);
     } else if(item.style==='chunky'){
-      ctx.beginPath();ctx.roundRect(cx-17,446,34,32,10);ctx.fill();ctx.stroke();ctx.fillStyle=item.c2;ctx.beginPath();ctx.roundRect(cx-19,469,38,9,4);ctx.fill();ctx.stroke();ctx.fillStyle=item.c3;ctx.fillRect(cx-7,453,14,4);
+      ctx.beginPath();ctx.roundRect(cx-17,446,34,32,10);ctx.fill();fillMaybeRb(cx-18,446,36,32);ctx.stroke();ctx.fillStyle=item.c2;ctx.beginPath();ctx.roundRect(cx-19,469,38,9,4);ctx.fill();ctx.stroke();ctx.fillStyle=item.c3;ctx.fillRect(cx-7,453,14,4);
     } else if(item.style==='laceboot'){
       // Короткий ботинок: отдельный голенищный верх, округлый носок и отчётливая подошва.
-      ctx.beginPath();ctx.roundRect(cx-13,432,26,34,[7,7,3,3]);ctx.fill();ctx.stroke();
+      ctx.beginPath();ctx.roundRect(cx-13,432,26,34,[7,7,3,3]);ctx.fill();fillMaybeRb(cx-14,432,28,34);ctx.stroke();
       ctx.beginPath();ctx.ellipse(cx,466,17,9,0,0,Math.PI*2);ctx.fill();ctx.stroke();
       ctx.fillStyle=item.c2;ctx.beginPath();ctx.roundRect(cx-17,471,34,6,3);ctx.fill();ctx.stroke();
       ctx.strokeStyle=item.c3||item.c2;ctx.lineWidth=2;
       for(let y=439;y<461;y+=6){ctx.beginPath();ctx.moveTo(cx-5,y);ctx.lineTo(cx+5,y+4);ctx.moveTo(cx+5,y);ctx.lineTo(cx-5,y+4);ctx.stroke();}
     } else if (item.style === 'boots' || item.style === 'cowboy') {
       // Сапоги имеют видимое голенище и выступающий ботиночный носок поверх носков.
-      ctx.beginPath();ctx.roundRect(cx-13,418,26,42,[7,7,2,2]);ctx.fill();ctx.stroke();
+      ctx.beginPath();ctx.roundRect(cx-13,418,26,42,[7,7,2,2]);ctx.fill();fillMaybeRb(cx-14,418,28,42);ctx.stroke();
       ctx.beginPath();ctx.ellipse(cx,463,17,11,0,0,Math.PI*2);ctx.fill();ctx.stroke();
       ctx.fillStyle=item.c2;ctx.beginPath();ctx.roundRect(cx-17,471,34,6,3);ctx.fill();ctx.stroke();
       ctx.fillStyle=item.c3||item.c2;
@@ -1315,29 +1797,126 @@ function duDrawShoes(ctx, item, pose = {}) {
 // ======================== НИЗ / ВЕРХ / ПЛАТЬЯ ========================
 
 function duDrawAnimatedPants(ctx,item,pose={}){
-  ctx.save();const st=duOutline(item.c1);ctx.lineWidth=2.25;ctx.lineJoin='round';
-  // Two softly tapered trouser tubes: a narrow root under the waistband, fuller mid-thigh,
-  // and a clean, overlapped knee. Their top width matches the waistband to avoid a hip step.
-  const upper=(px)=>{ctx.beginPath();ctx.moveTo(px-7,273);ctx.bezierCurveTo(px-17,292,px-18,346,px-13,385);ctx.quadraticCurveTo(px-13,397,px,397);ctx.quadraticCurveTo(px+13,397,px+13,385);ctx.bezierCurveTo(px+18,346,px+17,292,px+7,273);ctx.closePath();};
-  const lower=(px)=>{const flare=item.style==='flarepn'?4:0;ctx.beginPath();ctx.moveTo(px-12,372);ctx.bezierCurveTo(px-12,410,px-13-flare,438,px-14-flare,456);ctx.lineTo(px+14+flare,456);ctx.bezierCurveTo(px+13+flare,438,px+12,410,px+12,372);ctx.closePath();};
-  // Narrow crotch gusset joins the roots without a broad hip block or visible seam.
-  const gusset=()=>{ctx.beginPath();ctx.moveTo(153,272);ctx.lineTo(207,272);ctx.lineTo(186,324);ctx.quadraticCurveTo(180,332,174,324);ctx.closePath();};
-  ctx.fillStyle=item.c1;gusset();ctx.fill();ctx.save();gusset();ctx.clip();duDrawPattern(ctx,item.pattern,150,270,60,68,item.c2,item.c3);ctx.restore();
-  for(const side of [-1,1]){
-    const px=180+side*20,hip=side<0?(pose.hipL||0):(pose.hipR||0),knee=side<0?(pose.legL||0):(pose.legR||0);
-    ctx.save();ctx.translate(px,300);ctx.rotate(hip);ctx.translate(-px,-300);
-    ctx.fillStyle=item.c1;ctx.strokeStyle=st;upper(px);ctx.fill();
-    ctx.save();upper(px);ctx.clip();duDrawPattern(ctx,item.pattern,px-21,273,42,128,item.c2,item.c3);ctx.restore();
-    // Side contours only; overlapping fills hide the segment edges at both joints.
-    ctx.beginPath();ctx.moveTo(px-7,273);ctx.bezierCurveTo(px-17,292,px-18,346,px-13,385);ctx.moveTo(px+13,385);ctx.bezierCurveTo(px+18,346,px+17,292,px+7,273);ctx.stroke();
-    ctx.save();ctx.translate(px,385);ctx.rotate(knee);ctx.translate(-px,-385);
-    ctx.fillStyle=item.c1;ctx.strokeStyle=st;lower(px);ctx.fill();ctx.save();lower(px);ctx.clip();duDrawPattern(ctx,item.pattern,px-21,372,42,88,item.c2,item.c3);ctx.restore();
-    const flare=item.style==='flarepn'?4:0;ctx.beginPath();ctx.moveTo(px-12,372);ctx.bezierCurveTo(px-12,410,px-13-flare,438,px-14-flare,456);ctx.moveTo(px+14+flare,456);ctx.bezierCurveTo(px+13+flare,438,px+12,410,px+12,372);ctx.stroke();
-    if(item.style==='joggers'){ctx.fillStyle=item.c2;ctx.beginPath();ctx.roundRect(px-14,447,28,8,4);ctx.fill();ctx.stroke();}
-    if(item.id==='bt_job_fire'){ctx.strokeStyle='#f4d244';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(px-12,394);ctx.lineTo(px+12,394);ctx.moveTo(px-12,407);ctx.lineTo(px+12,407);ctx.stroke();ctx.strokeStyle='#fff2bf';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(px-12,391);ctx.lineTo(px+12,391);ctx.stroke();}
-    ctx.restore();ctx.restore();
+  ctx.save();const st=duOutline(item.c1);ctx.lineJoin='round';ctx.lineCap='round';
+  const isShorts=item.style==='shorts'||item.style==='bermuda';
+  const flare=item.style==='flarepn'?4:(item.style==='joggers'?-1:0);
+  // Геометрия построена на круглых шарнирах: бедро и голень — «капсулы» вокруг
+  // тазобедренного и коленного суставов. Боковые края штанины касаются тех же кругов,
+  // что и таз, поэтому при любом повороте ноги наружный контур переходит плавно, без
+  // ступенек. Радиус бедра у брюк равен радиусу колена — штанина идёт ровной трубкой,
+  // без выпуклости на тазу, а бок таза подходит к кругу бедра по касательной.
+  // Шорты устроены так же, только без голени: короткая штанина вращается вокруг
+  // того же бедренного шарнира.
+  const HIP_Y=300,KNEE_Y=385,HIP_R=isShorts?15.5:13,KNEE_R=13,ANKLE_Y=450,HEM_Y=455;
+  const HIP_X=20;
+  const ankleR=14+flare;
+  const SHORTS_HEM=item.style==='bermuda'?367:339,SHORTS_R=16;
+  const D=Math.PI/180;
+  // Касательная от угла талии (207,270) к кругу бедра: бок таза без «наплыва».
+  const wD=Math.hypot(7,HIP_Y-270),tanA=Math.atan2(270-HIP_Y,7)+Math.acos(HIP_R/wD);
+  const tanX=200+HIP_R*Math.cos(tanA),tanY=HIP_Y+HIP_R*Math.sin(tanA);
+  const lowX=200+HIP_R*Math.cos(38*D),lowY=HIP_Y+HIP_R*Math.sin(38*D);
+  const shortGeom=(p,px)=>{
+    p.moveTo(px+HIP_R,HIP_Y);
+    p.lineTo(px+SHORTS_R,SHORTS_HEM-3);
+    p.quadraticCurveTo(px+SHORTS_R,SHORTS_HEM,px+SHORTS_R-3.5,SHORTS_HEM);
+    p.lineTo(px-SHORTS_R+3.5,SHORTS_HEM);
+    p.quadraticCurveTo(px-SHORTS_R,SHORTS_HEM,px-SHORTS_R,SHORTS_HEM-3);
+    p.lineTo(px-HIP_R,HIP_Y);
+    p.arc(px,HIP_Y,HIP_R,Math.PI,Math.PI*2,false);
+    p.closePath();
+  };
+  const thighGeom=(p,px)=>{
+    p.moveTo(px+HIP_R,HIP_Y);
+    p.lineTo(px+KNEE_R,KNEE_Y);
+    p.arc(px,KNEE_Y,KNEE_R,0,Math.PI,false);
+    p.lineTo(px-HIP_R,HIP_Y);
+    p.arc(px,HIP_Y,HIP_R,Math.PI,Math.PI*2,false);
+    p.closePath();
+  };
+  const calfGeom=(p,px)=>{
+    p.moveTo(px+KNEE_R,KNEE_Y);
+    p.lineTo(px+ankleR,ANKLE_Y);
+    p.quadraticCurveTo(px+ankleR,HEM_Y-1.4,px+ankleR-4.5,HEM_Y);
+    p.lineTo(px-ankleR+4.5,HEM_Y);
+    p.quadraticCurveTo(px-ankleR,HEM_Y-1.4,px-ankleR,ANKLE_Y);
+    p.lineTo(px-KNEE_R,KNEE_Y);
+    p.arc(px,KNEE_Y,KNEE_R,Math.PI,Math.PI*2,false);
+    p.closePath();
+  };
+  // Таз: талия, ровный бок по касательной, округлые бёдра по тем же кругам радиусом
+  // HIP_R, мягкая чаша между ног.
+  const tracePelvis=()=>{
+    ctx.moveTo(153,270);ctx.lineTo(207,270);ctx.lineTo(tanX,tanY);
+    ctx.arc(200,HIP_Y,HIP_R,tanA,38*D,false);
+    // Округлая выемка между ног уходит ВВЕРХ, в таз: центр арки чуть выше её краёв,
+    // поэтому пах не выпирает вниз между штанинами и не тянется щелью до пояса.
+    ctx.bezierCurveTo(lowX-5,lowY+4,192,314,187,314);
+    ctx.bezierCurveTo(186.2,309.5,183.5,307.5,180,307.5);
+    ctx.bezierCurveTo(176.5,307.5,173.8,309.5,173,314);
+    ctx.bezierCurveTo(168,314,360-lowX+5,lowY+4,360-lowX,lowY);
+    ctx.arc(160,HIP_Y,HIP_R,142*D,Math.PI-tanA,false);
+    ctx.lineTo(153,270);
+    ctx.closePath();
+  };
+  const withHip=(side,fn)=>{
+    const px=180+side*HIP_X,hip=side<0?(pose.hipL||0):(pose.hipR||0);
+    ctx.save();ctx.translate(px,HIP_Y);ctx.rotate(hip);ctx.translate(-px,-HIP_Y);fn(px,side);ctx.restore();
+  };
+  const withKnee=(side,fn)=>{
+    const px=180+side*HIP_X,knee=side<0?(pose.legL||0):(pose.legR||0);
+    ctx.save();ctx.translate(px,KNEE_Y);ctx.rotate(knee);ctx.translate(-px,-KNEE_Y);fn(px,side);ctx.restore();
+  };
+  const pat=item.pattern, hasPat=pat&&pat!=='none'&&pat!=='lace'&&pat!=='bow';
+  const drawPat=()=>duDrawPattern(ctx,pat,139,272,82,190,item.c2,item.c3);
+  const pelvisPath=()=>{ctx.beginPath();tracePelvis();};
+  // 1. Обводка. Сначала рисуем один толстый контур для всех частей таза и штанин.
+  // Потом заливка ложится поверх и закрывает внутренние стыки. Поэтому внешний край
+  // везде одной толщины: на боку, в паху, на колене и на манжете, без ступенек.
+  const OUT_W=9.2;
+  ctx.save();ctx.strokeStyle=st;ctx.lineWidth=OUT_W;ctx.lineJoin='round';ctx.lineCap='round';
+  ctx.save();ctx.beginPath();ctx.rect(40,270,280,480);ctx.clip();pelvisPath();ctx.stroke();ctx.restore();
+  for(const side of [-1,1]) withHip(side,()=>{
+    const px=180+side*HIP_X;
+    if(isShorts){ctx.beginPath();shortGeom(ctx,px);ctx.stroke();}
+    else{
+      ctx.beginPath();thighGeom(ctx,px);ctx.stroke();
+      withKnee(side,()=>{ctx.beginPath();calfGeom(ctx,px);ctx.stroke();});
+    }
+  });
+  ctx.restore();
+  // 2. Заливка и узор поверх обводки. Левая нога рисуется первой, правая ложится
+  // поверх неё: в танце передняя нога полностью закрывает заднюю.
+  ctx.fillStyle=item.c1;pelvisPath();ctx.fill();
+  if(hasPat){ctx.save();pelvisPath();ctx.clip();drawPat();ctx.restore();}
+  for(const side of [-1,1]) withHip(side,()=>{
+    const px=180+side*HIP_X;
+    ctx.fillStyle=item.c1;
+    if(isShorts){
+      ctx.beginPath();shortGeom(ctx,px);ctx.fill();
+      if(hasPat){ctx.save();ctx.beginPath();shortGeom(ctx,px);ctx.clip();drawPat();ctx.restore();}
+    }else{
+      ctx.beginPath();thighGeom(ctx,px);ctx.fill();
+      if(hasPat){ctx.save();ctx.beginPath();thighGeom(ctx,px);ctx.clip();drawPat();ctx.restore();}
+      withKnee(side,()=>{
+        ctx.beginPath();calfGeom(ctx,px);ctx.fill();
+        if(hasPat){ctx.save();ctx.beginPath();calfGeom(ctx,px);ctx.clip();drawPat();ctx.restore();}
+      });
+    }
+  });
+  // 3. Детали на штанинах: манжеты, светоотражающие полосы.
+  if(!isShorts&&(item.style==='joggers'||item.id==='bt_job_fire')){
+    for(const side of [-1,1]) withHip(side,()=>{
+      const px=180+side*HIP_X;
+      withKnee(side,()=>{
+        ctx.save();ctx.beginPath();calfGeom(ctx,px);ctx.clip();
+        if(item.style==='joggers'){ctx.fillStyle=item.c2;ctx.strokeStyle=st;ctx.lineWidth=2.25;ctx.beginPath();ctx.roundRect(px-ankleR-1,HEM_Y-11,ankleR*2+2,12,[2,2,5,5]);ctx.fill();ctx.stroke();}
+        if(item.id==='bt_job_fire'){ctx.strokeStyle='#f4d244';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(px-16,395);ctx.lineTo(px+16,395);ctx.moveTo(px-16,408);ctx.lineTo(px+16,408);ctx.stroke();ctx.strokeStyle='#fff2bf';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(px-16,392);ctx.lineTo(px+16,392);ctx.stroke();}
+        ctx.restore();
+      });
+    });
   }
-  ctx.fillStyle=item.c2;ctx.strokeStyle=st;ctx.beginPath();ctx.roundRect(153,271,54,10,4);ctx.fill();ctx.stroke();
+  ctx.fillStyle=item.c2;ctx.strokeStyle=st;ctx.lineWidth=2.25;ctx.beginPath();ctx.roundRect(153,271,54,10,4);ctx.fill();ctx.stroke();
   if(item.style==='overalls'){ctx.fillStyle=item.c1;ctx.beginPath();ctx.roundRect(158,222,44,55,7);ctx.fill();ctx.stroke();duDrawPattern(ctx,item.pattern,159,226,42,48,item.c2,item.c3);}
   ctx.restore();
 }
@@ -1350,7 +1929,7 @@ function duDrawOverallStraps(ctx,item){
 }
 
 function duDrawBottom(ctx, item, pose = {}) {
-  if (['jeans','pants','joggers','leggings','flarepn','overalls'].includes(item.style)) {
+  if (['jeans','pants','joggers','leggings','flarepn','overalls','shorts','bermuda'].includes(item.style)) {
     duDrawAnimatedPants(ctx,item,pose); return;
   }
   ctx.save();
@@ -1365,13 +1944,6 @@ function duDrawBottom(ctx, item, pose = {}) {
       ctx.quadraticCurveTo(180 + spread + 4, (274 + botY) * 0.5, 180 + spread, botY);
       ctx.quadraticCurveTo(180, botY + 12, 180 - spread, botY);
       ctx.quadraticCurveTo(180 - spread - 4, (274 + botY) * 0.5, 155, 274);
-    } else if (item.style === 'shorts' || item.style === 'bermuda') {
-      const hemY = item.style === 'bermuda' ? 366 : 336;
-      // Повышенная ширина по бёдрам закрывает контур тела по бокам; мягкие изгибы вместо узкого прямоугольника.
-      ctx.moveTo(145, 274); ctx.quadraticCurveTo(180, 282, 215, 274);
-      ctx.quadraticCurveTo(226, 305, 228, hemY);
-      ctx.lineTo(185, hemY); ctx.lineTo(180, hemY - 20); ctx.lineTo(175, hemY);
-      ctx.lineTo(132, hemY); ctx.quadraticCurveTo(134, 305, 145, 274);
     } else {
       const hemW = item.style === 'flarepn' ? 19 : item.style === 'joggers' ? 13 : item.style === 'leggings' ? 10 : 14;
       ctx.moveTo(155, 274); ctx.lineTo(205, 274);
@@ -1565,6 +2137,11 @@ function duDrawDressBody(ctx, item, withStaticSleeves = false) {
 
 // ======================== ШЛЯПКИ / УШКИ / КОРОНЫ ========================
 
+function duRainbowHatFill(ctx, item) {
+  if (item.pattern !== 'rainbow') return;
+  ctx.save(); ctx.clip(); duDrawPattern(ctx, 'rainbow_v', 126, 28, 108, 88); ctx.restore();
+}
+
 function duDrawHat(ctx, item) {
   ctx.save();
   const st = duOutline(item.c1);
@@ -1575,7 +2152,7 @@ function duDrawHat(ctx, item) {
     ctx.beginPath();
     if (item.style === 'sunhat') ctx.arc(180, 102, 42, Math.PI, 0);
     else { ctx.moveTo(142, 102); ctx.quadraticCurveTo(154, 56, 180, 70); ctx.quadraticCurveTo(206, 56, 218, 102); }
-    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.closePath(); ctx.fill(); duRainbowHatFill(ctx, item); ctx.stroke();
     ctx.fillStyle = item.c2; ctx.beginPath(); ctx.roundRect(138, 92, 84, 11, 5); ctx.fill(); ctx.stroke();
     if (item.style === 'sunhat') duBow(ctx, 212, 96, 10, item.c3, item.c2);
   } else if (item.style === 'crown' || item.style === 'tiara') {
@@ -1590,7 +2167,7 @@ function duDrawHat(ctx, item) {
     ctx.beginPath(); ctx.arc(203, 88, 4, 0, Math.PI * 2); ctx.fill();
   } else if (item.style === 'party') {
     ctx.fillStyle = item.c1; ctx.strokeStyle = st;
-    ctx.beginPath(); ctx.moveTo(150, 96); ctx.lineTo(180, 34); ctx.lineTo(210, 96); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(150, 96); ctx.lineTo(180, 34); ctx.lineTo(210, 96); ctx.closePath(); ctx.fill(); duRainbowHatFill(ctx, item); ctx.stroke();
     ctx.fillStyle = item.c2;
     for (const [px, py] of [[170, 82], [188, 84], [179, 64]]) { ctx.beginPath(); ctx.arc(px, py, 4.5, 0, Math.PI * 2); ctx.fill(); }
     ctx.fillStyle = item.c3; ctx.beginPath(); ctx.arc(180, 32, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -1631,7 +2208,7 @@ function duDrawHat(ctx, item) {
     ctx.beginPath(); ctx.ellipse(198, 104, 42, 11, 0.1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   } else if (item.style === 'beanie') {
     ctx.fillStyle = item.c1; ctx.strokeStyle = st;
-    ctx.beginPath(); ctx.arc(180, 104, 48, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(180, 104, 48, Math.PI, 0); ctx.closePath(); ctx.fill(); duRainbowHatFill(ctx, item); ctx.stroke();
     ctx.fillStyle = item.c2; ctx.beginPath(); ctx.roundRect(130, 94, 100, 14, 6); ctx.fill(); ctx.stroke();
     ctx.fillStyle = item.c3; ctx.beginPath(); ctx.arc(180, 52, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   } else if (item.style === 'floral') {
@@ -1679,11 +2256,11 @@ function duDrawHat(ctx, item) {
     duStarPath(ctx, 178, 78, 11, 5); ctx.fillStyle = item.c2; ctx.fill();
   } else if(item.style==='bigbow'||item.style==='clipstar'){
     const y=item.style==='bigbow'?88:94;ctx.fillStyle=item.c1;ctx.strokeStyle=st;ctx.lineWidth=3;
-    ctx.beginPath();ctx.moveTo(180,y);ctx.quadraticCurveTo(137,y-42,134,y-10);ctx.quadraticCurveTo(142,y+16,180,y);ctx.quadraticCurveTo(218,y+16,226,y-10);ctx.quadraticCurveTo(223,y-42,180,y);ctx.fill();ctx.stroke();ctx.fillStyle=item.c2;ctx.beginPath();ctx.arc(180,y,8,0,Math.PI*2);ctx.fill();ctx.stroke();if(item.style==='clipstar'){duStarPath(ctx,213,72,9,4);ctx.fillStyle=item.c3;ctx.fill();}
+    ctx.beginPath();ctx.moveTo(180,y);ctx.quadraticCurveTo(137,y-42,134,y-10);ctx.quadraticCurveTo(142,y+16,180,y);ctx.quadraticCurveTo(218,y+16,226,y-10);ctx.quadraticCurveTo(223,y-42,180,y);ctx.fill();duRainbowHatFill(ctx,item);ctx.stroke();ctx.fillStyle=item.c2;ctx.beginPath();ctx.arc(180,y,8,0,Math.PI*2);ctx.fill();ctx.stroke();if(item.style==='clipstar'){duStarPath(ctx,213,72,9,4);ctx.fillStyle=item.c3;ctx.fill();}
   } else if(item.style==='bucket'||item.style==='beret'){
-    ctx.fillStyle=item.c1;ctx.strokeStyle=st;ctx.lineWidth=2.5;ctx.beginPath();if(item.style==='bucket'){ctx.moveTo(139,62);ctx.quadraticCurveTo(180,44,221,62);ctx.lineTo(212,98);ctx.quadraticCurveTo(180,108,148,98);ctx.closePath();}else{ctx.ellipse(180,83,45,21,-.1,Math.PI,Math.PI*2);ctx.quadraticCurveTo(218,100,180,101);ctx.closePath();}ctx.fill();ctx.stroke();ctx.fillStyle=item.c2;ctx.beginPath();ctx.ellipse(180,99,52,10,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.fillStyle=item.c1;ctx.strokeStyle=st;ctx.lineWidth=2.5;ctx.beginPath();if(item.style==='bucket'){ctx.moveTo(139,62);ctx.quadraticCurveTo(180,44,221,62);ctx.lineTo(212,98);ctx.quadraticCurveTo(180,108,148,98);ctx.closePath();}else{ctx.ellipse(180,83,45,21,-.1,Math.PI,Math.PI*2);ctx.quadraticCurveTo(218,100,180,101);ctx.closePath();}ctx.fill();duRainbowHatFill(ctx,item);ctx.stroke();ctx.fillStyle=item.c2;ctx.beginPath();ctx.ellipse(180,99,52,10,0,0,Math.PI*2);ctx.fill();ctx.stroke();
   } else if(item.style==='cathp'){
-    ctx.fillStyle=item.c1;ctx.strokeStyle=st;ctx.lineWidth=3;ctx.beginPath();ctx.arc(180,85,43,Math.PI,0);ctx.lineTo(223,98);ctx.quadraticCurveTo(180,110,137,98);ctx.closePath();ctx.fill();ctx.stroke();for(const x of [148,212]){ctx.beginPath();ctx.moveTo(x,82);ctx.lineTo(x-8,52);ctx.lineTo(x+5,76);ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle=item.c2;ctx.beginPath();ctx.moveTo(x-2,77);ctx.lineTo(x-6,63);ctx.lineTo(x+1,76);ctx.fill();ctx.fillStyle=item.c1;}
+    ctx.fillStyle=item.c1;ctx.strokeStyle=st;ctx.lineWidth=3;ctx.beginPath();ctx.arc(180,85,43,Math.PI,0);ctx.lineTo(223,98);ctx.quadraticCurveTo(180,110,137,98);ctx.closePath();ctx.fill();duRainbowHatFill(ctx,item);ctx.stroke();for(const x of [148,212]){ctx.beginPath();ctx.moveTo(x,82);ctx.lineTo(x-8,52);ctx.lineTo(x+5,76);ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle=item.c2;ctx.beginPath();ctx.moveTo(x-2,77);ctx.lineTo(x-6,63);ctx.lineTo(x+1,76);ctx.fill();ctx.fillStyle=item.c1;}
   } else if(item.style==='veil'){
     ctx.fillStyle=item.c1;ctx.strokeStyle=st;ctx.lineWidth=2.5;ctx.beginPath();ctx.ellipse(180,83,46,14,0,Math.PI,Math.PI*2);ctx.fill();ctx.stroke();ctx.strokeStyle=item.c2;ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(140,86);ctx.quadraticCurveTo(130,125,148,154);ctx.moveTo(220,86);ctx.quadraticCurveTo(230,125,212,154);ctx.quadraticCurveTo(180,164,148,154);ctx.stroke();
   } else if(item.style==='witch'){
@@ -1691,11 +2268,11 @@ function duDrawHat(ctx, item) {
   } else if(['trapper','ushanka','earmuffs'].includes(item.style)){
     ctx.fillStyle=item.c1;ctx.strokeStyle=st;ctx.lineWidth=2.5;
     if(item.style==='earmuffs'){ctx.strokeStyle=item.c1;ctx.lineWidth=10;ctx.beginPath();ctx.arc(180,133,47,Math.PI*1.12,Math.PI*1.88);ctx.stroke();for(const x of [133,227]){ctx.fillStyle=item.c2;ctx.beginPath();ctx.arc(x,133,13,0,Math.PI*2);ctx.fill();ctx.strokeStyle=st;ctx.stroke();ctx.fillStyle=item.c3;ctx.beginPath();ctx.arc(x,133,5,0,Math.PI*2);ctx.fill();}}
-    else{ctx.beginPath();ctx.arc(180,94,46,Math.PI,0);ctx.lineTo(226,97);ctx.quadraticCurveTo(180,111,134,97);ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle=item.c2;ctx.beginPath();ctx.roundRect(137,92,86,12,6);ctx.fill();ctx.stroke();if(item.style==='ushanka'){for(const x of [137,211]){ctx.fillStyle=item.c1;ctx.beginPath();ctx.roundRect(x,83,16,37,7);ctx.fill();ctx.stroke();ctx.fillStyle=item.c2;ctx.beginPath();ctx.roundRect(x+2,92,12,18,5);ctx.fill();}}else{ctx.fillStyle=item.c3;ctx.beginPath();ctx.arc(180,47,12,0,Math.PI*2);ctx.fill();ctx.stroke();}}
+    else{ctx.beginPath();ctx.arc(180,94,46,Math.PI,0);ctx.lineTo(226,97);ctx.quadraticCurveTo(180,111,134,97);ctx.closePath();ctx.fill();duRainbowHatFill(ctx,item);ctx.stroke();ctx.fillStyle=item.c2;ctx.beginPath();ctx.roundRect(137,92,86,12,6);ctx.fill();ctx.stroke();if(item.style==='ushanka'){for(const x of [137,211]){ctx.fillStyle=item.c1;ctx.beginPath();ctx.roundRect(x,83,16,37,7);ctx.fill();ctx.stroke();ctx.fillStyle=item.c2;ctx.beginPath();ctx.roundRect(x+2,92,12,18,5);ctx.fill();}}else{ctx.fillStyle=item.c3;ctx.beginPath();ctx.arc(180,47,12,0,Math.PI*2);ctx.fill();ctx.stroke();}}
   } else if(item.style==='pombeanie'){
-    ctx.fillStyle=item.c1;ctx.strokeStyle=st;ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(180,100,48,Math.PI,0);ctx.lineTo(228,101);ctx.quadraticCurveTo(180,115,132,101);ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle=item.c2;ctx.beginPath();ctx.roundRect(132,94,96,14,7);ctx.fill();ctx.stroke();ctx.fillStyle=item.c3;for(const [x,y,r] of [[180,43,13],[169,49,8],[191,49,8]]){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();ctx.stroke();}
+    ctx.fillStyle=item.c1;ctx.strokeStyle=st;ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(180,100,48,Math.PI,0);ctx.lineTo(228,101);ctx.quadraticCurveTo(180,115,132,101);ctx.closePath();ctx.fill();duRainbowHatFill(ctx,item);ctx.stroke();ctx.fillStyle=item.c2;ctx.beginPath();ctx.roundRect(132,94,96,14,7);ctx.fill();ctx.stroke();ctx.fillStyle=item.c3;for(const [x,y,r] of [[180,43,13],[169,49,8],[191,49,8]]){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();ctx.stroke();}
   } else if(item.style==='winterberet'){
-    ctx.fillStyle=item.c1;ctx.strokeStyle=st;ctx.lineWidth=2.5;ctx.beginPath();ctx.ellipse(180,85,48,25,-.1,Math.PI,Math.PI*2);ctx.quadraticCurveTo(226,109,180,108);ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle=item.c2;duFlower(ctx,203,77,9,item.c2,item.c3);
+    ctx.fillStyle=item.c1;ctx.strokeStyle=st;ctx.lineWidth=2.5;ctx.beginPath();ctx.ellipse(180,85,48,25,-.1,Math.PI,Math.PI*2);ctx.quadraticCurveTo(226,109,180,108);ctx.closePath();ctx.fill();duRainbowHatFill(ctx,item);ctx.stroke();ctx.fillStyle=item.c2;duFlower(ctx,203,77,9,item.c2,item.c3);
   } else if(item.style==='nursecap'){
     ctx.fillStyle=item.c1;ctx.strokeStyle=st;ctx.lineWidth=2.6;ctx.beginPath();ctx.moveTo(141,97);ctx.quadraticCurveTo(145,65,180,62);ctx.quadraticCurveTo(215,65,219,97);ctx.quadraticCurveTo(180,109,141,97);ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle=item.c2;ctx.fillRect(176,73,8,22);ctx.fillRect(169,80,22,8);ctx.fillStyle=item.c3;ctx.beginPath();ctx.ellipse(180,99,48,8,0,0,Math.PI*2);ctx.fill();ctx.stroke();
   } else if(item.style==='policecap'||item.style==='pilotcap'){
@@ -1724,8 +2301,15 @@ function duDrawBag(ctx, item, handX = 233, handY = 303) {
   ctx.save();
   ctx.translate(handX + 8, handY + 26);
   const st = duOutline(item.c1);
+  // Ручка крепится к сумочке: её концы входят внутрь корпуса и скрыты под ним.
+  const handleAnchors = {
+    butterfly: [8, -1], flower: [8, -2], cloud: [9, -5], sun: [8, 0], star: [7, 1],
+    heart: [10, -4], potion: [8, -10], coffin: [7, -12], diamond: [8, -1], bat: [8, -6],
+    book: [15, -7], cassette: [14, -9], mail: [14, -7], pumpkin: [6, -6],
+  };
+  const [hw, hy] = handleAnchors[item.style] || [12, -6];
   ctx.strokeStyle = item.c3 || st; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.arc(-4, -18, 13, Math.PI, 0); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-hw, hy); ctx.quadraticCurveTo(0, -36, hw, hy); ctx.stroke();
   ctx.fillStyle = item.c1; ctx.strokeStyle = st; ctx.lineWidth = 2.3;
   const maybeRb = () => {
     if (item.pattern !== 'rainbow') return;
@@ -1746,10 +2330,10 @@ function duDrawBag(ctx, item, handX = 233, handY = 303) {
     for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
     ctx.beginPath(); ctx.roundRect(-16, 4, 32, 13, 6); ctx.fill();
   } else if (item.style === 'sun') {
-    ctx.fillStyle = item.c1; duStarPath(ctx, 0, 5, 22, 13, 10); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = item.c1; duStarPath(ctx, 0, 5, 22, 13, 10); ctx.fill(); maybeRb(); ctx.stroke();
     ctx.fillStyle = item.c2; ctx.beginPath(); ctx.arc(0, 5, 9, 0, Math.PI * 2); ctx.fill();
   } else if (item.style === 'moon') {
-    ctx.beginPath(); ctx.arc(0, 5, 19, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 5, 19, 0, Math.PI * 2); ctx.fill(); maybeRb(); ctx.stroke();
     duCrescent(ctx, -2, 5, 10, item.c3 || '#ffe066');
   } else if (item.style === 'mail') {
     ctx.beginPath(); ctx.roundRect(-21, -12, 42, 30, 6); ctx.fill(); ctx.stroke();
@@ -1759,15 +2343,15 @@ function duDrawBag(ctx, item, handX = 233, handY = 303) {
   } else if (item.style === 'butterfly') {
     duButterfly(ctx, 0, 6, 20, item.c1, item.c2);
   } else if (item.style === 'apple') {
-    ctx.beginPath(); ctx.arc(0, 6, 18, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 6, 18, 0, Math.PI * 2); ctx.fill(); maybeRb(); ctx.stroke();
     ctx.fillStyle = item.c2; ctx.beginPath(); ctx.ellipse(7, -14, 9, 5, -0.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   } else if (item.style === 'round' || item.style === 'pearl') {
-    ctx.beginPath(); ctx.arc(0, 4, 19, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 4, 19, 0, Math.PI * 2); ctx.fill(); maybeRb(); ctx.stroke();
     duBow(ctx, 0, -12, 8, item.c2, item.c3);
   } else if (item.style === 'flower') {
     duFlower(ctx, 0, 4, 22, item.c1, item.c3);
   } else if (item.style === 'cat') {
-    ctx.beginPath(); ctx.arc(0, 6, 19, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 6, 19, 0, Math.PI * 2); ctx.fill(); maybeRb(); ctx.stroke();
     for (const s of [-1, 1]) {
       ctx.beginPath(); ctx.moveTo(s * 6, -10); ctx.lineTo(s * 16, -24); ctx.lineTo(s * 18, -4); ctx.closePath(); ctx.fill(); ctx.stroke();
     }
@@ -1775,10 +2359,10 @@ function duDrawBag(ctx, item, handX = 233, handY = 303) {
     ctx.beginPath(); ctx.arc(-6, 4, 2.2, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(6, 4, 2.2, 0, Math.PI * 2); ctx.fill();
   } else if (item.style === 'diamond') {
-    duDiamondPath(ctx, 0, 6, 19, 23); ctx.fill(); ctx.stroke();
+    duDiamondPath(ctx, 0, 6, 19, 23); ctx.fill(); maybeRb(); ctx.stroke();
     duDiamondPath(ctx, 0, 6, 9, 12); ctx.fillStyle = item.c2; ctx.fill();
   } else if (item.style === 'book') {
-    ctx.beginPath();ctx.roundRect(-22,-15,44,39,5);ctx.fill();ctx.stroke();ctx.beginPath();ctx.moveTo(0,-12);ctx.lineTo(0,21);ctx.stroke();
+    ctx.beginPath();ctx.roundRect(-22,-15,44,39,5);ctx.fill();maybeRb();ctx.stroke();ctx.beginPath();ctx.moveTo(0,-12);ctx.lineTo(0,21);ctx.stroke();
     if(item.id!=='bg_tw_cl'){duStarPath(ctx,-10,1,6,2.5);ctx.fillStyle=item.c2;ctx.fill();}
   } else if (item.style === 'potion') {
     ctx.beginPath();ctx.roundRect(-8,-24,16,12,3);ctx.fillStyle=item.c2;ctx.fill();ctx.stroke();ctx.beginPath();ctx.moveTo(-7,-12);ctx.lineTo(-17,0);ctx.lineTo(-17,17);ctx.quadraticCurveTo(0,26,17,17);ctx.lineTo(17,0);ctx.lineTo(7,-12);ctx.closePath();ctx.fillStyle=item.c1;ctx.fill();ctx.stroke();ctx.fillStyle=item.c3;ctx.beginPath();ctx.arc(0,9,6,0,Math.PI*2);ctx.fill();
@@ -1789,9 +2373,9 @@ function duDrawBag(ctx, item, handX = 233, handY = 303) {
   } else if (item.style === 'pumpkin') {
     for(const x of [-10,0,10]){ctx.beginPath();ctx.ellipse(x,5,10,19,0,0,Math.PI*2);ctx.fillStyle=item.c1;ctx.fill();ctx.stroke();}ctx.fillStyle=item.c2;ctx.fillRect(-3,-18,6,9);ctx.fillStyle='#241430';for(const x of [-7,7]){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x-3,6);ctx.lineTo(x+3,6);ctx.closePath();ctx.fill();}
   } else if (item.style === 'bat') {
-    ctx.beginPath();ctx.moveTo(-21,-4);ctx.lineTo(-22,-18);ctx.lineTo(-10,-11);ctx.quadraticCurveTo(0,-22,10,-11);ctx.lineTo(22,-18);ctx.lineTo(21,-4);ctx.quadraticCurveTo(0,25,-21,-4);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.beginPath();ctx.moveTo(-21,-4);ctx.lineTo(-22,-18);ctx.lineTo(-10,-11);ctx.quadraticCurveTo(0,-22,10,-11);ctx.lineTo(22,-18);ctx.lineTo(21,-4);ctx.quadraticCurveTo(0,25,-21,-4);ctx.closePath();ctx.fill();maybeRb();ctx.stroke();
   } else {
-    ctx.beginPath(); ctx.roundRect(-20, -14, 40, 34, 9); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(-20, -14, 40, 34, 9); ctx.fill(); maybeRb(); ctx.stroke();
     ctx.fillStyle = item.c2; ctx.beginPath(); ctx.roundRect(-18, -12, 36, 14, 6); ctx.fill(); ctx.stroke();
     ctx.fillStyle = item.c3; ctx.beginPath(); ctx.arc(0, 2, 4, 0, Math.PI * 2); ctx.fill();
   }
@@ -1802,11 +2386,12 @@ function duDrawNecklace(ctx, item) {
   ctx.save();
   ctx.strokeStyle = duOutline(item.c1, 0.45); ctx.lineWidth = 1.9;
   if (['pearls', 'beads', 'rainbow', 'pastel_rb'].includes(item.style)) {
-    const pal = item.style === 'rainbow' ? DU_RAINBOW : DU_PASTEL_RB;
+    const rb = item.style === 'rainbow' || (item.pattern === 'rainbow' && item.style === 'beads');
+    const pal = rb || item.pattern === 'rainbow' ? DU_RAINBOW : DU_PASTEL_RB;
     const n = 9;
     for (let i = 0; i < n; i++) {
       const a = 0.25 + (i * (Math.PI - 0.5)) / (n - 1);
-      ctx.fillStyle = (item.style === 'rainbow' || item.style === 'pastel_rb') ? pal[i % pal.length] : (i % 2 === 0 ? item.c1 : item.c2);
+      ctx.fillStyle = (rb || item.style === 'pastel_rb') ? pal[i % pal.length] : (i % 2 === 0 ? item.c1 : item.c2);
       ctx.beginPath(); ctx.arc(180 + Math.cos(a) * 18.5, 212 + Math.sin(a) * 15, 4.1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
   } else if (item.style === 'royal') {
@@ -1824,7 +2409,7 @@ function duDrawNecklace(ctx, item) {
     if (item.style === 'layered') { ctx.beginPath(); ctx.arc(180, 212, 22, 0.35, Math.PI - 0.35); ctx.stroke(); }
     if (item.style === 'pendant_h') { duHeartPath(ctx, 180, 231, 7.5); ctx.fillStyle = item.c2; ctx.fill(); }
     else if (item.style === 'pendant_d') { duDiamondPath(ctx, 180, 232, 6, 8.5); ctx.fillStyle = item.c2; ctx.fill(); }
-    else if (item.style === 'pendant_s') { duStarPath(ctx, 180, 232, 8.5, 3.8); ctx.fillStyle = item.c1; ctx.fill(); }
+    else if (item.style === 'pendant_s') { duStarPath(ctx, 180, 232, 8.5, 3.8); if (item.pattern === 'rainbow') { const g = ctx.createLinearGradient(171, 232, 189, 232); DU_RAINBOW.forEach((c, i) => g.addColorStop(i / (DU_RAINBOW.length - 1), c)); ctx.fillStyle = g; } else ctx.fillStyle = item.c1; ctx.fill(); }
     else if (item.style === 'triple') {
       for (const dx of [-10, 0, 10]) { duDiamondPath(ctx, 180 + dx, 228 + (dx === 0 ? 4 : 0), 4.5, 6.8); ctx.fillStyle = item.c2; ctx.fill(); }
     } else if (item.style === 'flowers') {
@@ -1838,7 +2423,12 @@ function duDrawEarrings(ctx, item) {
   ctx.save();
   for (const s of [-1, 1]) {
     const ex = 180 + s * 51; const ey = 167;
-    ctx.fillStyle = item.c1; ctx.strokeStyle = duOutline(item.c1, 0.45); ctx.lineWidth = 1.6;
+    if (item.pattern === 'rainbow') {
+      const g = ctx.createLinearGradient(ex - 8, ey, ex + 8, ey + 15);
+      DU_RAINBOW.forEach((c, i) => g.addColorStop(i / (DU_RAINBOW.length - 1), c));
+      ctx.fillStyle = g; ctx.strokeStyle = 'rgba(60,40,90,0.55)';
+    } else { ctx.fillStyle = item.c1; ctx.strokeStyle = duOutline(item.c1, 0.45); }
+    ctx.lineWidth = 1.6;
     if (item.style === 'hoop') {
       ctx.strokeStyle = item.c1; ctx.lineWidth = 3;
       ctx.beginPath(); ctx.arc(ex, ey + 6, 7.5, 0, Math.PI * 2); ctx.stroke();
@@ -2141,7 +2731,11 @@ export function duRenderScene(ctx, outfit, state, viewW = DU_STAGE_W, viewH = DU
   if(accBack?.style==='oxygenpack') duDrawAccessoryBack(ctx,accBack,pose.wingFlap);
 
   const isLongPants = !dress && bottom && ['jeans', 'pants', 'joggers', 'leggings', 'flarepn', 'overalls'].includes(bottom.style);
-  const shoesUnder=!!(isLongPants || (dress && !['tutu','mini','sweater','balloon'].includes(dress.style)));
+  const isTallBoot = shoes && ['tallboot', 'overknee', 'furboot'].includes(shoes.style);
+  const isSkirt = bottom && ['pleated', 'flared', 'tutu', 'tiered', 'mini', 'midi', 'maxi'].includes(bottom.style);
+  const isShorts = bottom && ['shorts', 'bermuda'].includes(bottom.style);
+  // Высокие сапоги всегда под платьем, под юбкой и под шортами, как в жизни.
+  const shoesUnder=!!(isLongPants || (dress && (isTallBoot || !['tutu','mini','sweater','balloon'].includes(dress.style))) || (isTallBoot && (isSkirt || isShorts)));
   duDrawTorsoAndLegs(ctx, skin, isLongPants ? { ...pose, hideLegs: true } : pose);
   duDrawBareFeet(ctx, skin, pose);
   if (accSocks && !isLongPants) duDrawSocks(ctx, accSocks, pose);

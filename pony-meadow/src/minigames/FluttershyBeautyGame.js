@@ -155,9 +155,22 @@ const FBX_UI = {
   dice: '<rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9" cy="9" r="1.2" fill="currentColor"/><circle cx="15" cy="15" r="1.2" fill="currentColor"/><circle cx="15" cy="9" r="1.2" fill="currentColor"/><circle cx="9" cy="15" r="1.2" fill="currentColor"/>',
   reset: '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v5h5"/>',
   camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  eyeoff: '<path d="M3 3l18 18M10.6 6.2A11 11 0 0 1 12 6c6 0 10 6 10 6a16 16 0 0 1-3 3.6M6.2 6.3C3.5 8.1 2 12 2 12s4 6 10 6c1.1 0 2.1-.2 3-.5"/>',
   makeup: '<path d="M9 21V11h6v10z"/><path d="M10 11V6l4-3v8"/>',
   manicure: '<path d="M8 21v-9q0-7 4-7t4 7v9"/><path d="M10 12q0-4 2-4t2 4v2q-2 1-4 0z"/>',
 };
+
+/** Разные весёлые надписи для фото-режима салона: [крупный заголовок, подпись]. */
+const FBX_PHOTO_PHRASES = [
+  ['Ты настоящая красавица!', 'Флаттершай в восторге ✨'],
+  ['Какая красота!', 'Глаз не отвести 💖'],
+  ['Просто королева!', 'Тебе очень идёт 👑'],
+  ['Волшебный образ!', 'Флаттершай рада за тебя 🦋'],
+  ['Неотразимо!', 'Макияж и ноготки — супер 💅'],
+  ['Ты сияешь!', 'Настоящая звёздочка 🌟'],
+  ['Ах, как мило!', 'Улыбка — твоё украшение 😊'],
+  ['Ты чудо!', 'Флаттершай в восторге 🦋'],
+];
 
 const fbxIcon = (id) => `<svg viewBox="0 0 48 48" aria-hidden="true">${FBX_ICON[id] || ''}</svg>`;
 const fbxUi = (id) => `<svg viewBox="0 0 24 24" aria-hidden="true">${FBX_UI[id] || ''}</svg>`;
@@ -197,6 +210,9 @@ export class FluttershyBeautyGame {
     this.cat = 'tone';
     this.opened = false;
     this.photo = false;
+    this.photoClean = false;
+    this.photoPhrase = 0;
+    this._photoPhraseUsed = false;
     this.history = [];
     this.future = [];
     this.particles = [];
@@ -207,7 +223,11 @@ export class FluttershyBeautyGame {
     // Migrate legacy salon hair names while preserving existing saved styles and colors.
     if (!BEAUTY_HAIR_STYLE[this.state.hair]) this.state.hair = BEAUTY_HAIR_LEGACY[this.state.hair] || 'hair_long';
     this._key = (e) => {
-      if (e.key === 'Escape') { e.preventDefault(); this.photo ? this._setPhoto(false) : this.close(); }
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      if (!this.photo) this.close();
+      else if (this.photoClean) this._setPhotoClean(false);
+      else this._setPhoto(false);
     };
     this._tick = this._tick.bind(this);
   }
@@ -282,7 +302,12 @@ export class FluttershyBeautyGame {
       <div class="fbx-photo">
         <div class="fbx-confetti"></div>
         <div class="fbx-banner"><b>Ты настоящая красавица!</b><span>Флаттершай в восторге ✨</span></div>
+        <div class="fbx-photo-tools">
+          <button class="fbx-photo-btn" data-action="photo-next" aria-label="Другая надпись" title="Другая надпись">${fbxUi('dice')}<span>Другая надпись</span></button>
+          <button class="fbx-photo-btn" data-action="photo-clean" aria-label="Скрыть надпись" title="Скрыть надпись">${fbxUi('eyeoff')}<span>Без надписи</span></button>
+        </div>
         <button class="fbx-done fbx-back" data-action="photo-off"><span>Продолжить</span></button>
+        <div class="fbx-clean-hint">Нажми на экран, чтобы вернуть кнопки</div>
       </div>`;
     document.body.append(r);
     this.root = r;
@@ -299,7 +324,11 @@ export class FluttershyBeautyGame {
     r.querySelectorAll('[data-action]').forEach((b) => { b.onclick = () => this.action(b.dataset.action); });
     r.querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => this._setMode(b.dataset.mode); });
     // Касание по модели: инструмент текущей категории «работает» ещё раз.
-    this.modelEl.addEventListener('pointerdown', () => { this._playTool(this.cat); this._snd('playTap', 760); });
+    this.modelEl.addEventListener('pointerdown', () => { if (this.photo) return; this._playTool(this.cat); this._snd('playTap', 760); });
+    // В режиме «чистого экрана» касание по любому месту возвращает надпись и кнопки.
+    r.addEventListener('click', (e) => {
+      if (this.photo && this.photoClean && !e.target.closest('[data-action]')) this._setPhotoClean(false);
+    });
     // Не пропускаем касания в игру под оверлеем.
     ['pointerdown', 'pointerup', 'touchstart', 'wheel'].forEach((ev) => r.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
   }
@@ -392,6 +421,13 @@ export class FluttershyBeautyGame {
 .fbx-banner span{font-weight:800;color:#b07aa6;font-size:15px}
 @keyframes fbxPop{from{transform:translateX(-50%) scale(.4);opacity:0}to{transform:translateX(-50%) scale(1);opacity:1}}
 .fbx-back{position:absolute;right:26px;bottom:26px;pointer-events:auto;padding:0 22px}
+.fbx-photo-tools{position:absolute;left:26px;bottom:26px;display:flex;gap:10px;pointer-events:auto}
+.fbx-photo-btn{height:46px;border:0;border-radius:999px;padding:0 16px 0 12px;display:flex;align-items:center;gap:7px;font-weight:900;font-size:15px;color:#a34b86;background:linear-gradient(180deg,#fff,#ffeef5);box-shadow:0 4px 0 #e7a9c5,0 8px 16px rgba(120,50,90,.22);transition:transform .15s}
+.fbx-photo-btn:active{transform:translateY(3px);box-shadow:0 1px 0 #e7a9c5}
+.fbx-photo-btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+.fbx-clean-hint{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);padding:9px 18px;border-radius:999px;background:rgba(107,69,111,.78);color:#fff;font-weight:800;font-size:15px;opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap}
+.fbx-clean-hint.show{opacity:1}
+.fbx.fbx-photo-clean .fbx-banner,.fbx.fbx-photo-clean .fbx-photo-tools,.fbx.fbx-photo-clean .fbx-back,.fbx.fbx-photo-clean .fbx-confetti,.fbx.fbx-photo-clean .fbx-photo:after{display:none}
 .fbx-confetti i{position:absolute;top:-30px;width:12px;height:18px;border-radius:3px;animation:fbxFall linear forwards}
 @keyframes fbxFall{to{transform:translate(var(--dx),110vh) rotate(var(--r));}}
 /* ---------- вертикальные экраны ---------- */
@@ -417,6 +453,7 @@ export class FluttershyBeautyGame {
   .fbx-title{display:none}
   .fbx-mode span{display:none}.fbx-mode{padding:5px}
   .fbx-done span{display:none}.fbx-done{width:46px;padding:0;justify-content:center}
+  .fbx-photo-btn span{display:none}.fbx-photo-btn{width:46px;padding:0;justify-content:center}
   .fbx-actions{gap:6px}
   .fbx-btn,.fbx-done{width:42px;height:42px}
 }
@@ -429,6 +466,7 @@ export class FluttershyBeautyGame {
   .fbx-ui{--pw:clamp(230px,30vw,300px);row-gap:6px;padding-top:6px}
   .fbx-btn,.fbx-done{width:38px;height:38px}.fbx-btn svg,.fbx-done svg{width:20px;height:20px}
   .fbx-done span{display:none}.fbx-done{padding:0;justify-content:center}
+  .fbx-photo-btn span{display:none}.fbx-photo-btn{width:42px;padding:0;justify-content:center}
   .fbx-mode{padding:3px 12px 3px 4px;font-size:14px}.fbx-mode svg{width:28px;height:28px}
   .fbx-title{display:none}
   .fbx-rail{width:70px;padding:6px 5px;gap:3px;border-radius:22px}
@@ -457,6 +495,8 @@ export class FluttershyBeautyGame {
     if (a === 'close') return this.close();
     if (a === 'photo') return this._setPhoto(true);
     if (a === 'photo-off') return this._setPhoto(false);
+    if (a === 'photo-next') { this._renderPhotoPhrase('next'); this._snd('playPop', 720); return; }
+    if (a === 'photo-clean') { this._setPhotoClean(true); this._snd('playTap', 560); return; }
     if (a === 'undo' && this.history.length) {
       this.future.push(JSON.stringify(this.state));
       this.state = JSON.parse(this.history.pop());
@@ -533,11 +573,57 @@ export class FluttershyBeautyGame {
     this._snd('playMagic', 700 + Math.random() * 300);
   }
 
+  /** Меняет надпись в фото-режиме: 'random' — случайная при показе фото, 'next' — следующая по кругу. */
+  _renderPhotoPhrase(mode) {
+    if (!this.root) return;
+    const n = FBX_PHOTO_PHRASES.length;
+    let i = this.photoPhrase || 0;
+    if (mode === 'random') {
+      if (this._photoPhraseUsed) {
+        let k = i;
+        while (n > 1 && k === i) k = Math.floor(Math.random() * n);
+        i = k;
+      } else {
+        i = Math.floor(Math.random() * n);
+      }
+    } else {
+      i = (i + 1) % n;
+    }
+    this.photoPhrase = i;
+    this._photoPhraseUsed = true;
+    const ph = FBX_PHOTO_PHRASES[i];
+    const banner = this.root.querySelector('.fbx-banner');
+    const b = this.root.querySelector('.fbx-banner b');
+    const s = this.root.querySelector('.fbx-banner span');
+    if (b) b.textContent = ph[0];
+    if (s) s.textContent = ph[1];
+    // Заново проигрываем весёлое появление таблички.
+    if (banner) { banner.style.animation = 'none'; void banner.offsetWidth; banner.style.animation = ''; }
+  }
+
+  /** Прячет надпись, кнопки и рамку — остаётся чистый экран для красивого скриншота. */
+  _setPhotoClean(on) {
+    if (!this.root) return;
+    this.photoClean = Boolean(on);
+    this.root.classList.toggle('fbx-photo-clean', this.photoClean);
+    const hint = this.root.querySelector('.fbx-clean-hint');
+    if (hint) {
+      hint.classList.toggle('show', this.photoClean);
+      clearTimeout(this._cleanHintT);
+      if (this.photoClean) this._cleanHintT = setTimeout(() => hint.classList.remove('show'), 1700);
+    }
+  }
+
   _setPhoto(on) {
     if (!this.root) return;
     this.photo = on;
     this.root.classList.toggle('fbx-photo-on', on);
-    if (!on) return;
+    if (!on) {
+      this._setPhotoClean(false);
+      return;
+    }
+    this._setPhotoClean(false);
+    this._renderPhotoPhrase('random');
     this._snd('playFanfare');
     const box = this.root.querySelector('.fbx-confetti');
     box.innerHTML = '';

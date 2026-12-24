@@ -33,6 +33,14 @@ const PBK_CSS = `
 
   #pbk-root .finish-btn.hidden { display:none; }
 
+  #pbk-root #btnShotBack { display:none; position:absolute; top:10px; right:10px; z-index:6; width:clamp(42px, 7.5vmin, 54px); height:clamp(42px, 7.5vmin, 54px); border-radius:50%; border:3px solid #fff; background:rgba(255,255,255,.85); box-shadow:0 4px 10px rgba(160,40,90,.25); align-items:center; justify-content:center; cursor:pointer; padding:0; opacity:.8; }
+
+  #pbk-root #btnShotBack svg { width:58%; height:58%; }
+
+  #pbk-root.pbk-clean #panel, #pbk-root.pbk-clean #topbar, #pbk-root.pbk-clean .finish-btn { display:none; }
+
+  #pbk-root.pbk-clean #btnShotBack { display:flex; }
+
   #pbk-root #panel { flex:0 0 auto; height:42%; min-height:196px; max-height:440px; background:var(--panel); border-top:5px solid #ffc2de; border-radius:28px 28px 0 0; box-shadow:0 -8px 22px rgba(160,40,90,.18); position:relative; z-index:4; overflow:hidden; container-type:inline-size; }
 
   #pbk-root .panel-page { position:absolute; inset:0; display:none; flex-direction:column; padding:12px 14px 14px; overflow:hidden; }
@@ -164,6 +172,7 @@ const PBK_HTML = `
       </div>
     </div>
     <button id="btnFinish" class="finish-btn hidden">Готово!</button>
+    <button id="btnShotBack" aria-label="Вернуть кнопки" title="Вернуть кнопки"><svg viewBox="0 0 24 24" fill="none"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6-10-6-10-6z" stroke="#e0568f" stroke-width="2.4" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="#e0568f"/></svg></button>
   </div>
   <div id="panel">
     <div id="choosePanel" class="panel-page active">
@@ -193,6 +202,7 @@ const PBK_HTML = `
         <button id="btnAgain" class="big-btn">Ещё раз</button>
         <button id="btnOther" class="big-btn alt">Другой десерт</button>
         <button id="btnPinkie" class="big-btn">Спрятать Пинки Пай</button>
+        <button id="btnShot" class="big-btn alt">Чистый экран</button>
       </div>
     </div>
   </div>
@@ -1823,12 +1833,18 @@ let state = null;
 let activeTab = 'base';
 const now = () => performance.now() / 1000;
 const backBtn = $('btnBack'), randomBtn = $('btnRandom'), resetBtn = $('btnReset'), soundBtn = $('btnSound'), finishBtn = $('btnFinish'), fullBtn = $('btnFull');
+const btnShot = $('btnShot'), btnShotBack = $('btnShotBack');
 const tabsEl = $('tabs'), gridEl = $('grid'), mixBar = $('mixBar'), bakeBar = $('bakeBar');
 
 function showPanel(id) {
   root.querySelectorAll('.panel-page').forEach((p) => p.classList.toggle('active', p.id === id));
 }
+function setCleanShot(on) {
+  root.classList.toggle('pbk-clean', Boolean(on));
+  resize();
+}
 function updateUI() {
+  if (phase !== 'done') root.classList.remove('pbk-clean');
   showPanel(phase === 'choose' ? 'choosePanel' : phase === 'mix' ? 'mixPanel' : phase === 'bake' ? 'bakePanel' : phase === 'decorate' ? 'decorPanel' : 'donePanel');
   backBtn.classList.remove('hidden');
   randomBtn.classList.toggle('hidden', !(phase === 'choose' || phase === 'decorate'));
@@ -2140,9 +2156,19 @@ function resize() {
   if (r.width < 2 || r.height < 2) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
   canvas.width = Math.max(1, Math.round(r.width * dpr)); canvas.height = Math.max(1, Math.round(r.height * dpr));
-  const scale = Math.min(r.height / H, r.width / MINW);
-  const tx = r.width / 2 - 500 * scale;
-  const ty = r.height - 700 * scale;
+  const clean = root.classList.contains('pbk-clean');
+  const portrait = r.height >= r.width * 1.1;
+  let scale, tx, ty;
+  if (clean && portrait) {
+    // Чистый экран: десерт крупнее и выше, чтобы над ним не было пустоты.
+    scale = Math.min(r.height / H, r.width / 560);
+    tx = r.width / 2 - 500 * scale;
+    ty = r.height - 880 * scale;
+  } else {
+    scale = Math.min(r.height / H, r.width / MINW);
+    tx = r.width / 2 - 500 * scale;
+    ty = r.height - 700 * scale;
+  }
   const wx0 = -tx / scale, wx1 = (r.width - tx) / scale;
   const wy0 = -ty / scale, wy1 = (r.height - ty) / scale;
   view = { dpr, scale, tx, ty, wx0, wy0, wx1, wy1 };
@@ -2236,6 +2262,8 @@ finishBtn.addEventListener('click', () => { ac(); finishDish(); });
 pinkieBtn.addEventListener('click', () => { ac(); pinkieShown = !pinkieShown; if (pinkieShown) nextPinkiePhrase(); sfx.tap(); updatePinkieBtn(); });
 $('btnAgain').addEventListener('click', () => { const kind = state.kind; state = defaultState(kind); pinkieShown = true; updatePinkieBtn(); phase = 'decorate'; sfx.select(); updateUI(); });
 $('btnOther').addEventListener('click', () => { phase = 'choose'; sfx.tap(); updateUI(); });
+btnShot.addEventListener('click', () => { ac(); sfx.tap(); setCleanShot(true); });
+btnShotBack.addEventListener('click', (e) => { e.stopPropagation(); ac(); sfx.tap(); setCleanShot(false); });
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 150));
 document.addEventListener('fullscreenchange', () => setTimeout(resize, 120));
@@ -2256,6 +2284,7 @@ return {
     openGuard = performance.now() + 500;
     phase = 'choose'; mixG = null; bake = null; state = null;
     pinkieShown = true; updatePinkieBtn();
+    root.classList.remove('pbk-clean');
     updateUI();
     resize();
     lastT = 0;

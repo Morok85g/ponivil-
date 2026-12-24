@@ -149,6 +149,33 @@ export class PonyFSM {
     this.stateTime += dt;
     const p = this.pony;
 
+    // Радужный рывок Радуги Дэш (по звёздочке): очень быстрый полёт вперёд со шлейфом!
+    if (p.dashTimer > 0) {
+      p.dashTimer = Math.max(0, p.dashTimer - dt);
+      const dur = p.dashDuration || 0.62;
+      const k = Math.max(0, Math.min(1, p.dashTimer / dur)); // 1 в начале -> 0 в конце
+      // Резкий старт и плавное торможение к концу рывка.
+      p.vx = p.facing * (p.dashSpeed || 1050) * (0.35 + 0.65 * k);
+      p.vz *= Math.exp(-7 * dt);
+      p.valt = 140 * k - 30 * (1 - k);
+      if (this.state !== PONY_STATE.FLY) this.transition(PONY_STATE.FLY);
+      p.grounded = false;
+      p.groundPlatform = null;
+      p.hoverTimer = 0;
+      if (p.dashTrail) {
+        const s = p.depthScale || 1;
+        p.dashTrail.push({ x: p.x - p.facing * 8 * s, y: p.y - 52 * s, life: 0.55, max: 0.55 });
+        if (p.dashTrail.length > 80) p.dashTrail.shift();
+      }
+      if (p.dashTimer <= 0) {
+        p.target = null;
+        // Рывок закончен: Радуга красиво опускается на землю.
+        p.setState(PONY_STATE.JUMP, { force: true });
+        p.valt = Math.max(-80, p.valt);
+      }
+      return;
+    }
+
     if (this.state === PONY_STATE.INTERACT) {
       const damp = Math.exp(-PHYSICS.groundFriction * 0.7 * dt);
       p.vx *= damp;
