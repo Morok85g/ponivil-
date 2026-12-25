@@ -4,6 +4,15 @@
 // All paths face RIGHT; the game mirrors the complete rig, not individual features.
 
 const npcProfilePaths = new Map();
+
+/** Плавный разворот NPC: промежуточный масштаб по X из facingBlend (не даём фигуре схлопнуться в 0). */
+function faceScaleFor(pony) {
+  const b = pony.facingBlend;
+  if (typeof b !== 'number' || !Number.isFinite(b)) return pony.facing;
+  const limit = 0.14;
+  if (Math.abs(b) < limit) return b >= 0 ? limit : -limit;
+  return b;
+}
 // Precompiled plume paths: build the costly vector geometry once, not during every frame.
 const SPIKE_FIRE_OUTER = new Path2D('M0 -8 C120 -55 240 -210 560 -240 C810 -265 980 -155 1390 -55 C1260 -20 1240 10 1390 38 C990 12 830 115 570 125 C260 145 120 40 0 26 Z');
 const SPIKE_FIRE_MID = new Path2D('M0 -5 C150 -42 360 -155 660 -165 C920 -175 1100 -98 1360 -38 C1180 -4 1120 28 1360 24 C980 30 760 82 520 88 C270 92 120 26 0 18 Z');
@@ -198,7 +207,7 @@ export function renderSpikeSilhouette(ctx, pony, elapsed, scale) {
 
   ctx.save();
   ctx.translate(pony.x, pony.y);
-  ctx.scale(pony.facing * scale * (pony.squashX || 1), scale * (pony.squashY || 1));
+  ctx.scale(faceScaleFor(pony) * scale * (pony.squashX || 1), scale * (pony.squashY || 1));
   if (pony.rideTilt) { ctx.translate(0, -35); ctx.rotate(pony.rideTilt * pony.facing); ctx.translate(0, 35); }
   // Сальто в воздухе после максимального прыжка на батуте (как у пони!).
   if (pony.loopTimer > 0) {
@@ -423,7 +432,7 @@ export function renderDiscordSilhouette(ctx, pony, elapsed, scale) {
   const gray = '#ACA793', grayOutline = '#77725F', brown = '#68413D', brownOutline = '#493330';
   const gold = '#EDD76B', goldOutline = '#B89C3D', white = '#FFFDF2';
   ctx.save(); ctx.translate(pony.x, pony.y);
-  ctx.scale(pony.facing * scale * (pony.squashX || 1), scale * (pony.squashY || 1));
+  ctx.scale(faceScaleFor(pony) * scale * (pony.squashX || 1), scale * (pony.squashY || 1));
   ctx.translate(0, float); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   if (pony.rideTilt) { ctx.translate(0, -65); ctx.rotate(pony.rideTilt * pony.facing); ctx.translate(0, 65); }
 

@@ -1,4 +1,6 @@
+import { swayWave } from '../core/Motion.js';
 import { lerpColor } from './colorUtils.js';
+import { drawSoftShadow } from './LightShadow.js';
 
 /**
  * Богатая архитектура Понивилля, густой многослойный Вечнозелёный лес и
@@ -511,9 +513,12 @@ export function drawPvForestBackdrop(ctx, x0, x1, y, night) {
 
 /** Высокая ярусная лесная ель! */
 export function drawPvPineTree(ctx, x, y, s, col, dark, night) {
+  drawSoftShadow(ctx, x, y + 2, 58 * s, 18 * s, 0.32);
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(s, s);
+  // Ель чуть покачивается всем ярусом вокруг основания.
+  ctx.rotate(swayWave(1.2, x * 0.014) * 0.016 + swayWave(2.1, x * 0.021 + 0.4) * 0.006);
   ctx.fillStyle = lerpColor('#6b4226', '#2e1d16', night * 0.6);
   ctx.fillRect(-10, -48, 20, 50);
   ctx.fillStyle = lerpColor(col, '#174030', night * 0.65);
@@ -527,6 +532,7 @@ export function drawPvPineTree(ctx, x, y, s, col, dark, night) {
 
 /** Пышное старое лесное дерево с корнями и свисающими лианами/светлячками! */
 export function drawPvGnarledTree(ctx, x, y, s, col, dark, night, withVines = false) {
+  drawSoftShadow(ctx, x, y + 2, 62 * s, 19 * s, 0.32);
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(s, s);
@@ -537,7 +543,12 @@ export function drawPvGnarledTree(ctx, x, y, s, col, dark, night, withVines = fa
   ctx.moveTo(-26, 2); ctx.quadraticCurveTo(-16, -68, -18, -148);
   ctx.lineTo(18, -148); ctx.quadraticCurveTo(16, -68, 26, 2);
   ctx.closePath(); ctx.fill(); ctx.stroke();
-  // Крона из 5 мягких облаков листвы (сначала контур, потом чистая заливка — без внутренних швов!).
+  // Крона из 5 мягких облаков листвы плавно покачивается на ветру.
+  const swing = swayWave(1.08, x * 0.012) * 0.024 + swayWave(1.95, x * 0.018 + 0.9) * 0.008;
+  ctx.save();
+  ctx.translate(0, -140);
+  ctx.rotate(swing);
+  ctx.translate(0, 140);
   const puffs = [[-52, -162, 42], [52, -162, 42], [-28, -206, 48], [28, -206, 48], [0, -178, 54]];
   ctx.fillStyle = lerpColor(dark, '#0d261d', night * 0.65);
   for (const [cx, cy, r] of puffs) {
@@ -556,6 +567,7 @@ export function drawPvGnarledTree(ctx, x, y, s, col, dark, night, withVines = fa
       ctx.beginPath(); ctx.moveTo(vx, -138); ctx.quadraticCurveTo(vx + 6, -138 + vh * 0.5, vx - 2, -138 + vh); ctx.stroke();
     }
   }
+  ctx.restore();
   ctx.restore();
 }
 

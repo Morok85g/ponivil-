@@ -8,7 +8,7 @@ import {
   drawStreetLamp,
   drawTownFountain,
   drawTownHall,
-} from './PonyvilleLandmarks.js';
+} from './PonyvilleLandmarks.js?v=motion-2';
 import {
   drawPvBoutiqueCanon,
   drawPvCadancePalace,
@@ -22,7 +22,7 @@ import {
   drawPvSugarcubeCanon,
   drawPvTownHouse,
   drawPvWaterWheel,
-} from './PonyvilleArchitecture.js';
+} from './PonyvilleArchitecture.js?v=motion-2';
 
 /**
  * Богатая 2-рядная застройка всего 16-зонного мира (20 480 px):

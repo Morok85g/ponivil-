@@ -1,5 +1,15 @@
 import { findSurfaceAltBelow } from '../physics/Physics.js';
-import { renderSpikeSilhouette, renderDiscordSilhouette } from './NPCSilhouetteRenderer.js?v=spike-loop-1';
+import { renderSpikeSilhouette, renderDiscordSilhouette } from './NPCSilhouetteRenderer.js?v=motion-2';
+import { drawSoftShadow, getSceneNight } from './LightShadow.js';
+
+/** Плавный разворот пони: промежуточный масштаб по X из facingBlend (не даём фигуре схлопнуться в 0). */
+function faceScale(pony) {
+  const b = pony.facingBlend;
+  if (typeof b !== 'number' || !Number.isFinite(b)) return pony.facing;
+  const limit = 0.14;
+  if (Math.abs(b) < limit) return b >= 0 ? limit : -limit;
+  return b;
+}
 
 /**
  * Детализированный единый векторный скелетный рендерер пони в стиле
@@ -121,7 +131,7 @@ export class PonyRenderer {
       const cached = this._drawSootCached(ctx, pony, (buffer, padX, padY) => {
         buffer.save();
         buffer.translate(padX, padY);
-        buffer.scale(pony.facing * pony.squashX, pony.squashY);
+        buffer.scale(faceScale(pony) * pony.squashX, pony.squashY);
         if (tiltRot !== 0) {
           buffer.translate(0, -48);
           buffer.rotate(tiltRot);
@@ -138,7 +148,7 @@ export class PonyRenderer {
       if (!cached) {
         ctx.save();
         ctx.translate(pony.x, pony.y);
-        ctx.scale(pony.facing * scale * pony.squashX, scale * pony.squashY);
+        ctx.scale(faceScale(pony) * scale * pony.squashX, scale * pony.squashY);
         if (tiltRot !== 0) { ctx.translate(0, -48); ctx.rotate(tiltRot); ctx.translate(0, 48); }
         if (loopRot !== 0) { ctx.translate(0, -64); ctx.rotate(loopRot); ctx.translate(0, 64); }
         this._drawUnifiedRig(ctx, pony, elapsed);
@@ -147,7 +157,7 @@ export class PonyRenderer {
     } else {
       ctx.save();
       ctx.translate(pony.x, pony.y);
-      ctx.scale(pony.facing * scale * pony.squashX, scale * pony.squashY);
+      ctx.scale(faceScale(pony) * scale * pony.squashX, scale * pony.squashY);
       if (tiltRot !== 0) {
         ctx.translate(0, -48);
         ctx.rotate(tiltRot);
@@ -266,13 +276,15 @@ export class PonyRenderer {
     const factor = Math.max(0.22, 1 - height / 520);
     const rx = (pony.pose.lieBlend > 0.45 ? 56 : 48) * scale * factor;
     const ry = 10.5 * scale * factor;
+    const night = getSceneNight();
+    // Мягкая тень: широкий полупрозрачный ореол + плотное ядро у копыт.
+    // Свет единый для всей сцены — сверху-слева, поэтому тень чуть правее пони.
+    const softMul = 1 + night * 0.18;
+    drawSoftShadow(ctx, pony.x, shadowY + 2.5, rx * 1.14 * softMul, ry * 1.22 * softMul, 0.4 * factor, rx * 0.2);
+    drawSoftShadow(ctx, pony.x, shadowY + 2.0, rx * 0.7, ry * 0.74, 0.34 * factor, rx * 0.14);
 
     ctx.save();
     ctx.translate(pony.x, shadowY + 1.5);
-    ctx.fillStyle = `rgba(24, 58, 28, ${(0.24 * factor).toFixed(3)})`;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fill();
 
     // Дружелюбное сияющее колечко выбора под активной пони.
     if (pony.isSelected && height < 180) {
@@ -2433,7 +2445,7 @@ export class PonyRenderer {
 
     ctx.save();
     ctx.translate(pony.x, pony.y);
-    ctx.scale(pony.facing * pony.squashX, pony.squashY);
+    ctx.scale(faceScale(pony) * pony.squashX, pony.squashY);
     ctx.drawImage(image, sx, sy, meta.frameW, meta.frameH, -dw / 2, -dh, dw, dh);
     ctx.restore();
   }

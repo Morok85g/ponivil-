@@ -1,4 +1,5 @@
 import { lerpColor } from './colorUtils.js';
+import { drawSoftShadow } from './LightShadow.js';
 
 /**
  * Каноничные архитектурные достопримечательности Понивилля, Клаудоминиум Радуги Дэш
@@ -298,6 +299,7 @@ export function drawTownHall(ctx, x, y, night, elapsed, clockPulse) {
 
 /** Мраморный фонтан на центральной площади Понивилля! */
 export function drawTownFountain(ctx, x, y, night, elapsed, pulse) {
+  drawSoftShadow(ctx, x, y + 6, 100, 26, 0.32);
   ctx.save();
   ctx.translate(x, y);
   const stone = lerpColor('#f2f5fa', '#8791b0', night * 0.55);
@@ -338,6 +340,7 @@ export function drawTownFountain(ctx, x, y, night, elapsed, pulse) {
 
 /** Полосатая рыночная палатка-шатёр Понивилля! */
 export function drawMarketStall(ctx, x, y, colA, colB, night) {
+  drawSoftShadow(ctx, x, y + 3, 84, 22, 0.28);
   ctx.save();
   ctx.translate(x, y);
   const wood = lerpColor('#b87c42', '#593d25', night * 0.55);
@@ -360,6 +363,7 @@ export function drawMarketStall(ctx, x, y, colA, colB, night) {
 
 /** Чёрный кованый уличный фонарь Понивилля (светится в сумерках и ночью!). */
 export function drawStreetLamp(ctx, x, y, night) {
+  drawSoftShadow(ctx, x, y + 3, 24, 7, 0.24);
   ctx.save();
   ctx.translate(x, y);
   ctx.strokeStyle = '#2d3142';

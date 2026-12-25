@@ -1,4 +1,5 @@
 import { getDepthScale, GROUND_Z_MAX, GROUND_Z_MIN, PHYSICS, PONY_STATE } from '../config/constants.js';
+import { reducedMotion } from '../core/Motion.js';
 import { PonyFSM } from './PonyFSM.js';
 
 /**
@@ -36,6 +37,8 @@ export class Pony {
     this.vz = 0;
     this.valt = 0;
     this.facing = def.spawn.facing || 1; // 1 = вправо, -1 = влево
+    // Плавный разворот: промежуточное значение между -1 и 1 для анимации поворота.
+    this.facingBlend = this.facing;
 
     this.grounded = this.alt <= 0;
     this.groundPlatform = null;
@@ -237,6 +240,8 @@ export class Pony {
   }
 
   update(dt, elapsed, events) {
+    // Пользователь просит уменьшить движение — убираем лишние idle-микроанимации.
+    const calm = reducedMotion();
     if (this.interactionCooldown > 0) {
       this.interactionCooldown = Math.max(0, this.interactionCooldown - dt);
     }
@@ -298,16 +303,20 @@ export class Pony {
       this.interaction?.subState === 'makeup';
     this.blush = damp(this.blush, isBlushExpr ? 0.65 : 0.1, 6, dt);
 
-    // Милое редкое подёргивание ушком.
-    this._earTimer -= dt;
-    if (this._earTimer <= 0) {
-      this.earTwitch = 1.0;
-      this._earTimer = 3.2 + Math.random() * 6.5;
+    // Милое редкое подёргивание ушком (отключается при prefers-reduced-motion).
+    if (!calm) {
+      this._earTimer -= dt;
+      if (this._earTimer <= 0) {
+        this.earTwitch = 1.0;
+        this._earTimer = 3.2 + Math.random() * 6.5;
+      }
+      if (this.earTwitch > 0) this.earTwitch = Math.max(0, this.earTwitch - dt * 4.5);
+    } else if (this.earTwitch > 0) {
+      this.earTwitch = 0;
     }
-    if (this.earTwitch > 0) this.earTwitch = Math.max(0, this.earTwitch - dt * 4.5);
 
     // Лёгкое встряхивание крылышками пегасов на земле (выглядит невероятно живо!).
-    if (this.def.canFly && this.grounded && this.state === PONY_STATE.IDLE) {
+    if (!calm && this.def.canFly && this.grounded && this.state === PONY_STATE.IDLE) {
       this._ruffleTimer -= dt;
       if (this._ruffleTimer <= 0) {
         this.wingRuffle = 1.0;
@@ -318,7 +327,7 @@ export class Pony {
 
     // Пружинная физика 2-го порядка для гривы и хвоста (инерция при разгоне и остановке!).
     const relVx = -this.vx * this.facing;
-    const wind = Math.sin(elapsed * 2.0 + this.animSeed) * 0.085;
+    const wind = calm ? 0 : Math.sin(elapsed * 2.0 + this.animSeed) * 0.085;
     const bounceLag = -this.valt / 1400;
     const targetTail = Math.max(-0.55, Math.min(0.75, relVx / 440 + wind + bounceLag));
     const targetMane = Math.max(-0.34, Math.min(0.45, relVx / 660 + wind * 0.72 + bounceLag * 0.6));
@@ -382,7 +391,9 @@ export class Pony {
     }
 
     // Моргание.
-    if (this.blinkDuration > 0) {
+    if (calm) {
+      this.blinkDuration = 0;
+    } else if (this.blinkDuration > 0) {
       this.blinkDuration -= dt;
     } else {
       this.blinkTimer -= dt;
@@ -393,8 +404,8 @@ export class Pony {
     }
 
     // Живой взгляд (к цели, подруге или любопытный взгляд вверх/вниз).
-    let tlx = 0.22 + Math.sin(elapsed * 0.7 + this.animSeed) * 0.18;
-    let tly = Math.sin(elapsed * 0.45 + this.animSeed * 2) * 0.08;
+    let tlx = calm ? 0.22 : 0.22 + Math.sin(elapsed * 0.7 + this.animSeed) * 0.18;
+    let tly = calm ? 0 : Math.sin(elapsed * 0.45 + this.animSeed * 2) * 0.08;
     if (this.target) {
       const dx = (this.target.x - this.x) * this.facing;
       const dy = (this.target.z - (this.target.alt || 0)) - (this.y - 80);
@@ -418,17 +429,23 @@ export class Pony {
       }
     }
 
+    // Плавный разворот в сторону движения (при уменьшенном движении — сразу).
+    this.facingBlend = damp(this.facingBlend, this.facing, calm ? 60 : 17, dt);
+    if (!calm && Math.abs(this.facingBlend - this.facing) < 0.01) this.facingBlend = this.facing;
+
     this._updatePose(dt, elapsed);
   }
 
   _updatePose(dt, elapsed) {
     const t = this.stateTime;
-    const breath = Math.sin(elapsed * 2.4 + this.animSeed);
+    const calm = reducedMotion();
+    const breath = calm ? 0 : Math.sin(elapsed * 2.4 + this.animSeed);
     const bounceMul = this.def.quirks.bounceFactor;
 
-    let bodyY = breath * 1.15;
-    let bodyTilt = 0;
-    let headTilt = Math.sin(elapsed * 1.25 + this.animSeed) * 0.032;
+    // Idle: мягкое дыхание + едва заметное покачивание веса с боку на бок.
+    let bodyY = breath * 1.45;
+    let bodyTilt = calm ? 0 : Math.sin(elapsed * 0.85 + this.animSeed * 1.7) * 0.014;
+    let headTilt = calm ? 0 : Math.sin(elapsed * 1.25 + this.animSeed) * 0.032;
     let headBobX = 0;
     let headBobY = breath * 0.65;
     let sitBlend = 0;

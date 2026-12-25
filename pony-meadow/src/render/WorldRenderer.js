@@ -10,12 +10,14 @@ import {
   drawPvSwingFrame,
   drawPvTelescope,
   drawPvTrampoline,
-} from './PonyvilleArchitecture.js';
-import { renderSixteenZones } from './WorldZones16.js';
+} from './PonyvilleArchitecture.js?v=motion-2';
+import { renderSixteenZones } from './WorldZones16.js?v=motion-2';
 
 import { GROUND_Z_MIN, WORLD_WIDTH } from '../config/constants.js';
 import { APPLE_TREES, OUTDOOR_DOORS, SKY_PALETTES, WISHING_WELL, WORLD_PROPS } from '../config/world.js';
+import { animTime, reducedMotion, setAnimTime, swayWave } from '../core/Motion.js';
 import { blendPalette, colorAlpha, darkenColor, lerpColor } from './colorUtils.js';
+import { drawSoftShadow, setSceneNight } from './LightShadow.js';
 import {
   drawBunting,
   drawCloudominium,
@@ -25,7 +27,7 @@ import {
   drawStreetLamp,
   drawTownFountain,
   drawTownHall,
-} from './PonyvilleLandmarks.js';
+} from './PonyvilleLandmarks.js?v=motion-2';
 
 const FOREGROUND_GRASS_TUFTS = [[-12, 22], [0, 29], [11, 20]];
 
@@ -267,12 +269,16 @@ export class WorldRenderer {
     if (this.wellGlow > 0) {
       this.wellGlow = Math.max(0, this.wellGlow - dt * 1.1);
     }
+    // Ночью тени мягче и слабее — общий коэффициент для всей сцены.
+    setSceneNight(this.getNightFactor());
   }
 
   renderBackground(ctx, viewport, camera, elapsed) {
     const pal = this.getPalette();
     const morning = this.getMorningFactor();
     const night = this.getNightFactor();
+    setAnimTime(elapsed);
+    setSceneNight(night);
     const sunset = this.getSunsetFactor();
     const b = {
       left: viewport.worldVisLeft,
@@ -343,14 +349,16 @@ export class WorldRenderer {
     this._drawMountainsAndCanterlot(ctx, pal, night, camX * 0.024, b);
 
     // 5б. Высокие перистые облака и мягкая гряда облаков у горизонта — глубина неба.
-    this._drawHighClouds(ctx, b, camX, pal);
-    this._drawDistantCloudBanks(ctx, b, camX, pal);
+    this._drawHighClouds(ctx, b, camX, pal, elapsed);
+    this._drawDistantCloudBanks(ctx, b, camX, pal, elapsed);
 
     // 6. Плывущие облака-завитки (широкий цикл 2700 px под zoom = 0.54!).
+    // При prefers-reduced-motion облака стоят на месте.
+    const cloudElapsed = reducedMotion() ? 0 : elapsed;
     for (const cl of SWIRL_CLOUDS) {
       if (cl.y < b.top - 100) continue;
       const span = 2700;
-      const cx = ((((cl.x + elapsed * cl.speed - camX * 0.14 + 680) % span) + span) % span) - 680;
+      const cx = ((((cl.x + cloudElapsed * cl.speed - camX * 0.14 + 680) % span) + span) % span) - 680;
       this._drawSwirlCloud(ctx, cx, cl.y, cl.s, pal.cloudFill, pal.cloudShade, night);
     }
 
@@ -648,9 +656,11 @@ export class WorldRenderer {
     ctx.restore();
   }
 
-  /** Высокие перистые облака — самый дальний небесный план (лёгкий параллакс, без анимации). */
-  _drawHighClouds(ctx, b, camX, pal) {
+  /** Высокие перистые облака — самый дальний небесный план (лёгкий параллакс и очень медленный дрейф). */
+  _drawHighClouds(ctx, b, camX, pal, elapsed = 0) {
     const px = camX * 0.055;
+    const span = 2600;
+    const drift = reducedMotion() ? 0 : (elapsed * 1.5) % span;
     ctx.save();
     ctx.fillStyle = pal.cloudFill;
     ctx.globalAlpha = 0.3;
@@ -658,7 +668,7 @@ export class WorldRenderer {
       [120, 34, 150, 12], [540, 62, 190, 14], [980, 22, 130, 10], [1420, 78, 170, 13], [1880, 46, 160, 11],
       [260, -128, 180, 12], [820, -84, 150, 10], [1320, -156, 200, 13], [1760, -102, 140, 10],
     ]) {
-      const x = wx - px;
+      const x = ((((wx - px + drift + 300) % span) + span) % span) - 300;
       if (x + w < b.left - 60 || x - w > b.right + 60) continue;
       ctx.beginPath();
       ctx.ellipse(x, wy, w * 0.5, h * 0.5, 0, 0, Math.PI * 2);
@@ -669,10 +679,11 @@ export class WorldRenderer {
     ctx.restore();
   }
 
-  /** Далёкая мягкая гряда облаков у горизонта (лёгкий параллакс, без анимации). */
-  _drawDistantCloudBanks(ctx, b, camX, pal) {
+  /** Далёкая мягкая гряда облаков у горизонта (лёгкий параллакс и медленный дрейф). */
+  _drawDistantCloudBanks(ctx, b, camX, pal, elapsed = 0) {
     const px = camX * 0.06;
     const period = 2100;
+    const drift = reducedMotion() ? 0 : (elapsed * 1.1) % period;
     const banks = [
       { x: 120, y: 420, w: 330, h: 34 },
       { x: 760, y: 446, w: 400, h: 40 },
@@ -688,7 +699,7 @@ export class WorldRenderer {
     for (let tile = startTile; tile <= endTile; tile++) {
       for (let i = 0; i < banks.length; i++) {
         const bank = banks[i];
-        const x = tile * period + bank.x - px;
+        const x = tile * period + bank.x - px + drift;
         if (x + bank.w < b.left - 100 || x - bank.w > b.right + 100) continue;
         ctx.fillStyle = pal.cloudFill;
         ctx.globalAlpha = 0.5;
@@ -939,6 +950,9 @@ export class WorldRenderer {
       ctx.restore();
     }
 
+    // Живые покачивающиеся травинки и цветочки поверх кешированного тайла (только в видимой области).
+    this._drawSwayingGrass(ctx, pal, night, viewLeft, viewRight);
+
     // Уютная извилистая дорожка через весь 20 480-пиксельный мир (от 320 до 20 120)!
     const yLeft = this._pathCenterY(320);
     const yRight = this._pathCenterY(20120);
@@ -1059,6 +1073,73 @@ export class WorldRenderer {
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+  }
+
+  /**
+   * Живые травинки и цветочки, которые плавно покачиваются на ветру поверх кешированного тайла земли.
+   * Рисуются только в видимой области камеры; при prefers-reduced-motion стоят неподвижно.
+   */
+  _drawSwayingGrass(ctx, pal, night, viewLeft, viewRight) {
+    const t = animTime();
+    const calm = reducedMotion();
+    const x0 = Math.max(20, Math.floor((viewLeft - 60) / 112) * 112);
+    const x1 = Math.min(20100, viewRight + 60);
+    if (x1 < x0) return;
+    const bladeA = lerpColor(pal.grassMid, pal.grassDeep, 0.22);
+    const bladeB = lerpColor(pal.grassTop, pal.grassPatch, 0.35);
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let x = x0; x <= x1; x += 112) {
+      const idx = Math.round(x / 112);
+      if (x > 9080 && x < 16580) continue; // мощёная площадь Понивилля
+      if (Math.abs(x - 1960) < 70 || Math.abs(x - 5477) < 80 || Math.abs(x - 8030) < 90 || Math.abs(x - 14620) < 100) continue;
+      const a = hash2(idx, 101);
+      const b2 = hash2(idx, 102);
+      const c2 = hash2(idx, 103);
+      const bx = x + (a - 0.5) * 56;
+      const gy = GROUND_Z_MIN + 30 + b2 * 128;
+      // Два мягких колебания разной частоты дают естественную волну ветра без рывков.
+      const wind = calm ? 0 : Math.sin(t * 1.65 + a * 6.28 + x * 0.012) * 3.0 + Math.sin(t * 2.85 + b2 * 5.1) * 1.1;
+      for (let k = 0; k < 3; k++) {
+        const hk = 9 + hash2(idx, 110 + k) * 7;
+        const ox = (k - 1) * 5 + (c2 - 0.5) * 4;
+        const lean = (hash2(idx, 120 + k) - 0.5) * 5;
+        ctx.fillStyle = k === 1 ? bladeB : bladeA;
+        ctx.globalAlpha = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(bx + ox - 2.2, gy);
+        ctx.quadraticCurveTo(bx + ox + lean * 0.4 + wind * 0.4, gy - hk * 0.55, bx + ox + lean + wind, gy - hk);
+        ctx.quadraticCurveTo(bx + ox + 2 + lean * 0.3 + wind * 0.3, gy - hk * 0.45, bx + ox + 2.2, gy);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // Каждый второй пучок — с маленьким цветочком на тонком стебельке.
+      if (idx % 2 === 0) {
+        const fh = 13 + c2 * 6;
+        const fx = bx + wind * 1.25;
+        const fy = gy - fh;
+        ctx.globalAlpha = 0.62;
+        ctx.strokeStyle = bladeA;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(bx, gy);
+        ctx.quadraticCurveTo(bx + wind * 0.35, gy - fh * 0.55, fx, fy);
+        ctx.stroke();
+        ctx.globalAlpha = 0.94;
+        ctx.fillStyle = lerpColor(FLOWER_PALETTE[((idx % FLOWER_PALETTE.length) + FLOWER_PALETTE.length) % FLOWER_PALETTE.length], '#3a4460', night * 0.42);
+        for (let p = 0; p < 5; p++) {
+          const pa = (p * Math.PI * 2) / 5 + a;
+          ctx.beginPath();
+          ctx.arc(fx + Math.cos(pa) * 3.4, fy + Math.sin(pa) * 2.6, 2.3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = lerpColor('#ffe066', '#6f6247', night * 0.42);
+        ctx.beginPath();
+        ctx.arc(fx, fy, 1.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
   }
 
   /** Строит (один раз) тайл деталей земли для выбранного времени суток. */
@@ -1515,6 +1596,7 @@ export class WorldRenderer {
   }
 
   _drawForestTree(ctx, x, y, s, leafCol, darkCol, night) {
+    drawSoftShadow(ctx, x, y + 2, 84 * s, 24 * s, 0.34);
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(s, s);
@@ -1526,11 +1608,18 @@ export class WorldRenderer {
     ctx.lineTo(20, -210); ctx.quadraticCurveTo(18, -95, 28, 0);
     ctx.closePath(); ctx.fill(); ctx.stroke();
 
+    // Крона мягко колышется на ветру вокруг макушки ствола (без рывков, отключается при reduced-motion).
+    const swing = swayWave(1.15, x * 0.011) * 0.022 + swayWave(2.05, x * 0.017 + 1.3) * 0.008;
+    ctx.save();
+    ctx.translate(0, -160);
+    ctx.rotate(swing);
+    ctx.translate(0, 160);
     const puffs = [[-64, -215, 52], [-28, -268, 62], [28, -266, 60], [64, -212, 50], [0, -220, 62]];
     ctx.fillStyle = lerpColor(darkCol, '#143620', night * 0.62);
     for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr + 4, 0, Math.PI * 2); ctx.fill(); }
     ctx.fillStyle = lerpColor(leafCol, '#245733', night * 0.62);
     for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
     ctx.restore();
   }
 
@@ -2092,6 +2181,7 @@ export class WorldRenderer {
   }
 
   _drawSakuraTree(ctx, x, y, s, night) {
+    drawSoftShadow(ctx, x, y + 2, 94 * s, 26 * s, 0.32);
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(s, s);
@@ -2102,6 +2192,12 @@ export class WorldRenderer {
     ctx.lineTo(18, -195); ctx.quadraticCurveTo(16, -90, 26, 0);
     ctx.closePath(); ctx.fill(); ctx.stroke();
 
+    // Пышная розовая крона плавно покачивается на ветру.
+    const swing = swayWave(1.05, x * 0.013) * 0.02 + swayWave(1.9, x * 0.02 + 0.6) * 0.007;
+    ctx.save();
+    ctx.translate(0, -150);
+    ctx.rotate(swing);
+    ctx.translate(0, 150);
     const puffs = [[-68, -198, 52], [-30, -250, 62], [30, -248, 60], [68, -196, 50], [0, -206, 62]];
     ctx.fillStyle = lerpColor('#d46ca0', '#5e2e52', night * 0.62);
     for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr + 4, 0, Math.PI * 2); ctx.fill(); }
@@ -2109,6 +2205,7 @@ export class WorldRenderer {
     for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
     ctx.fillStyle = lerpColor('#ffe0f2', '#b578a6', night * 0.62);
     for (const [px, py, pr] of [[-26, -264, 30], [28, -262, 28]]) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
     ctx.restore();
   }
 
@@ -2201,6 +2298,7 @@ export class WorldRenderer {
   _drawCrystalCluster(ctx, x, y, fill, stroke, pulse, elapsed) {
     const glow = 0.25 + Math.sin(elapsed * 2.6) * 0.12 + pulse * 0.65;
     const sc = 1 + Math.sin(pulse * Math.PI) * 0.14;
+    drawSoftShadow(ctx, x, y + 1, 46 * sc, 13 * sc, 0.24);
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(sc, sc);
@@ -2224,8 +2322,11 @@ export class WorldRenderer {
   }
 
   _drawFlowerBush(ctx, x, y, r, petalColor, night) {
+    drawSoftShadow(ctx, x, y + 1, r * 1.38, r * 0.4, 0.3);
     ctx.save();
     ctx.translate(x, y);
+    // Лёгкое колыхание куста: поворот вокруг основания на пару градусов.
+    ctx.rotate(swayWave(1.35, x * 0.02) * 0.02 + swayWave(2.3, x * 0.031 + 0.7) * 0.008);
     const seed = Math.abs(Math.round(x / 7)) % 3;
     const puffs = seed === 0
       ? [[-r * 0.72, -r * 0.3, r * 0.52], [-r * 0.1, -r * 0.6, r * 0.66], [r * 0.66, -r * 0.34, r * 0.56], [r * 0.16, -r * 0.2, r * 0.5]]
@@ -2265,8 +2366,11 @@ export class WorldRenderer {
   }
 
   _drawAppleTree(ctx, tree, pal, shake, night) {
+    const tx = tree.trunkX ?? tree.x;
+    const ty = tree.groundZ ?? 550;
+    drawSoftShadow(ctx, tx, ty + 2, 108, 30, 0.34);
     ctx.save();
-    ctx.translate(tree.trunkX ?? tree.x, tree.groundZ ?? 550);
+    ctx.translate(tx, ty);
     if (shake > 0) ctx.rotate(Math.sin(shake * Math.PI * 7) * 0.045 * shake);
 
     ctx.fillStyle = lerpColor('#965e36', '#4a3022', night * 0.62);
@@ -2277,6 +2381,12 @@ export class WorldRenderer {
     ctx.lineTo(24, -172); ctx.quadraticCurveTo(22, -74, 38, 0);
     ctx.closePath(); ctx.fill(); ctx.stroke();
 
+    // Листва яблони мягко колышется (яблоки качаются вместе с ветками).
+    const swing = swayWave(1.1, tx * 0.012) * 0.02 + swayWave(2.0, tx * 0.019 + 1.1) * 0.007;
+    ctx.save();
+    ctx.translate(0, -160);
+    ctx.rotate(swing);
+    ctx.translate(0, 160);
     const puffs = [[-72, -182, 54], [-38, -228, 60], [18, -234, 62], [68, -196, 54], [48, -158, 46], [-28, -158, 48], [6, -188, 58]];
     ctx.fillStyle = lerpColor('#2f8536', '#143822', night * 0.62);
     for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr + 4, 0, Math.PI * 2); ctx.fill(); }
@@ -2292,6 +2402,7 @@ export class WorldRenderer {
       ctx.beginPath(); ctx.ellipse(ax - 2.6, ay - 2.8, 2.2, 3.2, -0.4, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
+    ctx.restore();
   }
 
   // ============================================================================
@@ -2299,6 +2410,7 @@ export class WorldRenderer {
   // ============================================================================
 
   _drawMossyStump(ctx, x, y, w, night) {
+    drawSoftShadow(ctx, x + w * 0.5, y + 62, w * 0.7, 9, 0.26);
     ctx.fillStyle = lerpColor('#8f5932', '#452d1f', night * 0.6);
     ctx.strokeStyle = '#4f2d16'; ctx.lineWidth = 2.8;
     ctx.beginPath();
@@ -2333,6 +2445,7 @@ export class WorldRenderer {
   }
 
   _drawBench(ctx, x, y, w, night) {
+    drawSoftShadow(ctx, x + w * 0.5, y + 72, w * 0.58, 10, 0.24);
     ctx.fillStyle = lerpColor('#6b482f', '#30221c', night * 0.6);
     ctx.strokeStyle = '#3d2616'; ctx.lineWidth = 2.0;
     ctx.fillRect(x + 20, y - 36, 12, 112); ctx.strokeRect(x + 20, y - 36, 12, 112);
@@ -2392,6 +2505,7 @@ export class WorldRenderer {
   }
 
   _drawHayBales(ctx, x, y, w, night) {
+    drawSoftShadow(ctx, x + w * 0.5, y + 62, w * 0.62, 11, 0.26);
     ctx.fillStyle = lerpColor('#f2c94c', '#8c7233', night * 0.6);
     ctx.strokeStyle = '#a37a18'; ctx.lineWidth = 2.8;
     ctx.beginPath(); ctx.roundRect(x, y, w, 62, 10); ctx.fill(); ctx.stroke();
@@ -2403,6 +2517,7 @@ export class WorldRenderer {
   }
 
   _drawCiderCart(ctx, x, y, w, night) {
+    drawSoftShadow(ctx, x + w * 0.5, y + 60, w * 0.64, 14, 0.3);
     ctx.save();
     ctx.strokeStyle = lerpColor('#7a4520', '#3d2515', night * 0.6);
     ctx.lineWidth = 6;
@@ -2489,7 +2604,8 @@ export class WorldRenderer {
       const x = -40 + i * 96;
       if (Math.abs(x - 1960) < 95 || Math.abs(x - 8030) < 120 || Math.abs(x - 14620) < 130) continue;
       if (x > 9060 && x < 16600) continue;
-      const sway = Math.sin(elapsed * 1.9 + x * 0.03) * 4;
+      // Плавная волна ветра; при prefers-reduced-motion трава стоит неподвижно.
+      const sway = reducedMotion() ? 0 : Math.sin(elapsed * 1.75 + x * 0.03) * 3.6 + Math.sin(elapsed * 2.9 + x * 0.011) * 1.3;
       // Задний тёмный ряд травинок (форма как раньше).
       ctx.fillStyle = pal.grassDeep;
       ctx.globalAlpha = 0.62;
@@ -2517,7 +2633,7 @@ export class WorldRenderer {
       }
       // Редкие мелкие цветочки в передней траве.
       if (i % 3 === 0) {
-        const fx = x + 22;
+        const fx = x + 22 + sway * 0.6;
         const fy = bottomY - 12;
         ctx.fillStyle = lerpColor(FLOWER_PALETTE[i % FLOWER_PALETTE.length], '#3a4460', night * 0.4);
         ctx.globalAlpha = 0.92;

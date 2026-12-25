@@ -2745,6 +2745,73 @@ function findSurfaceAltBelow(pony, platforms) {
   return bestAlt;
 }
 
+// ===== src/core/Motion.js =====
+/**
+ * Общие настройки движения сцены:
+ *  - единое время анимации окружения (травы, листвы, облаков) на кадр;
+ *  - учёт системной настройки «уменьшить движение» (prefers-reduced-motion).
+ *
+ * Когда пользователь просит уменьшить движение, покачивание травы и листвы,
+ * дрейф облаков и лишние idle-микроанимации отключаются. Ходьба и полёт
+ * работают как обычно — это часть управления персонажем.
+ */
+
+const REDUCE_QUERY = '(prefers-reduced-motion: reduce)';
+
+let reduceQuery = null;
+let reduced = false;
+let listening = false;
+let animTimeValue = 0;
+
+function readPreference() {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  try {
+    if (!reduceQuery) reduceQuery = window.matchMedia(REDUCE_QUERY);
+    return Boolean(reduceQuery.matches);
+  } catch {
+    return false;
+  }
+}
+
+/** Запускает отслеживание системной настройки (можно вызывать несколько раз). */
+function initMotionPreference() {
+  reduced = readPreference();
+  if (listening || !reduceQuery) return reduced;
+  listening = true;
+  const onChange = (event) => {
+    reduced = Boolean(event.matches);
+  };
+  if (reduceQuery.addEventListener) reduceQuery.addEventListener('change', onChange);
+  else if (reduceQuery.addListener) reduceQuery.addListener(onChange);
+  return reduced;
+}
+
+if (typeof window !== 'undefined') initMotionPreference();
+
+/** true, если пользователь просит уменьшить движение. */
+function reducedMotion() {
+  return reduced;
+}
+
+/** Запоминает время кадра для анимаций окружения (травы, листвы, облаков). */
+function setAnimTime(t) {
+  animTimeValue = t;
+}
+
+function animTime() {
+  return animTimeValue;
+}
+
+/**
+ * Плавное покачивание по синусу. Возвращает 0, если движение уменьшено.
+ * @param {number} speed скорость колебания (рад/с)
+ * @param {number} seed фаза (например, от координаты x, чтобы соседи не совпадали)
+ */
+function swayWave(speed, seed = 0) {
+  if (reduced) return 0;
+  return Math.sin(animTimeValue * speed + seed);
+}
+
 // ===== src/entities/PonyFSM.js =====
 /**
  * Расширенный конечный автомат (Finite State Machine) поведения пони — 10 состояний!
@@ -3244,6 +3311,8 @@ class Pony {
     this.vz = 0;
     this.valt = 0;
     this.facing = def.spawn.facing || 1; // 1 = вправо, -1 = влево
+    // Плавный разворот: промежуточное значение между -1 и 1 для анимации поворота.
+    this.facingBlend = this.facing;
 
     this.grounded = this.alt <= 0;
     this.groundPlatform = null;
@@ -3445,6 +3514,8 @@ class Pony {
   }
 
   update(dt, elapsed, events) {
+    // Пользователь просит уменьшить движение — убираем лишние idle-микроанимации.
+    const calm = reducedMotion();
     if (this.interactionCooldown > 0) {
       this.interactionCooldown = Math.max(0, this.interactionCooldown - dt);
     }
@@ -3506,16 +3577,20 @@ class Pony {
       this.interaction?.subState === 'makeup';
     this.blush = damp(this.blush, isBlushExpr ? 0.65 : 0.1, 6, dt);
 
-    // Милое редкое подёргивание ушком.
-    this._earTimer -= dt;
-    if (this._earTimer <= 0) {
-      this.earTwitch = 1.0;
-      this._earTimer = 3.2 + Math.random() * 6.5;
+    // Милое редкое подёргивание ушком (отключается при prefers-reduced-motion).
+    if (!calm) {
+      this._earTimer -= dt;
+      if (this._earTimer <= 0) {
+        this.earTwitch = 1.0;
+        this._earTimer = 3.2 + Math.random() * 6.5;
+      }
+      if (this.earTwitch > 0) this.earTwitch = Math.max(0, this.earTwitch - dt * 4.5);
+    } else if (this.earTwitch > 0) {
+      this.earTwitch = 0;
     }
-    if (this.earTwitch > 0) this.earTwitch = Math.max(0, this.earTwitch - dt * 4.5);
 
     // Лёгкое встряхивание крылышками пегасов на земле (выглядит невероятно живо!).
-    if (this.def.canFly && this.grounded && this.state === PONY_STATE.IDLE) {
+    if (!calm && this.def.canFly && this.grounded && this.state === PONY_STATE.IDLE) {
       this._ruffleTimer -= dt;
       if (this._ruffleTimer <= 0) {
         this.wingRuffle = 1.0;
@@ -3526,7 +3601,7 @@ class Pony {
 
     // Пружинная физика 2-го порядка для гривы и хвоста (инерция при разгоне и остановке!).
     const relVx = -this.vx * this.facing;
-    const wind = Math.sin(elapsed * 2.0 + this.animSeed) * 0.085;
+    const wind = calm ? 0 : Math.sin(elapsed * 2.0 + this.animSeed) * 0.085;
     const bounceLag = -this.valt / 1400;
     const targetTail = Math.max(-0.55, Math.min(0.75, relVx / 440 + wind + bounceLag));
     const targetMane = Math.max(-0.34, Math.min(0.45, relVx / 660 + wind * 0.72 + bounceLag * 0.6));
@@ -3590,7 +3665,9 @@ class Pony {
     }
 
     // Моргание.
-    if (this.blinkDuration > 0) {
+    if (calm) {
+      this.blinkDuration = 0;
+    } else if (this.blinkDuration > 0) {
       this.blinkDuration -= dt;
     } else {
       this.blinkTimer -= dt;
@@ -3601,8 +3678,8 @@ class Pony {
     }
 
     // Живой взгляд (к цели, подруге или любопытный взгляд вверх/вниз).
-    let tlx = 0.22 + Math.sin(elapsed * 0.7 + this.animSeed) * 0.18;
-    let tly = Math.sin(elapsed * 0.45 + this.animSeed * 2) * 0.08;
+    let tlx = calm ? 0.22 : 0.22 + Math.sin(elapsed * 0.7 + this.animSeed) * 0.18;
+    let tly = calm ? 0 : Math.sin(elapsed * 0.45 + this.animSeed * 2) * 0.08;
     if (this.target) {
       const dx = (this.target.x - this.x) * this.facing;
       const dy = (this.target.z - (this.target.alt || 0)) - (this.y - 80);
@@ -3626,17 +3703,23 @@ class Pony {
       }
     }
 
+    // Плавный разворот в сторону движения (при уменьшенном движении — сразу).
+    this.facingBlend = damp(this.facingBlend, this.facing, calm ? 60 : 17, dt);
+    if (!calm && Math.abs(this.facingBlend - this.facing) < 0.01) this.facingBlend = this.facing;
+
     this._updatePose(dt, elapsed);
   }
 
   _updatePose(dt, elapsed) {
     const t = this.stateTime;
-    const breath = Math.sin(elapsed * 2.4 + this.animSeed);
+    const calm = reducedMotion();
+    const breath = calm ? 0 : Math.sin(elapsed * 2.4 + this.animSeed);
     const bounceMul = this.def.quirks.bounceFactor;
 
-    let bodyY = breath * 1.15;
-    let bodyTilt = 0;
-    let headTilt = Math.sin(elapsed * 1.25 + this.animSeed) * 0.032;
+    // Idle: мягкое дыхание + едва заметное покачивание веса с боку на бок.
+    let bodyY = breath * 1.45;
+    let bodyTilt = calm ? 0 : Math.sin(elapsed * 0.85 + this.animSeed * 1.7) * 0.014;
+    let headTilt = calm ? 0 : Math.sin(elapsed * 1.25 + this.animSeed) * 0.032;
     let headBobX = 0;
     let headBobY = breath * 0.65;
     let sitBlend = 0;
@@ -4069,6 +4152,15 @@ class Pony {
 // All paths face RIGHT; the game mirrors the complete rig, not individual features.
 
 const npcProfilePaths = new Map();
+
+/** Плавный разворот NPC: промежуточный масштаб по X из facingBlend (не даём фигуре схлопнуться в 0). */
+function faceScaleFor(pony) {
+  const b = pony.facingBlend;
+  if (typeof b !== 'number' || !Number.isFinite(b)) return pony.facing;
+  const limit = 0.14;
+  if (Math.abs(b) < limit) return b >= 0 ? limit : -limit;
+  return b;
+}
 // Precompiled plume paths: build the costly vector geometry once, not during every frame.
 const SPIKE_FIRE_OUTER = new Path2D('M0 -8 C120 -55 240 -210 560 -240 C810 -265 980 -155 1390 -55 C1260 -20 1240 10 1390 38 C990 12 830 115 570 125 C260 145 120 40 0 26 Z');
 const SPIKE_FIRE_MID = new Path2D('M0 -5 C150 -42 360 -155 660 -165 C920 -175 1100 -98 1360 -38 C1180 -4 1120 28 1360 24 C980 30 760 82 520 88 C270 92 120 26 0 18 Z');
@@ -4263,7 +4355,7 @@ function renderSpikeSilhouette(ctx, pony, elapsed, scale) {
 
   ctx.save();
   ctx.translate(pony.x, pony.y);
-  ctx.scale(pony.facing * scale * (pony.squashX || 1), scale * (pony.squashY || 1));
+  ctx.scale(faceScaleFor(pony) * scale * (pony.squashX || 1), scale * (pony.squashY || 1));
   if (pony.rideTilt) { ctx.translate(0, -35); ctx.rotate(pony.rideTilt * pony.facing); ctx.translate(0, 35); }
   // Сальто в воздухе после максимального прыжка на батуте (как у пони!).
   if (pony.loopTimer > 0) {
@@ -4488,7 +4580,7 @@ function renderDiscordSilhouette(ctx, pony, elapsed, scale) {
   const gray = '#ACA793', grayOutline = '#77725F', brown = '#68413D', brownOutline = '#493330';
   const gold = '#EDD76B', goldOutline = '#B89C3D', white = '#FFFDF2';
   ctx.save(); ctx.translate(pony.x, pony.y);
-  ctx.scale(pony.facing * scale * (pony.squashX || 1), scale * (pony.squashY || 1));
+  ctx.scale(faceScaleFor(pony) * scale * (pony.squashX || 1), scale * (pony.squashY || 1));
   ctx.translate(0, float); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   if (pony.rideTilt) { ctx.translate(0, -65); ctx.rotate(pony.rideTilt * pony.facing); ctx.translate(0, 65); }
 
@@ -4576,7 +4668,92 @@ function renderDiscordSilhouette(ctx, pony, elapsed, scale) {
   ctx.restore();
 }
 
+// ===== src/render/LightShadow.js =====
+/**
+ * Мягкие тени для всего основного мира.
+ *
+ * Единое направление света для всей сцены: солнце и луна светят сверху-слева,
+ * поэтому тени ложатся чуть правее предмета. Все тени рисуются одним заранее
+ * закешированным спрайтом-градиентом (radial gradient создаётся один раз),
+ * а в кадре выполняется только drawImage — быстро и без «чёрных пятен».
+ *
+ * Ночью тени слабее и мягче: сила умножается на коэффициент от времени суток.
+ */
+
+let shadowSprite = null;
+let sceneNight = 0;
+
+/** Обновляет ночной коэффициент сцены (0 = день, 1 = ночь). */
+function setSceneNight(night) {
+  sceneNight = Math.max(0, Math.min(1, night || 0));
+}
+
+function getSceneNight() {
+  return sceneNight;
+}
+
+/** Сила тени с учётом времени суток: ночью слабее. */
+function shadowStrength(strength = 1) {
+  if (typeof strength !== 'number' || !Number.isFinite(strength)) strength = 1;
+  if (strength <= 0) return 0;
+  return strength * (1 - sceneNight * 0.45);
+}
+
+/** Один закешированный спрайт мягкой тени (128×128, круглая, растягивается в эллипс). */
+function getShadowSprite() {
+  if (shadowSprite) return shadowSprite;
+  if (typeof document === 'undefined') return null;
+  const size = 128;
+  const cv = document.createElement('canvas');
+  cv.width = size;
+  cv.height = size;
+  const c = cv.getContext('2d');
+  if (!c) return null;
+  const r = size / 2;
+  const grad = c.createRadialGradient(r, r, r * 0.04, r, r, r);
+  grad.addColorStop(0, 'rgba(20, 44, 32, 0.82)');
+  grad.addColorStop(0.42, 'rgba(20, 44, 32, 0.6)');
+  grad.addColorStop(0.74, 'rgba(22, 48, 34, 0.24)');
+  grad.addColorStop(1, 'rgba(22, 48, 34, 0)');
+  c.fillStyle = grad;
+  c.fillRect(0, 0, size, size);
+  shadowSprite = cv;
+  return cv;
+}
+
+/**
+ * Рисует мягкую тень-эллипс на земле.
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} x точка опоры предмета по X
+ * @param {number} y точка опоры предмета по Y (уровень земли)
+ * @param {number} rx полуось тени по X
+ * @param {number} ry полуось тени по Y
+ * @param {number} strength сила тени (0..1), до поправки на ночь
+ * @param {number} [shift] насколько тень сдвинута вправо от источника света
+ */
+function drawSoftShadow(ctx, x, y, rx, ry, strength = 0.32, shift = 0) {
+  if (!(rx > 0.6) || !(ry > 0.4)) return;
+  const alpha = shadowStrength(strength);
+  if (alpha <= 0.012) return;
+  const sprite = getShadowSprite();
+  if (!sprite) return;
+  const dx = shift || rx * 0.2;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, alpha);
+  ctx.drawImage(sprite, x - rx + dx, y - ry, rx * 2, ry * 2);
+  ctx.restore();
+}
+
 // ===== src/render/PonyRenderer.js =====
+/** Плавный разворот пони: промежуточный масштаб по X из facingBlend (не даём фигуре схлопнуться в 0). */
+function faceScale(pony) {
+  const b = pony.facingBlend;
+  if (typeof b !== 'number' || !Number.isFinite(b)) return pony.facing;
+  const limit = 0.14;
+  if (Math.abs(b) < limit) return b >= 0 ? limit : -limit;
+  return b;
+}
+
 /**
  * Детализированный единый векторный скелетный рендерер пони в стиле
  * мультсериала My Little Pony: Friendship is Magic (G4) — Бета 2.
@@ -4697,7 +4874,7 @@ class PonyRenderer {
       const cached = this._drawSootCached(ctx, pony, (buffer, padX, padY) => {
         buffer.save();
         buffer.translate(padX, padY);
-        buffer.scale(pony.facing * pony.squashX, pony.squashY);
+        buffer.scale(faceScale(pony) * pony.squashX, pony.squashY);
         if (tiltRot !== 0) {
           buffer.translate(0, -48);
           buffer.rotate(tiltRot);
@@ -4714,7 +4891,7 @@ class PonyRenderer {
       if (!cached) {
         ctx.save();
         ctx.translate(pony.x, pony.y);
-        ctx.scale(pony.facing * scale * pony.squashX, scale * pony.squashY);
+        ctx.scale(faceScale(pony) * scale * pony.squashX, scale * pony.squashY);
         if (tiltRot !== 0) { ctx.translate(0, -48); ctx.rotate(tiltRot); ctx.translate(0, 48); }
         if (loopRot !== 0) { ctx.translate(0, -64); ctx.rotate(loopRot); ctx.translate(0, 64); }
         this._drawUnifiedRig(ctx, pony, elapsed);
@@ -4723,7 +4900,7 @@ class PonyRenderer {
     } else {
       ctx.save();
       ctx.translate(pony.x, pony.y);
-      ctx.scale(pony.facing * scale * pony.squashX, scale * pony.squashY);
+      ctx.scale(faceScale(pony) * scale * pony.squashX, scale * pony.squashY);
       if (tiltRot !== 0) {
         ctx.translate(0, -48);
         ctx.rotate(tiltRot);
@@ -4842,13 +5019,15 @@ class PonyRenderer {
     const factor = Math.max(0.22, 1 - height / 520);
     const rx = (pony.pose.lieBlend > 0.45 ? 56 : 48) * scale * factor;
     const ry = 10.5 * scale * factor;
+    const night = getSceneNight();
+    // Мягкая тень: широкий полупрозрачный ореол + плотное ядро у копыт.
+    // Свет единый для всей сцены — сверху-слева, поэтому тень чуть правее пони.
+    const softMul = 1 + night * 0.18;
+    drawSoftShadow(ctx, pony.x, shadowY + 2.5, rx * 1.14 * softMul, ry * 1.22 * softMul, 0.4 * factor, rx * 0.2);
+    drawSoftShadow(ctx, pony.x, shadowY + 2.0, rx * 0.7, ry * 0.74, 0.34 * factor, rx * 0.14);
 
     ctx.save();
     ctx.translate(pony.x, shadowY + 1.5);
-    ctx.fillStyle = `rgba(24, 58, 28, ${(0.24 * factor).toFixed(3)})`;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
-    ctx.fill();
 
     // Дружелюбное сияющее колечко выбора под активной пони.
     if (pony.isSelected && height < 180) {
@@ -7009,7 +7188,7 @@ class PonyRenderer {
 
     ctx.save();
     ctx.translate(pony.x, pony.y);
-    ctx.scale(pony.facing * pony.squashX, pony.squashY);
+    ctx.scale(faceScale(pony) * pony.squashX, pony.squashY);
     ctx.drawImage(image, sx, sy, meta.frameW, meta.frameH, -dw / 2, -dh, dw, dh);
     ctx.restore();
   }
@@ -8338,9 +8517,12 @@ function drawPvForestBackdrop(ctx, x0, x1, y, night) {
 
 /** Высокая ярусная лесная ель! */
 function drawPvPineTree(ctx, x, y, s, col, dark, night) {
+  drawSoftShadow(ctx, x, y + 2, 58 * s, 18 * s, 0.32);
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(s, s);
+  // Ель чуть покачивается всем ярусом вокруг основания.
+  ctx.rotate(swayWave(1.2, x * 0.014) * 0.016 + swayWave(2.1, x * 0.021 + 0.4) * 0.006);
   ctx.fillStyle = lerpColor('#6b4226', '#2e1d16', night * 0.6);
   ctx.fillRect(-10, -48, 20, 50);
   ctx.fillStyle = lerpColor(col, '#174030', night * 0.65);
@@ -8354,6 +8536,7 @@ function drawPvPineTree(ctx, x, y, s, col, dark, night) {
 
 /** Пышное старое лесное дерево с корнями и свисающими лианами/светлячками! */
 function drawPvGnarledTree(ctx, x, y, s, col, dark, night, withVines = false) {
+  drawSoftShadow(ctx, x, y + 2, 62 * s, 19 * s, 0.32);
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(s, s);
@@ -8364,7 +8547,12 @@ function drawPvGnarledTree(ctx, x, y, s, col, dark, night, withVines = false) {
   ctx.moveTo(-26, 2); ctx.quadraticCurveTo(-16, -68, -18, -148);
   ctx.lineTo(18, -148); ctx.quadraticCurveTo(16, -68, 26, 2);
   ctx.closePath(); ctx.fill(); ctx.stroke();
-  // Крона из 5 мягких облаков листвы (сначала контур, потом чистая заливка — без внутренних швов!).
+  // Крона из 5 мягких облаков листвы плавно покачивается на ветру.
+  const swing = swayWave(1.08, x * 0.012) * 0.024 + swayWave(1.95, x * 0.018 + 0.9) * 0.008;
+  ctx.save();
+  ctx.translate(0, -140);
+  ctx.rotate(swing);
+  ctx.translate(0, 140);
   const puffs = [[-52, -162, 42], [52, -162, 42], [-28, -206, 48], [28, -206, 48], [0, -178, 54]];
   ctx.fillStyle = lerpColor(dark, '#0d261d', night * 0.65);
   for (const [cx, cy, r] of puffs) {
@@ -8383,6 +8571,7 @@ function drawPvGnarledTree(ctx, x, y, s, col, dark, night, withVines = false) {
       ctx.beginPath(); ctx.moveTo(vx, -138); ctx.quadraticCurveTo(vx + 6, -138 + vh * 0.5, vx - 2, -138 + vh); ctx.stroke();
     }
   }
+  ctx.restore();
   ctx.restore();
 }
 
@@ -9037,6 +9226,7 @@ function drawTownHall(ctx, x, y, night, elapsed, clockPulse) {
 
 /** Мраморный фонтан на центральной площади Понивилля! */
 function drawTownFountain(ctx, x, y, night, elapsed, pulse) {
+  drawSoftShadow(ctx, x, y + 6, 100, 26, 0.32);
   ctx.save();
   ctx.translate(x, y);
   const stone = lerpColor('#f2f5fa', '#8791b0', night * 0.55);
@@ -9077,6 +9267,7 @@ function drawTownFountain(ctx, x, y, night, elapsed, pulse) {
 
 /** Полосатая рыночная палатка-шатёр Понивилля! */
 function drawMarketStall(ctx, x, y, colA, colB, night) {
+  drawSoftShadow(ctx, x, y + 3, 84, 22, 0.28);
   ctx.save();
   ctx.translate(x, y);
   const wood = lerpColor('#b87c42', '#593d25', night * 0.55);
@@ -9099,6 +9290,7 @@ function drawMarketStall(ctx, x, y, colA, colB, night) {
 
 /** Чёрный кованый уличный фонарь Понивилля (светится в сумерках и ночью!). */
 function drawStreetLamp(ctx, x, y, night) {
+  drawSoftShadow(ctx, x, y + 3, 24, 7, 0.24);
   ctx.save();
   ctx.translate(x, y);
   ctx.strokeStyle = '#2d3142';
@@ -9785,12 +9977,16 @@ class WorldRenderer {
     if (this.wellGlow > 0) {
       this.wellGlow = Math.max(0, this.wellGlow - dt * 1.1);
     }
+    // Ночью тени мягче и слабее — общий коэффициент для всей сцены.
+    setSceneNight(this.getNightFactor());
   }
 
   renderBackground(ctx, viewport, camera, elapsed) {
     const pal = this.getPalette();
     const morning = this.getMorningFactor();
     const night = this.getNightFactor();
+    setAnimTime(elapsed);
+    setSceneNight(night);
     const sunset = this.getSunsetFactor();
     const b = {
       left: viewport.worldVisLeft,
@@ -9861,14 +10057,16 @@ class WorldRenderer {
     this._drawMountainsAndCanterlot(ctx, pal, night, camX * 0.024, b);
 
     // 5б. Высокие перистые облака и мягкая гряда облаков у горизонта — глубина неба.
-    this._drawHighClouds(ctx, b, camX, pal);
-    this._drawDistantCloudBanks(ctx, b, camX, pal);
+    this._drawHighClouds(ctx, b, camX, pal, elapsed);
+    this._drawDistantCloudBanks(ctx, b, camX, pal, elapsed);
 
     // 6. Плывущие облака-завитки (широкий цикл 2700 px под zoom = 0.54!).
+    // При prefers-reduced-motion облака стоят на месте.
+    const cloudElapsed = reducedMotion() ? 0 : elapsed;
     for (const cl of SWIRL_CLOUDS) {
       if (cl.y < b.top - 100) continue;
       const span = 2700;
-      const cx = ((((cl.x + elapsed * cl.speed - camX * 0.14 + 680) % span) + span) % span) - 680;
+      const cx = ((((cl.x + cloudElapsed * cl.speed - camX * 0.14 + 680) % span) + span) % span) - 680;
       this._drawSwirlCloud(ctx, cx, cl.y, cl.s, pal.cloudFill, pal.cloudShade, night);
     }
 
@@ -10166,9 +10364,11 @@ class WorldRenderer {
     ctx.restore();
   }
 
-  /** Высокие перистые облака — самый дальний небесный план (лёгкий параллакс, без анимации). */
-  _drawHighClouds(ctx, b, camX, pal) {
+  /** Высокие перистые облака — самый дальний небесный план (лёгкий параллакс и очень медленный дрейф). */
+  _drawHighClouds(ctx, b, camX, pal, elapsed = 0) {
     const px = camX * 0.055;
+    const span = 2600;
+    const drift = reducedMotion() ? 0 : (elapsed * 1.5) % span;
     ctx.save();
     ctx.fillStyle = pal.cloudFill;
     ctx.globalAlpha = 0.3;
@@ -10176,7 +10376,7 @@ class WorldRenderer {
       [120, 34, 150, 12], [540, 62, 190, 14], [980, 22, 130, 10], [1420, 78, 170, 13], [1880, 46, 160, 11],
       [260, -128, 180, 12], [820, -84, 150, 10], [1320, -156, 200, 13], [1760, -102, 140, 10],
     ]) {
-      const x = wx - px;
+      const x = ((((wx - px + drift + 300) % span) + span) % span) - 300;
       if (x + w < b.left - 60 || x - w > b.right + 60) continue;
       ctx.beginPath();
       ctx.ellipse(x, wy, w * 0.5, h * 0.5, 0, 0, Math.PI * 2);
@@ -10187,10 +10387,11 @@ class WorldRenderer {
     ctx.restore();
   }
 
-  /** Далёкая мягкая гряда облаков у горизонта (лёгкий параллакс, без анимации). */
-  _drawDistantCloudBanks(ctx, b, camX, pal) {
+  /** Далёкая мягкая гряда облаков у горизонта (лёгкий параллакс и медленный дрейф). */
+  _drawDistantCloudBanks(ctx, b, camX, pal, elapsed = 0) {
     const px = camX * 0.06;
     const period = 2100;
+    const drift = reducedMotion() ? 0 : (elapsed * 1.1) % period;
     const banks = [
       { x: 120, y: 420, w: 330, h: 34 },
       { x: 760, y: 446, w: 400, h: 40 },
@@ -10206,7 +10407,7 @@ class WorldRenderer {
     for (let tile = startTile; tile <= endTile; tile++) {
       for (let i = 0; i < banks.length; i++) {
         const bank = banks[i];
-        const x = tile * period + bank.x - px;
+        const x = tile * period + bank.x - px + drift;
         if (x + bank.w < b.left - 100 || x - bank.w > b.right + 100) continue;
         ctx.fillStyle = pal.cloudFill;
         ctx.globalAlpha = 0.5;
@@ -10457,6 +10658,9 @@ class WorldRenderer {
       ctx.restore();
     }
 
+    // Живые покачивающиеся травинки и цветочки поверх кешированного тайла (только в видимой области).
+    this._drawSwayingGrass(ctx, pal, night, viewLeft, viewRight);
+
     // Уютная извилистая дорожка через весь 20 480-пиксельный мир (от 320 до 20 120)!
     const yLeft = this._pathCenterY(320);
     const yRight = this._pathCenterY(20120);
@@ -10577,6 +10781,73 @@ class WorldRenderer {
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+  }
+
+  /**
+   * Живые травинки и цветочки, которые плавно покачиваются на ветру поверх кешированного тайла земли.
+   * Рисуются только в видимой области камеры; при prefers-reduced-motion стоят неподвижно.
+   */
+  _drawSwayingGrass(ctx, pal, night, viewLeft, viewRight) {
+    const t = animTime();
+    const calm = reducedMotion();
+    const x0 = Math.max(20, Math.floor((viewLeft - 60) / 112) * 112);
+    const x1 = Math.min(20100, viewRight + 60);
+    if (x1 < x0) return;
+    const bladeA = lerpColor(pal.grassMid, pal.grassDeep, 0.22);
+    const bladeB = lerpColor(pal.grassTop, pal.grassPatch, 0.35);
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let x = x0; x <= x1; x += 112) {
+      const idx = Math.round(x / 112);
+      if (x > 9080 && x < 16580) continue; // мощёная площадь Понивилля
+      if (Math.abs(x - 1960) < 70 || Math.abs(x - 5477) < 80 || Math.abs(x - 8030) < 90 || Math.abs(x - 14620) < 100) continue;
+      const a = hash2(idx, 101);
+      const b2 = hash2(idx, 102);
+      const c2 = hash2(idx, 103);
+      const bx = x + (a - 0.5) * 56;
+      const gy = GROUND_Z_MIN + 30 + b2 * 128;
+      // Два мягких колебания разной частоты дают естественную волну ветра без рывков.
+      const wind = calm ? 0 : Math.sin(t * 1.65 + a * 6.28 + x * 0.012) * 3.0 + Math.sin(t * 2.85 + b2 * 5.1) * 1.1;
+      for (let k = 0; k < 3; k++) {
+        const hk = 9 + hash2(idx, 110 + k) * 7;
+        const ox = (k - 1) * 5 + (c2 - 0.5) * 4;
+        const lean = (hash2(idx, 120 + k) - 0.5) * 5;
+        ctx.fillStyle = k === 1 ? bladeB : bladeA;
+        ctx.globalAlpha = 0.85;
+        ctx.beginPath();
+        ctx.moveTo(bx + ox - 2.2, gy);
+        ctx.quadraticCurveTo(bx + ox + lean * 0.4 + wind * 0.4, gy - hk * 0.55, bx + ox + lean + wind, gy - hk);
+        ctx.quadraticCurveTo(bx + ox + 2 + lean * 0.3 + wind * 0.3, gy - hk * 0.45, bx + ox + 2.2, gy);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // Каждый второй пучок — с маленьким цветочком на тонком стебельке.
+      if (idx % 2 === 0) {
+        const fh = 13 + c2 * 6;
+        const fx = bx + wind * 1.25;
+        const fy = gy - fh;
+        ctx.globalAlpha = 0.62;
+        ctx.strokeStyle = bladeA;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.moveTo(bx, gy);
+        ctx.quadraticCurveTo(bx + wind * 0.35, gy - fh * 0.55, fx, fy);
+        ctx.stroke();
+        ctx.globalAlpha = 0.94;
+        ctx.fillStyle = lerpColor(FLOWER_PALETTE[((idx % FLOWER_PALETTE.length) + FLOWER_PALETTE.length) % FLOWER_PALETTE.length], '#3a4460', night * 0.42);
+        for (let p = 0; p < 5; p++) {
+          const pa = (p * Math.PI * 2) / 5 + a;
+          ctx.beginPath();
+          ctx.arc(fx + Math.cos(pa) * 3.4, fy + Math.sin(pa) * 2.6, 2.3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = lerpColor('#ffe066', '#6f6247', night * 0.42);
+        ctx.beginPath();
+        ctx.arc(fx, fy, 1.7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
   }
 
   /** Строит (один раз) тайл деталей земли для выбранного времени суток. */
@@ -11033,6 +11304,7 @@ class WorldRenderer {
   }
 
   _drawForestTree(ctx, x, y, s, leafCol, darkCol, night) {
+    drawSoftShadow(ctx, x, y + 2, 84 * s, 24 * s, 0.34);
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(s, s);
@@ -11044,11 +11316,18 @@ class WorldRenderer {
     ctx.lineTo(20, -210); ctx.quadraticCurveTo(18, -95, 28, 0);
     ctx.closePath(); ctx.fill(); ctx.stroke();
 
+    // Крона мягко колышется на ветру вокруг макушки ствола (без рывков, отключается при reduced-motion).
+    const swing = swayWave(1.15, x * 0.011) * 0.022 + swayWave(2.05, x * 0.017 + 1.3) * 0.008;
+    ctx.save();
+    ctx.translate(0, -160);
+    ctx.rotate(swing);
+    ctx.translate(0, 160);
     const puffs = [[-64, -215, 52], [-28, -268, 62], [28, -266, 60], [64, -212, 50], [0, -220, 62]];
     ctx.fillStyle = lerpColor(darkCol, '#143620', night * 0.62);
     for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr + 4, 0, Math.PI * 2); ctx.fill(); }
     ctx.fillStyle = lerpColor(leafCol, '#245733', night * 0.62);
     for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
     ctx.restore();
   }
 
@@ -11610,6 +11889,7 @@ class WorldRenderer {
   }
 
   _drawSakuraTree(ctx, x, y, s, night) {
+    drawSoftShadow(ctx, x, y + 2, 94 * s, 26 * s, 0.32);
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(s, s);
@@ -11620,6 +11900,12 @@ class WorldRenderer {
     ctx.lineTo(18, -195); ctx.quadraticCurveTo(16, -90, 26, 0);
     ctx.closePath(); ctx.fill(); ctx.stroke();
 
+    // Пышная розовая крона плавно покачивается на ветру.
+    const swing = swayWave(1.05, x * 0.013) * 0.02 + swayWave(1.9, x * 0.02 + 0.6) * 0.007;
+    ctx.save();
+    ctx.translate(0, -150);
+    ctx.rotate(swing);
+    ctx.translate(0, 150);
     const puffs = [[-68, -198, 52], [-30, -250, 62], [30, -248, 60], [68, -196, 50], [0, -206, 62]];
     ctx.fillStyle = lerpColor('#d46ca0', '#5e2e52', night * 0.62);
     for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr + 4, 0, Math.PI * 2); ctx.fill(); }
@@ -11627,6 +11913,7 @@ class WorldRenderer {
     for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
     ctx.fillStyle = lerpColor('#ffe0f2', '#b578a6', night * 0.62);
     for (const [px, py, pr] of [[-26, -264, 30], [28, -262, 28]]) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
     ctx.restore();
   }
 
@@ -11719,6 +12006,7 @@ class WorldRenderer {
   _drawCrystalCluster(ctx, x, y, fill, stroke, pulse, elapsed) {
     const glow = 0.25 + Math.sin(elapsed * 2.6) * 0.12 + pulse * 0.65;
     const sc = 1 + Math.sin(pulse * Math.PI) * 0.14;
+    drawSoftShadow(ctx, x, y + 1, 46 * sc, 13 * sc, 0.24);
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(sc, sc);
@@ -11742,8 +12030,11 @@ class WorldRenderer {
   }
 
   _drawFlowerBush(ctx, x, y, r, petalColor, night) {
+    drawSoftShadow(ctx, x, y + 1, r * 1.38, r * 0.4, 0.3);
     ctx.save();
     ctx.translate(x, y);
+    // Лёгкое колыхание куста: поворот вокруг основания на пару градусов.
+    ctx.rotate(swayWave(1.35, x * 0.02) * 0.02 + swayWave(2.3, x * 0.031 + 0.7) * 0.008);
     const seed = Math.abs(Math.round(x / 7)) % 3;
     const puffs = seed === 0
       ? [[-r * 0.72, -r * 0.3, r * 0.52], [-r * 0.1, -r * 0.6, r * 0.66], [r * 0.66, -r * 0.34, r * 0.56], [r * 0.16, -r * 0.2, r * 0.5]]
@@ -11783,8 +12074,11 @@ class WorldRenderer {
   }
 
   _drawAppleTree(ctx, tree, pal, shake, night) {
+    const tx = tree.trunkX ?? tree.x;
+    const ty = tree.groundZ ?? 550;
+    drawSoftShadow(ctx, tx, ty + 2, 108, 30, 0.34);
     ctx.save();
-    ctx.translate(tree.trunkX ?? tree.x, tree.groundZ ?? 550);
+    ctx.translate(tx, ty);
     if (shake > 0) ctx.rotate(Math.sin(shake * Math.PI * 7) * 0.045 * shake);
 
     ctx.fillStyle = lerpColor('#965e36', '#4a3022', night * 0.62);
@@ -11795,6 +12089,12 @@ class WorldRenderer {
     ctx.lineTo(24, -172); ctx.quadraticCurveTo(22, -74, 38, 0);
     ctx.closePath(); ctx.fill(); ctx.stroke();
 
+    // Листва яблони мягко колышется (яблоки качаются вместе с ветками).
+    const swing = swayWave(1.1, tx * 0.012) * 0.02 + swayWave(2.0, tx * 0.019 + 1.1) * 0.007;
+    ctx.save();
+    ctx.translate(0, -160);
+    ctx.rotate(swing);
+    ctx.translate(0, 160);
     const puffs = [[-72, -182, 54], [-38, -228, 60], [18, -234, 62], [68, -196, 54], [48, -158, 46], [-28, -158, 48], [6, -188, 58]];
     ctx.fillStyle = lerpColor('#2f8536', '#143822', night * 0.62);
     for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr + 4, 0, Math.PI * 2); ctx.fill(); }
@@ -11810,6 +12110,7 @@ class WorldRenderer {
       ctx.beginPath(); ctx.ellipse(ax - 2.6, ay - 2.8, 2.2, 3.2, -0.4, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
+    ctx.restore();
   }
 
   // ============================================================================
@@ -11817,6 +12118,7 @@ class WorldRenderer {
   // ============================================================================
 
   _drawMossyStump(ctx, x, y, w, night) {
+    drawSoftShadow(ctx, x + w * 0.5, y + 62, w * 0.7, 9, 0.26);
     ctx.fillStyle = lerpColor('#8f5932', '#452d1f', night * 0.6);
     ctx.strokeStyle = '#4f2d16'; ctx.lineWidth = 2.8;
     ctx.beginPath();
@@ -11851,6 +12153,7 @@ class WorldRenderer {
   }
 
   _drawBench(ctx, x, y, w, night) {
+    drawSoftShadow(ctx, x + w * 0.5, y + 72, w * 0.58, 10, 0.24);
     ctx.fillStyle = lerpColor('#6b482f', '#30221c', night * 0.6);
     ctx.strokeStyle = '#3d2616'; ctx.lineWidth = 2.0;
     ctx.fillRect(x + 20, y - 36, 12, 112); ctx.strokeRect(x + 20, y - 36, 12, 112);
@@ -11910,6 +12213,7 @@ class WorldRenderer {
   }
 
   _drawHayBales(ctx, x, y, w, night) {
+    drawSoftShadow(ctx, x + w * 0.5, y + 62, w * 0.62, 11, 0.26);
     ctx.fillStyle = lerpColor('#f2c94c', '#8c7233', night * 0.6);
     ctx.strokeStyle = '#a37a18'; ctx.lineWidth = 2.8;
     ctx.beginPath(); ctx.roundRect(x, y, w, 62, 10); ctx.fill(); ctx.stroke();
@@ -11921,6 +12225,7 @@ class WorldRenderer {
   }
 
   _drawCiderCart(ctx, x, y, w, night) {
+    drawSoftShadow(ctx, x + w * 0.5, y + 60, w * 0.64, 14, 0.3);
     ctx.save();
     ctx.strokeStyle = lerpColor('#7a4520', '#3d2515', night * 0.6);
     ctx.lineWidth = 6;
@@ -12007,7 +12312,8 @@ class WorldRenderer {
       const x = -40 + i * 96;
       if (Math.abs(x - 1960) < 95 || Math.abs(x - 8030) < 120 || Math.abs(x - 14620) < 130) continue;
       if (x > 9060 && x < 16600) continue;
-      const sway = Math.sin(elapsed * 1.9 + x * 0.03) * 4;
+      // Плавная волна ветра; при prefers-reduced-motion трава стоит неподвижно.
+      const sway = reducedMotion() ? 0 : Math.sin(elapsed * 1.75 + x * 0.03) * 3.6 + Math.sin(elapsed * 2.9 + x * 0.011) * 1.3;
       // Задний тёмный ряд травинок (форма как раньше).
       ctx.fillStyle = pal.grassDeep;
       ctx.globalAlpha = 0.62;
@@ -12035,7 +12341,7 @@ class WorldRenderer {
       }
       // Редкие мелкие цветочки в передней траве.
       if (i % 3 === 0) {
-        const fx = x + 22;
+        const fx = x + 22 + sway * 0.6;
         const fy = bottomY - 12;
         ctx.fillStyle = lerpColor(FLOWER_PALETTE[i % FLOWER_PALETTE.length], '#3a4460', night * 0.4);
         ctx.globalAlpha = 0.92;
