@@ -10330,47 +10330,238 @@ class WorldRenderer {
     ctx.globalAlpha = 0.94;
     ctx.lineJoin = 'round';
     ctx.lineWidth = 1.6;
-    ctx.strokeStyle = lerpColor('#8ca4cc', '#4c5280', night * 0.65);
-    ctx.fillStyle = pal.castle;
 
-    const tower = (tx, ty, tw, th) => {
+    const key = `${Math.round(night * 10)}|${pal.castle}|${pal.castleRoof}`;
+    if (!this._castleCache || this._castleCache.key !== key) {
+      const c = document.createElement('canvas');
+      c.width = 260;
+      c.height = 200;
+      const cctx = c.getContext('2d');
+      cctx.translate(130, 172);
+      this._drawCanterlotCastleDetail(cctx, pal, night);
+      this._castleCache = { key, canvas: c };
+    }
+    ctx.drawImage(this._castleCache.canvas, -130, -172);
+    ctx.restore();
+  }
+
+  _drawCanterlotCastleDetail(ctx, pal, night) {
+    const wall = pal.castle;
+    const wallShade = lerpColor(wall, '#5a4a7a', 0.22);
+    const wallHi = lerpColor(wall, '#ffffff', 0.35);
+    const roof = pal.castleRoof;
+    const roofDark = lerpColor(roof, '#3a2a5a', 0.35);
+    const stroke = lerpColor('#8ca4cc', '#4c5280', night * 0.65);
+    const gold = lerpColor('#ffd966', '#ffe9a8', night * 0.2);
+    const winGlow = lerpColor('#b2d0f5', '#ffe28a', Math.min(1, night * 1.4));
+    const haze = colorAlpha('#ffffff', 0.08 + night * 0.04);
+
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = stroke;
+
+    // Мягкая тень под замком.
+    ctx.save();
+    ctx.fillStyle = colorAlpha('#2a1f3d', 0.18 + night * 0.06);
+    ctx.beginPath();
+    ctx.ellipse(0, 26, 86, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Пышные облака у основания, чтобы замок парил.
+    ctx.save();
+    ctx.fillStyle = pal.cloudFill || '#ffffff';
+    ctx.globalAlpha = 0.55;
+    for (const [cx, cy, w, h] of [[-62, 16, 70, 16], [48, 18, 60, 14], [0, 22, 84, 16]]) {
       ctx.beginPath();
-      ctx.rect(tx, ty, tw, th);
+      ctx.ellipse(cx, cy, w * 0.5, h * 0.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx - w * 0.25, cy + 2, w * 0.3, h * 0.4, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx + w * 0.25, cy + 1, w * 0.3, h * 0.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    const tower = (x, y, w, h, fill) => {
+      ctx.fillStyle = fill || wall;
+      ctx.beginPath();
+      ctx.rect(x, y, w, h);
       ctx.fill();
       ctx.stroke();
+      ctx.save();
+      ctx.fillStyle = colorAlpha('#000000', 0.08 + night * 0.05);
+      ctx.fillRect(x + w * 0.62, y, w * 0.38, h);
+      ctx.restore();
     };
-    tower(-36, -6, 72, 34);
-    tower(-48, -22, 18, 50);
-    tower(30, -20, 18, 48);
-    tower(-16, -46, 32, 74);
 
-    const roofCol = pal.castleRoof;
-    const spire = (sx, sy, sw, sh) => {
-      ctx.fillStyle = roofCol;
+    const coneRoof = (x, y, w, h, flag = true) => {
+      ctx.fillStyle = roof;
       ctx.beginPath();
-      ctx.moveTo(sx - sw, sy);
-      ctx.lineTo(sx, sy - sh);
-      ctx.lineTo(sx + sw, sy);
+      ctx.moveTo(x - w, y);
+      ctx.lineTo(x, y - h);
+      ctx.lineTo(x + w, y);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#ffd966';
+      ctx.save();
+      ctx.strokeStyle = colorAlpha(roofDark, 0.5);
+      ctx.lineWidth = 1;
+      for (let i = 1; i <= 3; i++) {
+        const t = i / 4;
+        const yy = y - h * t;
+        const hw = w * (1 - t);
+        ctx.beginPath();
+        ctx.moveTo(x - hw, yy);
+        ctx.lineTo(x + hw, yy);
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.save();
+      ctx.strokeStyle = colorAlpha('#ffffff', 0.25);
+      ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.arc(sx, sy - sh - 2, 2.2, 0, Math.PI * 2);
+      ctx.moveTo(x - w * 0.35, y - h * 0.15);
+      ctx.lineTo(x - w * 0.05, y - h * 0.85);
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = gold;
+      ctx.beginPath();
+      ctx.arc(x, y - h - 2, 2.6, 0, Math.PI * 2);
       ctx.fill();
+      if (flag) {
+        ctx.strokeStyle = gold;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, y - h - 2);
+        ctx.lineTo(x, y - h - 9);
+        ctx.stroke();
+        ctx.fillStyle = lerpColor('#ff7aa2', '#ffd966', 0.3);
+        ctx.beginPath();
+        ctx.moveTo(x, y - h - 9);
+        ctx.lineTo(x + 6, y - h - 6);
+        ctx.lineTo(x, y - h - 3);
+        ctx.closePath();
+        ctx.fill();
+      }
     };
-    spire(-39, -22, 12, 28);
-    spire(39, -20, 12, 26);
-    spire(0, -46, 20, 48);
-    spire(-15, -6, 8, 18);
-    spire(15, -6, 8, 18);
 
-    ctx.fillStyle = lerpColor('#b2d0f5', '#ffe28a', Math.min(1, night * 1.4));
-    for (const [wx, wy] of [[0, -28], [0, -10], [-39, -8], [39, -6]]) {
+    const battlements = (x, y, w, step = 8) => {
+      ctx.fillStyle = wall;
+      for (let i = 0; i < w; i += step) {
+        ctx.fillRect(x + i, y - 6, step * 0.55, 6);
+      }
+      ctx.strokeStyle = stroke;
+      ctx.strokeRect(x, y - 6, w, 6);
+    };
+
+    const windowArch = (x, y, w = 6, h = 10, glow = false) => {
+      ctx.save();
+      ctx.fillStyle = glow ? winGlow : lerpColor('#9fb7e8', '#cfe0ff', 0.4);
+      ctx.globalAlpha = glow ? (0.75 + night * 0.2) : 0.7;
       ctx.beginPath();
-      ctx.roundRect(wx - 3.2, wy - 5, 6.4, 10, [3, 3, 0, 0]);
+      ctx.roundRect(x - w * 0.5, y - h * 0.5, w, h, [w * 0.5, w * 0.5, 2, 2]);
+      ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x - w * 0.5, y - h * 0.5, w, h);
+      ctx.beginPath();
+      ctx.moveTo(x, y - h * 0.5);
+      ctx.lineTo(x, y + h * 0.5);
+      ctx.stroke();
+    };
+
+    // Основание.
+    tower(-78, 18, 156, 16, wallShade);
+
+    // Боковые башни.
+    tower(-74, -52, 26, 70, wallShade);
+    tower(48, -58, 26, 76, wallShade);
+
+    // Средние башни.
+    tower(-46, -72, 22, 90, wall);
+    tower(24, -76, 22, 94, wall);
+
+    // Центральный донжон.
+    tower(-24, -108, 48, 126, wall);
+
+    // Передняя стена-галерея.
+    tower(-44, -16, 88, 34, wall);
+
+    // Галереи между башнями.
+    ctx.save();
+    ctx.fillStyle = wallHi;
+    ctx.globalAlpha = 0.55;
+    ctx.fillRect(-78, -34, 156, 6);
+    ctx.fillRect(-52, -58, 104, 5);
+    ctx.restore();
+
+    // Зубцы.
+    battlements(-78, -52, 26);
+    battlements(-46, -72, 22);
+    battlements(24, -76, 22);
+    battlements(-24, -108, 48);
+    battlements(-44, -16, 88);
+
+    // Крыши.
+    coneRoof(-61, -52, 16, 26);
+    coneRoof(61, -58, 16, 28);
+    coneRoof(-35, -72, 14, 24);
+    coneRoof(35, -76, 14, 26);
+    coneRoof(0, -108, 28, 40);
+
+    // Главный шпиль.
+    ctx.save();
+    ctx.strokeStyle = stroke;
+    ctx.fillStyle = roofDark;
+    ctx.beginPath();
+    ctx.moveTo(-6, -148);
+    ctx.lineTo(0, -170);
+    ctx.lineTo(6, -148);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = gold;
+    ctx.beginPath();
+    ctx.arc(0, -172, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Окна.
+    const glow = night > 0.25;
+    windowArch(0, -86, 8, 12, glow);
+    windowArch(0, -58, 8, 12, glow);
+    windowArch(-35, -48, 7, 10, glow);
+    windowArch(35, -52, 7, 10, glow);
+    windowArch(-61, -34, 6, 9, glow);
+    windowArch(61, -36, 6, 9, glow);
+
+    // Витражные акценты.
+    ctx.save();
+    ctx.globalAlpha = 0.5;
+    for (const [wx, wy, col] of [[-12, -30, '#f6a7d2'], [12, -30, '#a7d2f6'], [0, -14, '#ffe28a']]) {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.roundRect(wx - 3, wy - 4, 6, 8, 2);
       ctx.fill();
     }
+    ctx.restore();
+
+    // Ворота и ступени.
+    ctx.save();
+    ctx.fillStyle = lerpColor('#6b4a7a', '#3a2a4a', night * 0.6);
+    ctx.beginPath();
+    ctx.roundRect(-12, 4, 24, 18, [12, 12, 0, 0]);
+    ctx.fill();
+    ctx.strokeStyle = stroke;
+    ctx.stroke();
+    ctx.fillStyle = wallShade;
+    ctx.fillRect(-20, 22, 40, 4);
+    ctx.fillRect(-24, 26, 48, 4);
+    ctx.restore();
+
+    // Лёгкая дымка расстояния.
+    ctx.save();
+    ctx.fillStyle = haze;
+    ctx.fillRect(-90, -180, 180, 210);
     ctx.restore();
   }
 
