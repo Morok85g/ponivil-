@@ -1891,7 +1891,11 @@ function randomizeState() {
   state.glazeColor = pick(paletteFor(state.glazeType));
   state.sprinkle = pick(SPRINKLES.slice(1)).id;
   state.toppers = {};
-  const shuffled = TOPPERS.slice().sort(() => Math.random() - 0.5);
+  const shuffled = TOPPERS.slice();
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = shuffled[i]; shuffled[i] = shuffled[j]; shuffled[j] = tmp;
+  }
   shuffled.slice(0, 1 + (Math.random() * 2 | 0)).forEach((t) => { state.toppers[t.id] = true; });
   state.seed = (Math.random() * 1e9) >>> 0 || 7;
 }

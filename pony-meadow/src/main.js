@@ -197,6 +197,7 @@ function bootstrap() {
   function clearParticles() {
     if (Array.isArray(particles.particles)) particles.particles.length = 0;
     if (Array.isArray(particles.ripples)) particles.ripples.length = 0;
+    if (Array.isArray(particles.poppables)) particles.poppables.length = 0;
     if (Array.isArray(particles.rings)) particles.rings.length = 0;
   }
 
