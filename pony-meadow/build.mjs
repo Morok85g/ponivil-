@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ENTRY = path.join(__dirname, 'src', 'main.js');
 const CSS_PATH = path.join(__dirname, 'styles', 'main.css');
+const FAVICON_PATH = path.join(__dirname, 'favicon.svg');
 const OUT_PATH = path.join(__dirname, 'pony-meadow-offline.html');
 
 const visited = new Set();
@@ -51,6 +52,7 @@ const bundledJs = ordered
   .join('\n');
 
 const css = fs.readFileSync(CSS_PATH, 'utf8').trim();
+const faviconHref = `data:image/svg+xml,${encodeURIComponent(fs.readFileSync(FAVICON_PATH, 'utf8').trim())}`;
 
 const html = `<!DOCTYPE html>
 <html lang="ru">
@@ -62,6 +64,7 @@ const html = `<!DOCTYPE html>
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#7edcf2" />
   <title>Понивилль — Полянка Дружбы</title>
+  <link rel="icon" type="image/svg+xml" href="${faviconHref}" />
   <style>
 ${css}
   </style>

@@ -1807,7 +1807,8 @@ function drawFlames(t) {
 }
 // ---------- audio
 let audioCtx = null, soundOn = true;
-function ac() { if (!audioCtx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; audioCtx = new AC(); } if (audioCtx.state === 'suspended') audioCtx.resume(); return audioCtx; }
+function audioAllowed() { const ua = typeof navigator !== 'undefined' ? navigator.userActivation : null; return !ua || ua.hasBeenActive !== false; }
+function ac() { if (!audioAllowed()) return null; if (!audioCtx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; audioCtx = new AC(); } if (audioCtx.state === 'suspended') audioCtx.resume(); return audioCtx; }
 function tone(f, dur, opts) {
   if (!soundOn) return; opts = opts || {}; const a = ac(); if (!a) return;
   const t = a.currentTime + (opts.delay || 0); const o = a.createOscillator(); const g = a.createGain();

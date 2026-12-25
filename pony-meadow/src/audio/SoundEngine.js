@@ -10,6 +10,21 @@ export class SoundEngine {
     this.master = null;
     this.noiseBuffer = null;
     this.muted = this._readMuteSetting();
+    // Звук стартует только после первого жеста пользователя (клик/тап).
+    this._onFirstGesture = () => this.unlock();
+    window.addEventListener('pointerdown', this._onFirstGesture, { capture: true, passive: true });
+    window.addEventListener('touchstart', this._onFirstGesture, { capture: true, passive: true });
+  }
+
+  _removeGestureListeners() {
+    window.removeEventListener('pointerdown', this._onFirstGesture, true);
+    window.removeEventListener('touchstart', this._onFirstGesture, true);
+  }
+
+  /** Проверяет, что на странице уже был пользовательский жест. */
+  _canStartAudio() {
+    const ua = typeof navigator !== 'undefined' ? navigator.userActivation : null;
+    return !ua || ua.hasBeenActive !== false;
   }
 
   _readMuteSetting() {
@@ -31,6 +46,7 @@ export class SoundEngine {
   /** Инициализирует или возобновляет AudioContext по первому тапу пользователя. */
   unlock() {
     try {
+      if (!this._canStartAudio()) return;
       if (!this.ctx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return;
@@ -42,6 +58,9 @@ export class SoundEngine {
       }
       if (this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
+      }
+      if (this.ctx.state === 'running') {
+        this._removeGestureListeners();
       }
     } catch {
       // Игнорируем ограничения окружения

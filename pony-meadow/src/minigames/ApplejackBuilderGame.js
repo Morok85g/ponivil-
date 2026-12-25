@@ -214,8 +214,10 @@ const AJB_INIT = function (root, api) {
 
   // ---------- звук
   let audioCtx = null;
+  function audioAllowed() { const ua = typeof navigator !== 'undefined' ? navigator.userActivation : null; return !ua || ua.hasBeenActive !== false; }
   function ac() {
     if (!soundOn) return null;
+    if (!audioAllowed()) return null;
     if (!audioCtx) { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; audioCtx = new AC(); }
     if (audioCtx.state === 'suspended') audioCtx.resume();
     return audioCtx;
