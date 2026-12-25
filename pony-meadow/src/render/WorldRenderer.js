@@ -17,7 +17,7 @@ import { GROUND_Z_MIN, WORLD_WIDTH } from '../config/constants.js';
 import { APPLE_TREES, OUTDOOR_DOORS, SKY_PALETTES, WISHING_WELL, WORLD_PROPS } from '../config/world.js';
 import { animTime, reducedMotion, setAnimTime, swayWave } from '../core/Motion.js';
 import { blendPalette, colorAlpha, darkenColor, lerpColor } from './colorUtils.js';
-import { drawSoftShadow, setSceneNight } from './LightShadow.js';
+import { drawSoftShadow, setSceneNight } from './LightShadow.js?v=shadow-3';
 import {
   drawBunting,
   drawCloudominium,

@@ -1,5 +1,5 @@
 import { lerpColor } from './colorUtils.js';
-import { drawSoftShadow } from './LightShadow.js';
+import { drawSoftShadow } from './LightShadow.js?v=shadow-3';
 
 /**
  * Каноничные архитектурные достопримечательности Понивилля, Клаудоминиум Радуги Дэш
@@ -172,6 +172,7 @@ export function drawRainbowLift(ctx, x, groundY, topY, elapsed, pulse) {
  * Часы находятся строго в `(x, y - 250)` -> при `y = 542` это `(8340, 292)`!
  */
 export function drawTownHall(ctx, x, y, night, elapsed, clockPulse) {
+  drawSoftShadow(ctx, x, y + 5, 178, 34, 0.34);
   ctx.save();
   ctx.translate(x, y);
   ctx.lineJoin = 'round';

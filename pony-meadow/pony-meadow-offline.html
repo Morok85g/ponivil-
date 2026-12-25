@@ -4692,11 +4692,14 @@ function getSceneNight() {
   return sceneNight;
 }
 
+/** Общий дневной коэффициент: делает тени заметнее, но без чёрных пятен. */
+const DAY_GAIN = 1.5;
+
 /** Сила тени с учётом времени суток: ночью слабее. */
 function shadowStrength(strength = 1) {
   if (typeof strength !== 'number' || !Number.isFinite(strength)) strength = 1;
   if (strength <= 0) return 0;
-  return strength * (1 - sceneNight * 0.45);
+  return Math.min(0.85, strength * DAY_GAIN) * (1 - sceneNight * 0.45);
 }
 
 /** Один закешированный спрайт мягкой тени (128×128, круглая, растягивается в эллипс). */
@@ -4711,10 +4714,10 @@ function getShadowSprite() {
   if (!c) return null;
   const r = size / 2;
   const grad = c.createRadialGradient(r, r, r * 0.04, r, r, r);
-  grad.addColorStop(0, 'rgba(20, 44, 32, 0.82)');
-  grad.addColorStop(0.42, 'rgba(20, 44, 32, 0.6)');
-  grad.addColorStop(0.74, 'rgba(22, 48, 34, 0.24)');
-  grad.addColorStop(1, 'rgba(22, 48, 34, 0)');
+  grad.addColorStop(0, 'rgba(24, 42, 36, 0.92)');
+  grad.addColorStop(0.45, 'rgba(24, 42, 36, 0.74)');
+  grad.addColorStop(0.78, 'rgba(26, 46, 38, 0.32)');
+  grad.addColorStop(1, 'rgba(26, 46, 38, 0)');
   c.fillStyle = grad;
   c.fillRect(0, 0, size, size);
   shadowSprite = cv;
@@ -8033,6 +8036,9 @@ function drawPvTownHouse(ctx, x, y, opts, night) {
     isBack = false,
   } = opts || {};
 
+  // Мягкая тень у основания домика (дальний ряд — слабее, он глубже в сцене).
+  drawSoftShadow(ctx, x, y + 4 * s, w * 0.6 * s, 16 * s, isBack ? 0.2 : 0.32, w * 0.14 * s);
+
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(s, s);
@@ -8245,6 +8251,7 @@ function drawPvTownHouse(ctx, x, y, opts, night) {
 
 /** Доработанный каноничный «Сахарный уголок» с шоколадной крышей-глазурью и башенкой-кексом со свечами! */
 function drawPvSugarcubeCanon(ctx, x, y, night, elapsed) {
+  drawSoftShadow(ctx, x, y + 4, 116, 24, 0.3);
   ctx.save();
   ctx.translate(x, y);
   ctx.lineJoin = 'round';
@@ -8331,6 +8338,7 @@ function drawPvSugarcubeCanon(ctx, x, y, night, elapsed) {
 
 /** Доработанный каноничный Бутик «Карусель» с 2-м ярусом-ротондой, полосатыми козырьками и лошадками! */
 function drawPvBoutiqueCanon(ctx, x, y, night, elapsed) {
+  drawSoftShadow(ctx, x, y + 4, 112, 24, 0.3);
   ctx.save();
   ctx.translate(x, y);
   ctx.lineJoin = 'round';
@@ -8882,6 +8890,7 @@ function drawPvTelescope(ctx, prop, pulse, night) {
 
 /** Princess Cadance and Shining Armor's shared Canterlot-inspired home in Ponyville. */
 function drawPvCadancePalace(ctx, x, y, night = 0, elapsed = 0) {
+  drawSoftShadow(ctx, x, y + 4, 200, 32, 0.32);
   ctx.save(); ctx.translate(x, y); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   const wall=lerpColor('#fff4f8','#8f7899',night*.52), trim=lerpColor('#f0d58a','#80654b',night*.48);
   const roof=lerpColor('#c76da9','#654271',night*.50), outline=lerpColor('#80557c','#342b46',night*.50);
@@ -9099,6 +9108,7 @@ function drawRainbowLift(ctx, x, groundY, topY, elapsed, pulse) {
  * Часы находятся строго в `(x, y - 250)` -> при `y = 542` это `(8340, 292)`!
  */
 function drawTownHall(ctx, x, y, night, elapsed, clockPulse) {
+  drawSoftShadow(ctx, x, y + 5, 178, 34, 0.34);
   ctx.save();
   ctx.translate(x, y);
   ctx.lineJoin = 'round';

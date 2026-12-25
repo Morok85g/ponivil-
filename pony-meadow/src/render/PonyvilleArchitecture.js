@@ -1,6 +1,6 @@
 import { swayWave } from '../core/Motion.js';
 import { lerpColor } from './colorUtils.js';
-import { drawSoftShadow } from './LightShadow.js';
+import { drawSoftShadow } from './LightShadow.js?v=shadow-3';
 
 /**
  * Богатая архитектура Понивилля, густой многослойный Вечнозелёный лес и
@@ -28,6 +28,9 @@ export function drawPvTownHouse(ctx, x, y, opts, night) {
     chimney = 1, // -1 | 0 | 1
     isBack = false,
   } = opts || {};
+
+  // Мягкая тень у основания домика (дальний ряд — слабее, он глубже в сцене).
+  drawSoftShadow(ctx, x, y + 4 * s, w * 0.6 * s, 16 * s, isBack ? 0.2 : 0.32, w * 0.14 * s);
 
   ctx.save();
   ctx.translate(x, y);
@@ -241,6 +244,7 @@ export function drawPvTownHouse(ctx, x, y, opts, night) {
 
 /** Доработанный каноничный «Сахарный уголок» с шоколадной крышей-глазурью и башенкой-кексом со свечами! */
 export function drawPvSugarcubeCanon(ctx, x, y, night, elapsed) {
+  drawSoftShadow(ctx, x, y + 4, 116, 24, 0.3);
   ctx.save();
   ctx.translate(x, y);
   ctx.lineJoin = 'round';
@@ -327,6 +331,7 @@ export function drawPvSugarcubeCanon(ctx, x, y, night, elapsed) {
 
 /** Доработанный каноничный Бутик «Карусель» с 2-м ярусом-ротондой, полосатыми козырьками и лошадками! */
 export function drawPvBoutiqueCanon(ctx, x, y, night, elapsed) {
+  drawSoftShadow(ctx, x, y + 4, 112, 24, 0.3);
   ctx.save();
   ctx.translate(x, y);
   ctx.lineJoin = 'round';
@@ -878,6 +883,7 @@ export function drawPvTelescope(ctx, prop, pulse, night) {
 
 /** Princess Cadance and Shining Armor's shared Canterlot-inspired home in Ponyville. */
 export function drawPvCadancePalace(ctx, x, y, night = 0, elapsed = 0) {
+  drawSoftShadow(ctx, x, y + 4, 200, 32, 0.32);
   ctx.save(); ctx.translate(x, y); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   const wall=lerpColor('#fff4f8','#8f7899',night*.52), trim=lerpColor('#f0d58a','#80654b',night*.48);
   const roof=lerpColor('#c76da9','#654271',night*.50), outline=lerpColor('#80557c','#342b46',night*.50);

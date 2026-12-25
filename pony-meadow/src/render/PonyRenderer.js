@@ -1,6 +1,6 @@
 import { findSurfaceAltBelow } from '../physics/Physics.js';
 import { renderSpikeSilhouette, renderDiscordSilhouette } from './NPCSilhouetteRenderer.js?v=motion-2';
-import { drawSoftShadow, getSceneNight } from './LightShadow.js';
+import { drawSoftShadow, getSceneNight } from './LightShadow.js?v=shadow-3';
 
 /** Плавный разворот пони: промежуточный масштаб по X из facingBlend (не даём фигуре схлопнуться в 0). */
 function faceScale(pony) {

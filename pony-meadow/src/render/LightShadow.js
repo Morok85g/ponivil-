@@ -21,11 +21,14 @@ export function getSceneNight() {
   return sceneNight;
 }
 
+/** Общий дневной коэффициент: делает тени заметнее, но без чёрных пятен. */
+const DAY_GAIN = 1.5;
+
 /** Сила тени с учётом времени суток: ночью слабее. */
 export function shadowStrength(strength = 1) {
   if (typeof strength !== 'number' || !Number.isFinite(strength)) strength = 1;
   if (strength <= 0) return 0;
-  return strength * (1 - sceneNight * 0.45);
+  return Math.min(0.85, strength * DAY_GAIN) * (1 - sceneNight * 0.45);
 }
 
 /** Один закешированный спрайт мягкой тени (128×128, круглая, растягивается в эллипс). */
@@ -40,10 +43,10 @@ function getShadowSprite() {
   if (!c) return null;
   const r = size / 2;
   const grad = c.createRadialGradient(r, r, r * 0.04, r, r, r);
-  grad.addColorStop(0, 'rgba(20, 44, 32, 0.82)');
-  grad.addColorStop(0.42, 'rgba(20, 44, 32, 0.6)');
-  grad.addColorStop(0.74, 'rgba(22, 48, 34, 0.24)');
-  grad.addColorStop(1, 'rgba(22, 48, 34, 0)');
+  grad.addColorStop(0, 'rgba(24, 42, 36, 0.92)');
+  grad.addColorStop(0.45, 'rgba(24, 42, 36, 0.74)');
+  grad.addColorStop(0.78, 'rgba(26, 46, 38, 0.32)');
+  grad.addColorStop(1, 'rgba(26, 46, 38, 0)');
   c.fillStyle = grad;
   c.fillRect(0, 0, size, size);
   shadowSprite = cv;
