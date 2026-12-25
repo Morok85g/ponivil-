@@ -34,6 +34,27 @@ export function hexAlpha(hex, alpha) {
   return `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
 }
 
+/** Разбирает HEX или rgb(...) в [r, g, b]. */
+function parseColor(color) {
+  if (color.startsWith('#')) return hexToRgb(color);
+  const m = color.match(/[\d.]+/g);
+  if (!m) return [0, 0, 0];
+  return [Number(m[0]), Number(m[1]), Number(m[2])];
+}
+
+/** Возвращает rgba-строку для HEX или rgb(...) цвета. */
+export function colorAlpha(color, alpha) {
+  const [r, g, b] = parseColor(color);
+  return `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
+}
+
+/** Умножает яркость цвета на k (работает и с HEX, и с rgb()). */
+export function darkenColor(color, k) {
+  const [r, g, b] = parseColor(color);
+  const f = Math.max(0, Math.min(1, k));
+  return `rgb(${Math.round(r * f)},${Math.round(g * f)},${Math.round(b * f)})`;
+}
+
 /** Линейная интерполяция чисел. */
 export function lerp(a, b, t) {
   return a + (b - a) * t;

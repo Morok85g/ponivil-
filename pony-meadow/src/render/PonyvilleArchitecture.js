@@ -487,20 +487,25 @@ export function drawPvForestBackdrop(ctx, x0, x1, y, night) {
   const step = 68;
   const startX = Math.floor(x0 / step) * step;
   const endX = Math.ceil(x1 / step) * step;
+  const traceLayer = (baseH, extra, col) => {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(startX, y + 18);
+    for (let x = startX; x <= endX; x += step) {
+      const idx = Math.round(x / step);
+      const hash = Math.abs((idx * 37 + 19) * 17) % 76;
+      const h = baseH + hash + extra;
+      ctx.lineTo(x + step * 0.5, y - h);
+      ctx.lineTo(x + step, y - 55 - extra * 0.3);
+    }
+    ctx.lineTo(endX + step, y + 18);
+    ctx.closePath();
+    ctx.fill();
+  };
   ctx.save();
-  ctx.fillStyle = lerpColor('#2d7a52', '#122e27', night * 0.65);
-  ctx.beginPath();
-  ctx.moveTo(startX, y + 18);
-  for (let x = startX; x <= endX; x += step) {
-    const idx = Math.round(x / step);
-    const hash = Math.abs((idx * 37 + 19) * 17) % 76;
-    const h = 152 + hash;
-    ctx.lineTo(x + step * 0.5, y - h);
-    ctx.lineTo(x + step, y - 55);
-  }
-  ctx.lineTo(endX + step, y + 18);
-  ctx.closePath();
-  ctx.fill();
+  // Два плана леса: дальний — светлее и выше, ближний — темнее и ниже.
+  traceLayer(176, 30, lerpColor('#3a8c60', '#163a30', night * 0.65));
+  traceLayer(136, 0, lerpColor('#266b48', '#0f2923', night * 0.65));
   ctx.restore();
 }
 

@@ -7777,6 +7777,27 @@ function hexAlpha(hex, alpha) {
   return `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
 }
 
+/** Разбирает HEX или rgb(...) в [r, g, b]. */
+function parseColor(color) {
+  if (color.startsWith('#')) return hexToRgb(color);
+  const m = color.match(/[\d.]+/g);
+  if (!m) return [0, 0, 0];
+  return [Number(m[0]), Number(m[1]), Number(m[2])];
+}
+
+/** Возвращает rgba-строку для HEX или rgb(...) цвета. */
+function colorAlpha(color, alpha) {
+  const [r, g, b] = parseColor(color);
+  return `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
+}
+
+/** Умножает яркость цвета на k (работает и с HEX, и с rgb()). */
+function darkenColor(color, k) {
+  const [r, g, b] = parseColor(color);
+  const f = Math.max(0, Math.min(1, k));
+  return `rgb(${Math.round(r * f)},${Math.round(g * f)},${Math.round(b * f)})`;
+}
+
 /** Линейная интерполяция чисел. */
 function lerp(a, b, t) {
   return a + (b - a) * t;
@@ -8293,20 +8314,25 @@ function drawPvForestBackdrop(ctx, x0, x1, y, night) {
   const step = 68;
   const startX = Math.floor(x0 / step) * step;
   const endX = Math.ceil(x1 / step) * step;
+  const traceLayer = (baseH, extra, col) => {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(startX, y + 18);
+    for (let x = startX; x <= endX; x += step) {
+      const idx = Math.round(x / step);
+      const hash = Math.abs((idx * 37 + 19) * 17) % 76;
+      const h = baseH + hash + extra;
+      ctx.lineTo(x + step * 0.5, y - h);
+      ctx.lineTo(x + step, y - 55 - extra * 0.3);
+    }
+    ctx.lineTo(endX + step, y + 18);
+    ctx.closePath();
+    ctx.fill();
+  };
   ctx.save();
-  ctx.fillStyle = lerpColor('#2d7a52', '#122e27', night * 0.65);
-  ctx.beginPath();
-  ctx.moveTo(startX, y + 18);
-  for (let x = startX; x <= endX; x += step) {
-    const idx = Math.round(x / step);
-    const hash = Math.abs((idx * 37 + 19) * 17) % 76;
-    const h = 152 + hash;
-    ctx.lineTo(x + step * 0.5, y - h);
-    ctx.lineTo(x + step, y - 55);
-  }
-  ctx.lineTo(endX + step, y + 18);
-  ctx.closePath();
-  ctx.fill();
+  // Два плана леса: дальний — светлее и выше, ближний — темнее и ниже.
+  traceLayer(176, 30, lerpColor('#3a8c60', '#163a30', night * 0.65));
+  traceLayer(136, 0, lerpColor('#266b48', '#0f2923', night * 0.65));
   ctx.restore();
 }
 
@@ -9521,6 +9547,23 @@ function renderSixteenZones(wr, ctx, pal, night, elapsed, viewLeft, viewRight, b
 // ===== src/render/WorldRenderer.js =====
 const FOREGROUND_GRASS_TUFTS = [[-12, 22], [0, 29], [11, 20]];
 
+const TIME_KEYS = ['morning', 'day', 'sunset', 'night'];
+const FLOWER_PALETTE = ['#fff59d', '#ff9ec7', '#b3e5fc', '#ffffff', '#e1bee7', '#ffd59e'];
+
+/** Кешированный тайл деталей земли (трава, цветы, камни, клевер, грибочки). */
+const GROUND_TILE_W = 640;
+const GROUND_TILE_H = 240;
+const GROUND_TILE_RES = 2;
+const GROUND_TILE_TOP = 506;
+
+/** Быстрый детерминированный генератор 0..1 по двум целым (без Math.random). */
+function hash2(i, j = 0) {
+  let h = Math.imul(i | 0, 374761393) ^ Math.imul(j | 0, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
 /**
  * Рендерер огромного сказочного Понивилля (Бета 4 — 11 520 px, 9 зон, 6 каноничных домиков!).
  *
@@ -9621,6 +9664,12 @@ class WorldRenderer {
     this._groundGrad = null;
     this._groundGradKey = '';
     this._biomeTintGrad = null;
+    this._groundTiles = [null, null, null, null];
+    this._groundPatterns = [null, null, null, null];
+    this._groundDepthGrad = null;
+    this._groundDepthGradKey = '';
+    this._hazeGrad = null;
+    this._hazeGradKey = '';
   }
 
   /** Единый угол качания качелей — используется и для рамы, и для сидящей на них пони! */
@@ -9762,7 +9811,8 @@ class WorldRenderer {
     if (this._skyGradKey !== skyKey) {
       const skyGrad = ctx.createLinearGradient(0, skyTop, 0, GROUND_Z_MIN + 20);
       skyGrad.addColorStop(0, pal.skyTop);
-      skyGrad.addColorStop(0.58, pal.skyMid);
+      skyGrad.addColorStop(0.4, pal.skyMid);
+      skyGrad.addColorStop(0.72, pal.skyMid);
       skyGrad.addColorStop(1, pal.skyBottom);
       this._skyGrad = skyGrad;
       this._skyGradKey = skyKey;
@@ -9808,18 +9858,35 @@ class WorldRenderer {
     this._drawRainbow(ctx, 790 - (camX - 4480) * 0.032, 498, 465, rbAlpha);
 
     // 5. Далёкие заснеженные горы и замок Кантерлот.
-    this._drawMountainsAndCanterlot(ctx, pal, night, camX * 0.024);
+    this._drawMountainsAndCanterlot(ctx, pal, night, camX * 0.024, b);
+
+    // 5б. Высокие перистые облака и мягкая гряда облаков у горизонта — глубина неба.
+    this._drawHighClouds(ctx, b, camX, pal);
+    this._drawDistantCloudBanks(ctx, b, camX, pal);
 
     // 6. Плывущие облака-завитки (широкий цикл 2700 px под zoom = 0.54!).
     for (const cl of SWIRL_CLOUDS) {
       if (cl.y < b.top - 100) continue;
       const span = 2700;
       const cx = ((((cl.x + elapsed * cl.speed - camX * 0.14 + 680) % span) + span) % span) - 680;
-      this._drawSwirlCloud(ctx, cx, cl.y, cl.s, pal.cloudFill, pal.cloudShade);
+      this._drawSwirlCloud(ctx, cx, cl.y, cl.s, pal.cloudFill, pal.cloudShade, night);
     }
 
-    // 7. Дальние и средние холмы Понивилля.
+    // 7. Дальние и средние холмы Понивилля (с лесной грядой и домиками).
     this._drawRollingHills(ctx, pal, night, camX * 0.24, b);
+
+    // 7б. Лёгкая дымка у подножия холмов — мягкий переход от неба к полянке.
+    const hazeKey = `${pal.skyBottom}|${pal.hillMid}|${Math.round(night * 10)}`;
+    if (this._hazeGradKey !== hazeKey) {
+      const hg = ctx.createLinearGradient(0, 430, 0, 552);
+      hg.addColorStop(0, colorAlpha(pal.skyBottom, 0));
+      hg.addColorStop(0.6, colorAlpha(pal.skyBottom, 0.1 * (1 - night * 0.5)));
+      hg.addColorStop(1, colorAlpha(pal.skyBottom, 0.32 * (1 - night * 0.45)));
+      this._hazeGrad = hg;
+      this._hazeGradKey = hazeKey;
+    }
+    ctx.fillStyle = this._hazeGrad;
+    ctx.fillRect(b.left - 120, 430, b.width + 240, 130);
     ctx.restore();
 
     // === Мировое пространство (камера смещена на -camX) ===
@@ -9978,7 +10045,23 @@ class WorldRenderer {
     ctx.restore();
   }
 
-  _drawMountainsAndCanterlot(ctx, pal, night, px) {
+  _drawMountainsAndCanterlot(ctx, pal, night, px, b) {
+    // Самый дальний, полупрозрачный горный хребет — воздушная перспектива.
+    const farOff = -(px * 0.45 - 180);
+    ctx.save();
+    ctx.globalAlpha = 0.42;
+    ctx.fillStyle = pal.mountainFar;
+    ctx.beginPath();
+    ctx.moveTo(b.left - 100, 512);
+    for (let x = b.left - 100; x <= b.right + 140; x += 70) {
+      const y = 372 + Math.sin((x + farOff) * 0.0026) * 44 + Math.cos((x + farOff) * 0.0013 + 1.2) * 20;
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(b.right + 140, 512);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
     const drawMountain = (x, baseY, w, h, color, snow) => {
       const trace = () => {
         ctx.beginPath();
@@ -10083,7 +10166,67 @@ class WorldRenderer {
     ctx.restore();
   }
 
-  _drawSwirlCloud(ctx, x, y, s, fill, shade) {
+  /** Высокие перистые облака — самый дальний небесный план (лёгкий параллакс, без анимации). */
+  _drawHighClouds(ctx, b, camX, pal) {
+    const px = camX * 0.055;
+    ctx.save();
+    ctx.fillStyle = pal.cloudFill;
+    ctx.globalAlpha = 0.3;
+    for (const [wx, wy, w, h] of [
+      [120, 34, 150, 12], [540, 62, 190, 14], [980, 22, 130, 10], [1420, 78, 170, 13], [1880, 46, 160, 11],
+      [260, -128, 180, 12], [820, -84, 150, 10], [1320, -156, 200, 13], [1760, -102, 140, 10],
+    ]) {
+      const x = wx - px;
+      if (x + w < b.left - 60 || x - w > b.right + 60) continue;
+      ctx.beginPath();
+      ctx.ellipse(x, wy, w * 0.5, h * 0.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(x - w * 0.26, wy + 3, w * 0.3, h * 0.38, 0, 0, Math.PI * 2);
+      ctx.ellipse(x + w * 0.3, wy + 2, w * 0.3, h * 0.4, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /** Далёкая мягкая гряда облаков у горизонта (лёгкий параллакс, без анимации). */
+  _drawDistantCloudBanks(ctx, b, camX, pal) {
+    const px = camX * 0.06;
+    const period = 2100;
+    const banks = [
+      { x: 120, y: 420, w: 330, h: 34 },
+      { x: 760, y: 446, w: 400, h: 40 },
+      { x: 1420, y: 410, w: 300, h: 30 },
+      { x: 1880, y: 438, w: 280, h: 32 },
+    ];
+    const puffs = [
+      [-0.28, -6, 0.44, 0.9], [0.06, -12, 0.5, 1.15], [0.34, -4, 0.34, 0.8], [-0.6, 2, 0.26, 0.6], [0.62, 2, 0.24, 0.58],
+    ];
+    const startTile = Math.floor((b.left - 400 + px) / period);
+    const endTile = Math.ceil((b.right + 400 + px) / period);
+    ctx.save();
+    for (let tile = startTile; tile <= endTile; tile++) {
+      for (let i = 0; i < banks.length; i++) {
+        const bank = banks[i];
+        const x = tile * period + bank.x - px;
+        if (x + bank.w < b.left - 100 || x - bank.w > b.right + 100) continue;
+        ctx.fillStyle = pal.cloudFill;
+        ctx.globalAlpha = 0.5;
+        ctx.beginPath();
+        ctx.ellipse(x, bank.y + 6, bank.w * 0.5, bank.h * 0.5, 0, 0, Math.PI * 2);
+        for (const [dx, dy, ww, hh] of puffs) {
+          ctx.ellipse(x + bank.w * dx, bank.y + dy, bank.w * ww * 0.5, bank.h * hh * 0.55, 0, 0, Math.PI * 2);
+        }
+        ctx.fill();
+        ctx.fillStyle = pal.cloudShade;
+        ctx.globalAlpha = 0.3;
+        ctx.beginPath();
+        ctx.ellipse(x, bank.y + bank.h * 0.34, bank.w * 0.44, bank.h * 0.3, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  _drawSwirlCloud(ctx, x, y, s, fill, shade, night = 0) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(s, s);
@@ -10093,11 +10236,19 @@ class WorldRenderer {
     ctx.fill();
 
     ctx.fillStyle = fill;
-    for (const [cx, cy, r] of [[-42, 4, 22], [-18, -10, 28], [16, -14, 30], [44, 0, 22], [6, 6, 26]]) {
+    for (const [cx, cy, r] of [[-42, 4, 22], [-18, -10, 28], [16, -14, 30], [44, 0, 22], [6, 6, 26], [-58, 11, 13], [60, 9, 12]]) {
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.fill();
     }
+    // Мягкие блики сверху — облака выглядят объёмнее.
+    ctx.fillStyle = 'rgba(255,255,255,' + (0.5 - night * 0.32).toFixed(3) + ')';
+    ctx.beginPath();
+    ctx.ellipse(-16, -24, 18, 9, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(20, -30, 14, 7, -0.2, 0, Math.PI * 2);
+    ctx.fill();
     ctx.strokeStyle = shade;
     ctx.lineWidth = 2.1;
     ctx.beginPath();
@@ -10122,6 +10273,40 @@ class WorldRenderer {
     ctx.closePath();
     ctx.fill();
 
+    // Лесная гряда на дальних холмах: две тональности силуэтов для глубины.
+    const farTreeDark = darkenColor(pal.hillFar, 0.84 - night * 0.28);
+    const farTreeMid = darkenColor(pal.hillFar, 0.93 - night * 0.28);
+    for (let x = Math.floor((b.left - 80) / 44) * 44; x <= b.right + 160; x += 44) {
+      const wx = x + px;
+      const id = Math.round(wx / 44);
+      const r = hash2(id, 71);
+      if (r < 0.3) continue;
+      const y = 446 + Math.sin(wx * 0.0038) * 38 + Math.cos(wx * 0.0019) * 20 + 3;
+      const h = 15 + hash2(id, 72) * 17;
+      if (r > 0.68) {
+        ctx.fillStyle = farTreeDark;
+        ctx.beginPath();
+        ctx.moveTo(x - h * 0.34, y);
+        ctx.lineTo(x, y - h);
+        ctx.lineTo(x + h * 0.34, y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(x - h * 0.26, y - h * 0.42);
+        ctx.lineTo(x, y - h * 1.28);
+        ctx.lineTo(x + h * 0.26, y - h * 0.42);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.fillStyle = farTreeMid;
+        ctx.beginPath();
+        ctx.arc(x - h * 0.26, y - h * 0.36, h * 0.34, 0, Math.PI * 2);
+        ctx.arc(x + h * 0.26, y - h * 0.4, h * 0.32, 0, Math.PI * 2);
+        ctx.arc(x, y - h * 0.62, h * 0.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
     ctx.fillStyle = pal.hillMid;
     ctx.beginPath();
     ctx.moveTo(b.left - 80, GROUND_Z_MIN + 40);
@@ -10132,6 +10317,40 @@ class WorldRenderer {
     ctx.lineTo(b.right + 160, GROUND_Z_MIN + 40);
     ctx.closePath();
     ctx.fill();
+
+    // Купы деревьев и живые изгороди на среднем холме.
+    const midTreeDark = darkenColor(pal.hillMid, 0.84 - night * 0.28);
+    const midTreeMid = darkenColor(pal.hillMid, 0.93 - night * 0.28);
+    for (let x = Math.floor((b.left - 80) / 38) * 38; x <= b.right + 160; x += 38) {
+      const wx = x + midPx + 220;
+      const id = Math.round(wx / 38);
+      const r = hash2(id, 83);
+      if (r < 0.5) continue;
+      const y = 482 + Math.sin(wx * 0.0052) * 24 + 3;
+      const h = 11 + hash2(id, 84) * 12;
+      if (r > 0.82) {
+        ctx.fillStyle = midTreeDark;
+        ctx.beginPath();
+        ctx.moveTo(x - h * 0.32, y);
+        ctx.lineTo(x, y - h);
+        ctx.lineTo(x + h * 0.32, y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(x - h * 0.24, y - h * 0.44);
+        ctx.lineTo(x, y - h * 1.32);
+        ctx.lineTo(x + h * 0.24, y - h * 0.44);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.fillStyle = midTreeMid;
+        ctx.beginPath();
+        ctx.arc(x - h * 0.24, y - h * 0.34, h * 0.32, 0, Math.PI * 2);
+        ctx.arc(x + h * 0.24, y - h * 0.38, h * 0.3, 0, Math.PI * 2);
+        ctx.arc(x, y - h * 0.58, h * 0.38, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
 
     // Далёкие силуэтные домики на среднем холме — согласованы с midPx и покрывают всю ширину при любом зуме!
     const period = 1600;
@@ -10212,6 +10431,32 @@ class WorldRenderer {
     }
     ctx.globalAlpha = 1;
 
+    // Плавная глубина полянки: чуть темнее у дальнего края и у самого зрителя.
+    const depthKey = `${groundBottom}|${pal.grassDeep}`;
+    if (this._groundDepthGradKey !== depthKey) {
+      const dg = ctx.createLinearGradient(0, topY, 0, groundBottom);
+      dg.addColorStop(0, colorAlpha(pal.grassDeep, 0.34));
+      dg.addColorStop(0.22, colorAlpha(pal.grassDeep, 0));
+      dg.addColorStop(0.72, colorAlpha(pal.grassDeep, 0));
+      dg.addColorStop(1, colorAlpha(pal.grassDeep, 0.26));
+      this._groundDepthGrad = dg;
+      this._groundDepthGradKey = depthKey;
+    }
+    ctx.fillStyle = this._groundDepthGrad;
+    ctx.fillRect(startX, topY, endX - startX, h);
+
+    // Богатая фактура травы из кешированного тайла-паттерна: травинки, клевер,
+    // цветы разных форм, камешки, грибочки. Рисуется один раз в тайл — в кадре только один fillRect!
+    const modeIdx = ((Math.round(this.timeOfDay) % 4) + 4) % 4;
+    const grassPattern = this._getGroundPattern(ctx, modeIdx);
+    if (grassPattern) {
+      ctx.save();
+      ctx.fillStyle = grassPattern;
+      ctx.translate(0, GROUND_TILE_TOP);
+      ctx.fillRect(startX, 0, endX - startX, groundBottom - GROUND_TILE_TOP + 80);
+      ctx.restore();
+    }
+
     // Уютная извилистая дорожка через весь 20 480-пиксельный мир (от 320 до 20 120)!
     const yLeft = this._pathCenterY(320);
     const yRight = this._pathCenterY(20120);
@@ -10228,6 +10473,62 @@ class WorldRenderer {
     ctx.beginPath(); ctx.ellipse(320, yLeft, 94, 35, 0.06, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.ellipse(20120, yRight, 110, 37, -0.06, 0, Math.PI * 2); ctx.fill();
 
+    // Фактура дорожки: мягкие края, вытоптанная серединка, камешки, песчинки и травинки у кромки.
+    ctx.save();
+    ctx.globalAlpha = 0.1 * (1 - night * 0.7);
+    ctx.fillStyle = '#8b6f42';
+    this._traceWindingPath(ctx, 320, 20120, 32);
+    ctx.fill();
+    ctx.globalAlpha = 0.24 * (1 - night * 0.7);
+    ctx.fillStyle = '#fff6dc';
+    this._traceWindingPath(ctx, 320, 20120, 18);
+    ctx.fill();
+    const pebbleFrom = Math.max(320, Math.floor((viewLeft - 60) / 44) * 44);
+    const pebbleTo = Math.min(20120, viewRight + 60);
+    const pebbleCols = ['#cbb997', '#e9dcc0', '#b6a383'];
+    const pebbleAlpha = 1 - night * 0.6;
+    for (let x = pebbleFrom; x <= pebbleTo; x += 44) {
+      const idx = Math.round(x / 44);
+      const py = this._pathCenterY(x);
+      const a = hash2(idx, 5);
+      const b2 = hash2(idx, 9);
+      const px = x + (a - 0.5) * 36;
+      const pz = py + (b2 - 0.5) * 50;
+      ctx.globalAlpha = pebbleAlpha * (0.55 + a * 0.35);
+      ctx.fillStyle = pebbleCols[((idx % 3) + 3) % 3];
+      ctx.beginPath();
+      ctx.ellipse(px, pz, 2.4 + a * 3, 1.4 + b2 * 1.6, a * 1.2, 0, Math.PI * 2);
+      ctx.fill();
+      if (b2 > 0.55) {
+        ctx.fillStyle = pebbleCols[(((idx + 1) % 3) + 3) % 3];
+        ctx.beginPath();
+        ctx.ellipse(px + 7 + a * 4, pz + (b2 - 0.5) * 8, 1.8 + b2 * 1.4, 1.1 + a, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (a > 0.32) {
+        const half = 40 * (0.86 + Math.sin(x * 0.005) * 0.14);
+        const gy = py - half * 0.68;
+        ctx.globalAlpha = pebbleAlpha * 0.9;
+        ctx.fillStyle = idx % 2 === 0 ? pal.grassMid : pal.grassTop;
+        ctx.beginPath();
+        ctx.moveTo(x - 4, gy + 2);
+        ctx.quadraticCurveTo(x - 2, gy - 5, x + 1, gy - 8);
+        ctx.quadraticCurveTo(x, gy - 2, x + 3, gy + 2);
+        ctx.closePath();
+        ctx.fill();
+        if (b2 > 0.5) {
+          ctx.beginPath();
+          ctx.moveTo(x + 2, gy + 2);
+          ctx.quadraticCurveTo(x + 5, gy - 4, x + 7, gy - 6);
+          ctx.quadraticCurveTo(x + 6, gy - 1, x + 6, gy + 2);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+
     // Серо-голубая каменная брусчатка по всему центру Понивилля (9080..16580)!
     if (viewRight > 9020 && viewLeft < 16640) {
       const cx0 = 9080;
@@ -10239,13 +10540,20 @@ class WorldRenderer {
       ctx.roundRect(cx0, topY + 2, cx1 - cx0, h, 38);
       ctx.fill();
       ctx.stroke();
-      // Аккуратные булыжники!
-      ctx.fillStyle = lerpColor('#b2bfd1', '#4b536b', night * 0.55);
+      // Аккуратные булыжники — три близких оттенка камня дают живую фактуру мостовой!
+      const stoneTones = [
+        lerpColor('#b2bfd1', '#4b536b', night * 0.55),
+        lerpColor('#bdc9db', '#535b74', night * 0.55),
+        lerpColor('#a8b4c8', '#454d65', night * 0.55),
+      ];
       const sx0 = Math.max(Math.ceil((cx0 + 24) / 56) * 56, Math.floor(viewLeft / 56) * 56);
       const sx1 = Math.min(cx1 - 24, viewRight + 56);
       for (let sy = topY + 18; sy < bottomY + 24; sy += 28) {
-        const shift = ((sy - topY) / 28) % 2 === 0 ? 0 : 28;
+        const rowIdx = Math.round((sy - topY - 18) / 28);
+        const shift = rowIdx % 2 === 0 ? 0 : 28;
         for (let sx = sx0 + shift; sx < sx1; sx += 56) {
+          const toneIdx = ((Math.round(sx / 28) + rowIdx * 2) % 3 + 3) % 3;
+          ctx.fillStyle = stoneTones[toneIdx];
           ctx.beginPath();
           ctx.roundRect(sx, sy, 42, 18, 6);
           ctx.fill();
@@ -10254,27 +10562,215 @@ class WorldRenderer {
     }
     ctx.restore();
 
-    // Россыпь аккуратных мелких цветочков на траве (вне брусчатки, ручья и прудика!).
-    const flowerColors = ['#fff59d', '#ff9ec7', '#b3e5fc', '#ffffff', '#e1bee7'];
-    for (let x = 90; x < WORLD_WIDTH - 40; x += 116) {
-      if (x < viewLeft - 20 || x > viewRight + 20) continue;
-      if (x > 9040 && x < 16620) continue; // Брусчатка Понивилля
-      if (Math.abs(x - 1960) < 72 || Math.abs(x - 8030) < 92 || Math.abs(x - 14620) < 105) continue; // Ручьи и канал
-      const fy = GROUND_Z_MIN + 18 + ((x * 53) % 148);
-      if (Math.hypot(x - 3610, (fy - 662) * 2.2) < 108) continue; // Прудик Флаттершай
-      const col = x > 16620 ? (x % 232 === 90 ? '#ffb3dc' : '#d6b8ff') : flowerColors[Math.floor(x / 116) % flowerColors.length];
-      ctx.fillStyle = col;
-      for (let p = 0; p < 5; p++) {
-        const ang = (p * Math.PI * 2) / 5;
-        ctx.beginPath();
-        ctx.arc(x + Math.cos(ang) * 3.8, fy + Math.sin(ang) * 2.7, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.fillStyle = '#ffd54f';
+    // Нежные лепестки сакуры и лаванды на траве восточных зон (16640..19200).
+    for (let x = 16660; x < 19200; x += 58) {
+      if (x < viewLeft - 10 || x > viewRight + 10) continue;
+      if (Math.abs(x - 17520) < 100) continue; // горка в парке сакуры
+      const idx = Math.round(x / 58);
+      const fy = GROUND_Z_MIN + 14 + hash2(idx, 31) * 156;
+      ctx.fillStyle = x > 17920
+        ? (idx % 2 === 0 ? '#d6b8ff' : '#ff9ed2')
+        : (idx % 3 === 0 ? '#ffffff' : '#ffb3dc');
+      ctx.globalAlpha = 0.8 * (1 - night * 0.45);
       ctx.beginPath();
-      ctx.arc(x, fy, 1.9, 0, Math.PI * 2);
+      ctx.ellipse(x + (hash2(idx, 33) - 0.5) * 26, fy, 2.6, 1.7, hash2(idx, 34) * 3, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.globalAlpha = 1;
+  }
+
+  /** Строит (один раз) тайл деталей земли для выбранного времени суток. */
+  _getGroundTileCanvas(modeIdx) {
+    if (this._groundTiles[modeIdx]) return this._groundTiles[modeIdx];
+    const base = SKY_PALETTES[TIME_KEYS[modeIdx]];
+    const night = modeIdx === 3 ? 1 : 0;
+    const cv = document.createElement('canvas');
+    cv.width = GROUND_TILE_W * GROUND_TILE_RES;
+    cv.height = GROUND_TILE_H * GROUND_TILE_RES;
+    const c = cv.getContext('2d');
+    c.scale(GROUND_TILE_RES, GROUND_TILE_RES);
+    const W = GROUND_TILE_W;
+    const H = GROUND_TILE_H;
+
+    const bladeDark = lerpColor(base.grassDeep, '#0d2a1c', night * 0.4);
+    const bladeMid = lerpColor(base.grassMid, '#153524', night * 0.4);
+    const bladeLight = lerpColor(base.grassPatch, '#1d4030', night * 0.45);
+    const stoneLight = lerpColor('#e6ebf2', '#6f7791', night * 0.55);
+    const stoneMid = lerpColor('#c9d2de', '#5a627b', night * 0.55);
+    const stoneDark = lerpColor('#a9b5c6', '#474e66', night * 0.55);
+    const yellow = lerpColor('#ffd54f', '#6f6247', night * 0.45);
+    const white = lerpColor('#ffffff', '#7c84a3', night * 0.45);
+
+    // 1. Травинки-пучки разных оттенков и высоты.
+    const tuft = (x, y, h, col, lean) => {
+      c.fillStyle = col;
+      c.beginPath();
+      c.moveTo(x - h * 0.42, y);
+      c.quadraticCurveTo(x - h * 0.3 + lean, y - h * 0.6, x - h * 0.1 + lean, y - h);
+      c.quadraticCurveTo(x - h * 0.12, y - h * 0.45, x, y);
+      c.closePath();
+      c.fill();
+      c.beginPath();
+      c.moveTo(x - h * 0.08, y);
+      c.quadraticCurveTo(x + h * 0.1, y - h * 0.65, x + h * 0.36 + lean, y - h * 1.08);
+      c.quadraticCurveTo(x + h * 0.24, y - h * 0.5, x + h * 0.3, y);
+      c.closePath();
+      c.fill();
+    };
+    for (let i = 0; i < 92; i++) {
+      const x = 8 + hash2(i, 1) * (W - 16);
+      const y = 12 + hash2(i, 2) * (H - 18);
+      const h = 5 + hash2(i, 3) * 7;
+      const col = i % 3 === 0 ? bladeDark : i % 3 === 1 ? bladeMid : bladeLight;
+      tuft(x, y, h, col, (hash2(i, 4) - 0.5) * 5);
+      if (hash2(i, 5) > 0.55) tuft(x + 5 + hash2(i, 6) * 4, y + 1, h * 0.75, i % 2 ? bladeMid : bladeDark, 2);
+    }
+
+    // 2. Клеверные островки.
+    for (let i = 0; i < 9; i++) {
+      const x = 18 + hash2(i, 11) * (W - 36);
+      const y = 20 + hash2(i, 12) * (H - 30);
+      c.fillStyle = bladeLight;
+      for (const [dx, dy, r] of [[-3, 0, 2.2], [3, -1, 2.1], [0, -4, 2.4]]) {
+        c.beginPath();
+        c.arc(x + dx, y + dy, r, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+
+    // 3. Цветы четырёх форм с стебельками и листиками.
+    for (let i = 0; i < 16; i++) {
+      const x = 16 + hash2(i, 21) * (W - 32);
+      const y = 20 + hash2(i, 22) * (H - 28);
+      const r = 2.2 + hash2(i, 23) * 1.3;
+      const type = i % 4;
+      const col = lerpColor(FLOWER_PALETTE[i % FLOWER_PALETTE.length], '#3a4460', night * 0.45);
+      c.strokeStyle = bladeMid;
+      c.lineWidth = 1.2;
+      c.beginPath();
+      c.moveTo(x, y + r * 2.2);
+      c.quadraticCurveTo(x + 1.5, y + r * 1.2, x, y + r * 0.4);
+      c.stroke();
+      if (type === 0) {
+        // ромашка: 6 белых лепестков и жёлтая серединка
+        c.fillStyle = white;
+        for (let p = 0; p < 6; p++) {
+          const a = (p * Math.PI) / 3 + i;
+          c.beginPath();
+          c.ellipse(x + Math.cos(a) * r, y + Math.sin(a) * r * 0.8, r * 0.62, r * 0.42, a, 0, Math.PI * 2);
+          c.fill();
+        }
+        c.fillStyle = yellow;
+        c.beginPath();
+        c.arc(x, y, r * 0.5, 0, Math.PI * 2);
+        c.fill();
+      } else if (type === 1) {
+        // пятилистник
+        c.fillStyle = col;
+        for (let p = 0; p < 5; p++) {
+          const a = (p * Math.PI * 2) / 5 - Math.PI / 2;
+          c.beginPath();
+          c.arc(x + Math.cos(a) * r * 0.78, y + Math.sin(a) * r * 0.62, r * 0.52, 0, Math.PI * 2);
+          c.fill();
+        }
+        c.fillStyle = yellow;
+        c.beginPath();
+        c.arc(x, y, r * 0.36, 0, Math.PI * 2);
+        c.fill();
+      } else if (type === 2) {
+        // колокольчик-бутон с двумя листиками
+        c.fillStyle = col;
+        c.beginPath(); c.ellipse(x, y, r * 0.7, r * 1.05, 0, 0, Math.PI * 2); c.fill();
+        c.beginPath(); c.ellipse(x - r * 0.72, y + r * 0.35, r * 0.55, r * 0.8, -0.5, 0, Math.PI * 2); c.fill();
+        c.beginPath(); c.ellipse(x + r * 0.72, y + r * 0.35, r * 0.55, r * 0.8, 0.5, 0, Math.PI * 2); c.fill();
+        c.fillStyle = bladeLight;
+        c.beginPath(); c.ellipse(x - r * 1.15, y + r * 1.5, r * 0.8, r * 0.38, -0.5, 0, Math.PI * 2); c.fill();
+        c.beginPath(); c.ellipse(x + r * 1.15, y + r * 1.5, r * 0.8, r * 0.38, 0.5, 0, Math.PI * 2); c.fill();
+      } else {
+        // звёздочка из 4 лепестков
+        c.fillStyle = col;
+        for (let p = 0; p < 4; p++) {
+          const a = (p * Math.PI) / 2 + 0.6;
+          c.beginPath();
+          c.ellipse(x + Math.cos(a) * r * 0.66, y + Math.sin(a) * r * 0.54, r * 0.52, r * 0.34, a, 0, Math.PI * 2);
+          c.fill();
+        }
+        c.fillStyle = lerpColor('#fff3b0', '#6f6247', night * 0.45);
+        c.beginPath();
+        c.arc(x, y, r * 0.3, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+
+    // 4. Камешки и маленькие группки камней.
+    for (let i = 0; i < 18; i++) {
+      const x = 12 + hash2(i, 41) * (W - 24);
+      const y = 16 + hash2(i, 42) * (H - 22);
+      const rx = 2.4 + hash2(i, 43) * 3.2;
+      const ry = 1.5 + hash2(i, 44) * 1.8;
+      c.fillStyle = [stoneMid, stoneLight, stoneDark][i % 3];
+      c.beginPath();
+      c.ellipse(x, y, rx, ry, hash2(i, 45) - 0.5, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = stoneLight;
+      c.globalAlpha = 0.7;
+      c.beginPath();
+      c.ellipse(x - rx * 0.25, y - ry * 0.35, rx * 0.4, ry * 0.35, 0, 0, Math.PI * 2);
+      c.fill();
+      c.globalAlpha = 1;
+      if (hash2(i, 46) > 0.6) {
+        c.fillStyle = i % 2 ? stoneDark : stoneMid;
+        c.beginPath();
+        c.ellipse(x + rx + 2.5, y + 1.5, rx * 0.42, ry * 0.6, 0, 0, Math.PI * 2);
+        c.fill();
+      }
+    }
+
+    // 5. Маленькие сказочные грибочки.
+    for (let i = 0; i < 4; i++) {
+      const mx = 24 + hash2(i, 61) * (W - 48);
+      const my = 28 + hash2(i, 62) * (H - 40);
+      c.fillStyle = lerpColor('#fff3dc', '#6d6f8c', night * 0.5);
+      c.fillRect(mx - 1.1, my - 4, 2.2, 4.5);
+      c.fillStyle = lerpColor(['#ff9ec7', '#ffb38a', '#b3e5fc'][i % 3], '#4b4a70', night * 0.5);
+      c.beginPath();
+      c.ellipse(mx, my - 4, 4.6, 3.1, 0, Math.PI, 0);
+      c.closePath();
+      c.fill();
+      c.fillStyle = lerpColor('#ffffff', '#8b8eab', night * 0.5);
+      c.beginPath(); c.arc(mx - 1.4, my - 5.2, 0.8, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.arc(mx + 1.5, my - 4.6, 0.65, 0, Math.PI * 2); c.fill();
+    }
+
+    this._groundTiles[modeIdx] = cv;
+    return cv;
+  }
+
+  /** Возвращает (и кеширует) CanvasPattern для тайла деталей земли. */
+  _getGroundPattern(ctx, modeIdx) {
+    const cached = this._groundPatterns[modeIdx];
+    if (cached && cached.ctx === ctx) return cached.pattern;
+    const tile = this._getGroundTileCanvas(modeIdx);
+    let pattern = null;
+    if (typeof DOMMatrix !== 'undefined') {
+      pattern = ctx.createPattern(tile, 'repeat');
+      if (pattern && pattern.setTransform) {
+        pattern.setTransform(new DOMMatrix([1 / GROUND_TILE_RES, 0, 0, 1 / GROUND_TILE_RES, 0, 0]));
+      } else {
+        pattern = null;
+      }
+    }
+    if (!pattern) {
+      // Резервный путь без setTransform: уменьшаем тайл до логического размера.
+      const small = document.createElement('canvas');
+      small.width = GROUND_TILE_W;
+      small.height = GROUND_TILE_H;
+      const sc = small.getContext('2d');
+      sc.drawImage(tile, 0, 0, GROUND_TILE_W, GROUND_TILE_H);
+      pattern = ctx.createPattern(small, 'repeat');
+    }
+    this._groundPatterns[modeIdx] = { ctx, pattern };
+    return pattern;
   }
 
   _pathCenterY(x) {
@@ -11248,17 +11744,40 @@ class WorldRenderer {
   _drawFlowerBush(ctx, x, y, r, petalColor, night) {
     ctx.save();
     ctx.translate(x, y);
-    ctx.fillStyle = lerpColor('#358a3a', '#163d24', night * 0.6);
-    for (const [bx, by, br] of [[-r * 0.65, -r * 0.32, r * 0.56], [0, -r * 0.56, r * 0.68], [r * 0.65, -r * 0.32, r * 0.54]]) {
-      ctx.beginPath(); ctx.arc(bx, by, br + 3, 0, Math.PI * 2); ctx.fill();
+    const seed = Math.abs(Math.round(x / 7)) % 3;
+    const puffs = seed === 0
+      ? [[-r * 0.72, -r * 0.3, r * 0.52], [-r * 0.1, -r * 0.6, r * 0.66], [r * 0.66, -r * 0.34, r * 0.56], [r * 0.16, -r * 0.2, r * 0.5]]
+      : seed === 1
+        ? [[-r * 0.6, -r * 0.36, r * 0.58], [0, -r * 0.52, r * 0.7], [r * 0.62, -r * 0.28, r * 0.5]]
+        : [[-r * 0.66, -r * 0.3, r * 0.54], [-r * 0.16, -r * 0.62, r * 0.64], [r * 0.38, -r * 0.56, r * 0.56], [r * 0.74, -r * 0.26, r * 0.46]];
+    // Тёмная подложка листвы.
+    ctx.fillStyle = lerpColor('#2c7c36', '#143a22', night * 0.6);
+    for (const [bx, by, br] of puffs) { ctx.beginPath(); ctx.arc(bx, by, br + 3, 0, Math.PI * 2); ctx.fill(); }
+    // Основная листва.
+    ctx.fillStyle = lerpColor('#4fb143', '#225a33', night * 0.6);
+    for (const [bx, by, br] of puffs) { ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill(); }
+    // Светлые листочки-блики сверху.
+    ctx.fillStyle = lerpColor('#7fd957', '#32783f', night * 0.6);
+    for (const [bx, by, br] of puffs) {
+      ctx.beginPath();
+      ctx.ellipse(bx - br * 0.24, by - br * 0.3, br * 0.44, br * 0.3, -0.5, 0, Math.PI * 2);
+      ctx.fill();
     }
-    ctx.fillStyle = lerpColor('#5fc447', '#266137', night * 0.6);
-    for (const [bx, by, br] of [[-r * 0.65, -r * 0.32, r * 0.56], [0, -r * 0.56, r * 0.68], [r * 0.65, -r * 0.32, r * 0.54]]) {
-      ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.fillStyle = petalColor;
-    for (const [fx, fy] of [[-r * 0.5, -r * 0.45], [0, -r * 0.72], [r * 0.48, -r * 0.42]]) {
-      ctx.beginPath(); ctx.arc(fx, fy, 4.8, 0, Math.PI * 2); ctx.fill();
+    // Цветочки с жёлтой серединкой на каждом кустике листвы.
+    const petalNight = lerpColor(petalColor, '#3a4460', night * 0.45);
+    for (let i = 0; i < puffs.length; i++) {
+      const [bx, by, br] = puffs[i];
+      const fx = bx + (i % 2 ? br * 0.18 : -br * 0.16);
+      const fy = by - br * 0.32 + (seed - 1) * 1.5;
+      ctx.fillStyle = petalNight;
+      for (let p = 0; p < 5; p++) {
+        const a = (p * Math.PI * 2) / 5 + i;
+        ctx.beginPath();
+        ctx.arc(fx + Math.cos(a) * 4.2, fy + Math.sin(a) * 3.2, 2.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#ffe066';
+      ctx.beginPath(); ctx.arc(fx, fy, 2.0, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
   }
@@ -11480,9 +11999,8 @@ class WorldRenderer {
 
   renderForegroundGrass(ctx, elapsed, viewLeft, viewRight, bottomY = 728) {
     const pal = this.getPalette();
+    const night = this.getNightFactor();
     ctx.save();
-    ctx.fillStyle = pal.grassDeep;
-    ctx.globalAlpha = 0.65;
     const firstTuft = Math.max(0, Math.ceil(viewLeft / 96));
     const lastTuft = Math.min(214, Math.floor((viewRight + 80) / 96));
     for (let i = firstTuft; i <= lastTuft; i++) {
@@ -11490,12 +12008,46 @@ class WorldRenderer {
       if (Math.abs(x - 1960) < 95 || Math.abs(x - 8030) < 120 || Math.abs(x - 14620) < 130) continue;
       if (x > 9060 && x < 16600) continue;
       const sway = Math.sin(elapsed * 1.9 + x * 0.03) * 4;
+      // Задний тёмный ряд травинок (форма как раньше).
+      ctx.fillStyle = pal.grassDeep;
+      ctx.globalAlpha = 0.62;
       for (const [dx, h] of FOREGROUND_GRASS_TUFTS) {
         ctx.beginPath();
         ctx.moveTo(x + dx - 5, bottomY);
         ctx.quadraticCurveTo(x + dx + sway * 0.6, bottomY - h * 0.55, x + dx + sway, bottomY - h);
         ctx.quadraticCurveTo(x + dx + 4 + sway * 0.4, bottomY - h * 0.45, x + dx + 5, bottomY);
         ctx.closePath();
+        ctx.fill();
+      }
+      // Передний ряд: разные высоты и наклон травинок.
+      ctx.fillStyle = pal.grassMid;
+      ctx.globalAlpha = 0.82;
+      for (let k = 0; k < 3; k++) {
+        const bx = x - 16 + hash2(i, k + 5) * 34;
+        const bh = 16 + hash2(i, k + 9) * 16;
+        const lean = (hash2(i, k + 13) - 0.5) * 10;
+        ctx.beginPath();
+        ctx.moveTo(bx - 4, bottomY);
+        ctx.quadraticCurveTo(bx + lean * 0.4 + sway * 0.4, bottomY - bh * 0.55, bx + lean + sway, bottomY - bh);
+        ctx.quadraticCurveTo(bx + 3 + lean * 0.3 + sway * 0.3, bottomY - bh * 0.4, bx + 4, bottomY);
+        ctx.closePath();
+        ctx.fill();
+      }
+      // Редкие мелкие цветочки в передней траве.
+      if (i % 3 === 0) {
+        const fx = x + 22;
+        const fy = bottomY - 12;
+        ctx.fillStyle = lerpColor(FLOWER_PALETTE[i % FLOWER_PALETTE.length], '#3a4460', night * 0.4);
+        ctx.globalAlpha = 0.92;
+        for (let p = 0; p < 5; p++) {
+          const a = (p * Math.PI * 2) / 5;
+          ctx.beginPath();
+          ctx.arc(fx + Math.cos(a) * 4, fy + Math.sin(a) * 3, 2.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = lerpColor('#ffd54f', '#6f6247', night * 0.4);
+        ctx.beginPath();
+        ctx.arc(fx, fy, 1.8, 0, Math.PI * 2);
         ctx.fill();
       }
     }
