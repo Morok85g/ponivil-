@@ -51,6 +51,33 @@ function duFind(list, id) {
   return id ? list.find((x) => x.id === id) || null : null;
 }
 
+// Один общий словарь «id → вещь» по всем спискам одевалки: строится один раз, вместо duFind каждый кадр.
+const DU_ITEM_LISTS = [
+  DU_SKINS,
+  DU_HAIR_COLORS,
+  DU_HAIRS,
+  DU_DRESSES,
+  DU_TOPS,
+  DU_BOTTOMS,
+  DU_SHOES,
+  DU_HATS,
+  DU_BAGS,
+  DU_NECKLACES,
+  DU_EARRINGS,
+  DU_ACCESSORIES,
+];
+let DU_ITEM_BY_ID = null;
+function duItemById(id) {
+  if (!id) return null;
+  if (!DU_ITEM_BY_ID) {
+    DU_ITEM_BY_ID = new Map();
+    for (const list of DU_ITEM_LISTS) {
+      for (const item of list) DU_ITEM_BY_ID.set(item.id, item);
+    }
+  }
+  return DU_ITEM_BY_ID.get(id) || null;
+}
+
 function duHeartPath(ctx, cx, cy, s) {
   ctx.beginPath();
   ctx.moveTo(cx, cy + s * 0.44);
@@ -3181,24 +3208,24 @@ export function duRenderScene(ctx, outfit, state, viewW = DU_STAGE_W, viewH = DU
   duDrawBackground(ctx, outfit.bg, elapsed, viewW, viewH, cx, podiumY, scale);
   if(state?.hideDoll) return;
 
-  const skin = duFind(DU_SKINS, outfit.skin) || DU_SKINS[0];
-  const hc = duFind(DU_HAIR_COLORS, outfit.hairColor) || DU_HAIR_COLORS[0];
-  const hair = duFind(DU_HAIRS, outfit.hair) || DU_HAIRS[0];
-  const dress = duFind(DU_DRESSES, outfit.dress);
-  const top = duFind(DU_TOPS, outfit.top);
-  const bottom = duFind(DU_BOTTOMS, outfit.bottom);
-  const shoes = duFind(DU_SHOES, outfit.shoes);
-  const hat = duFind(DU_HATS, outfit.hat);
-  const bag = duFind(DU_BAGS, outfit.bag);
-  const necklace = duFind(DU_NECKLACES, outfit.necklace);
-  const earrings = duFind(DU_EARRINGS, outfit.earrings);
+  const skin = duItemById(outfit.skin) || DU_SKINS[0];
+  const hc = duItemById(outfit.hairColor) || DU_HAIR_COLORS[0];
+  const hair = duItemById(outfit.hair) || DU_HAIRS[0];
+  const dress = duItemById(outfit.dress);
+  const top = duItemById(outfit.top);
+  const bottom = duItemById(outfit.bottom);
+  const shoes = duItemById(outfit.shoes);
+  const hat = duItemById(outfit.hat);
+  const bag = duItemById(outfit.bag);
+  const necklace = duItemById(outfit.necklace);
+  const earrings = duItemById(outfit.earrings);
   const accMap = outfit.accessory || {};
-  const accBack = duFind(DU_ACCESSORIES, accMap.back);
-  const accSocks = duFind(DU_ACCESSORIES, accMap.socks);
-  const accGlasses = duFind(DU_ACCESSORIES, accMap.glasses);
-  const accNeck = duFind(DU_ACCESSORIES, accMap.neck);
-  const accHand = duFind(DU_ACCESSORIES, accMap.hand);
-  const accHand2 = duFind(DU_ACCESSORIES, accMap.hand2);
+  const accBack = duItemById(accMap.back);
+  const accSocks = duItemById(accMap.socks);
+  const accGlasses = duItemById(accMap.glasses);
+  const accNeck = duItemById(accMap.neck);
+  const accHand = duItemById(accMap.hand);
+  const accHand2 = duItemById(accMap.hand2);
 
   const pose = duComputePose(state);
   const sleeve = duGetSleeveSpec(dress, top);
