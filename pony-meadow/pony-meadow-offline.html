@@ -14505,6 +14505,19 @@ const DU_NECKLACES = duExpand([
   ['nk_cad_tr',     'cadance',    'triple',    '#ff85ba', '#ffd166', '#fff5fb'],
   ['nk_cad_fl',     'cadance',    'flowers',   '#ff7eb6', '#ffd166', '#72efdd'],
   ['nk_cad_bd',     'cadance',    'beads',     '#ffc2e0', '#ffd166', '#ff7eb6'],
+  // Ожерелья по мотивам «Эквестрия Гёрлс»: солнце Селестии, месяц Луны, солнце Сансет и другие.
+  ['nk_cel_sun',    'celestia',   'pendant_sun', '#ffd447', '#ff7eb6', '#fff7fc'],
+  ['nk_cel_sun2',   'celestia',   'pendant_sun', '#fff7fc', '#72efdd', '#f4c430'],
+  ['nk_lun_moon',   'luna',       'pendant_moon','#7de8ff', '#ffe066', '#c7d2fe'],
+  ['nk_lun_moon2',  'luna',       'pendant_moon','#c4b5fd', '#ffe066', '#312e81'],
+  ['nk_sun_sun',    'sunset',     'pendant_sun', '#ffe047', '#ff5d22', '#e6223a'],
+  ['nk_sun_sun2',   'sunset',     'pendant_sun', '#ff8c24', '#ffe047', '#262333'],
+  ['nk_pk_bal',     'pinkie',     'pendant_balloon', '#ff5ca8', '#ffe047', '#7a0c3f'],
+  ['nk_dash_cloud', 'dash_sky',   'pendant_cloud', '#38bdf8', '#f8fbff', '#ffe047'],
+  ['nk_aj_apple',   'applejack',  'pendant_apple', '#e63946', '#4ade80', '#78350f'],
+  ['nk_fl_bf',      'flutter',    'pendant_butterfly', '#ff9ec9', '#72efdd', '#ffe066'],
+  ['nk_vn_note',    'vinyl',      'pendant_note', '#38bdf8', '#a21caf', '#e2e8f0'],
+  ['nk_oc_note',    'octavia',    'pendant_note', '#1e293b', '#f43f8e', '#e2e8f0'],
 ]);
 
 /** 44 пары серёжек */
@@ -15593,281 +15606,537 @@ function duFillStrokeHair(ctx, trace, hc, elapsed) {
 // у Пинки, короткие пёрышки у Радуги, один низкий хвост с красной резинкой
 // у Эпплджек, тугие локоны-спиральки у Рарити, длинные волны с завитком на конце
 // у Флаттершай, триколорные локоны Каденс, звёздные волосы Луны и другие.
-function duCanonCurls(ctx, arr) {
-  for (const [x, y, r0, n, dy] of arr) {
-    for (let i = 0; i < n; i++) {
-      const r = r0 * (1 - i * 0.05);
-      const cx = x + Math.sin(i * 1.15) * r * 0.32;
-      const cy = y + i * dy;
-      ctx.moveTo(cx + r, cy);
-      ctx.ellipse(cx, cy, r, r * 0.9, 0, 0, Math.PI * 2);
-    }
+// ---- Заполненные локоны и кудри (как в мультфильме «Эквестрия Гёрлс») ----
+function duLockPaint(ctx, trace, hc) {
+  ctx.save();
+  trace(); ctx.fillStyle = hc.fill; ctx.fill();
+  ctx.save(); trace(); ctx.clip(); duPaintHairClipped(ctx, hc, 0); ctx.restore();
+  ctx.strokeStyle = hc.stroke; ctx.lineWidth = 2.4; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  trace(); ctx.stroke();
+  ctx.restore();
+}
+
+// Гладкая кривая по точкам (Catmull-Rom).
+function duHairSmooth(ctx, pts) {
+  const n = pts.length;
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(n - 1, i + 2)];
+    ctx.bezierCurveTo(p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6,
+      p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6, p2[0], p2[1]);
   }
 }
 
-const DU_CANON_BACK = new Set(['twilight','dash','rarity','applejack','flutter','cadance','sunset','trixie','starlight','vinyl','derpy','sweetie','scootaloo','applebloom','lyra','chrysalis','octavia']);
-const DU_CANON_FRONT = new Set([...DU_CANON_BACK, 'celestia', 'luna']);
+// Прядь-трубочка: толстая линия с контуром и заливкой. Годится для локонов и завитков.
+function duHairTube(ctx, trace, hc, w, opts = {}) {
+  ctx.save();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.strokeStyle = hc.stroke; ctx.lineWidth = w + 2.6; trace(ctx); ctx.stroke();
+  ctx.strokeStyle = hc.fill; ctx.lineWidth = w; trace(ctx); ctx.stroke();
+  if (opts.hi) {
+    ctx.save();
+    ctx.strokeStyle = hc.hi || '#ffffff'; ctx.globalAlpha = 0.34; ctx.lineWidth = Math.max(1.4, w * 0.22);
+    trace(ctx); ctx.stroke(); ctx.restore();
+  }
+  ctx.restore();
+}
+
+// Спираль для завитка: от внешнего радиуса к центру.
+function duHairSpiral(ctx, cx, cy, r, turns, a0, dir) {
+  const r1 = r * 0.18;
+  const steps = Math.max(14, Math.round(turns * 22));
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const a = a0 + dir * t * turns * Math.PI * 2;
+    const rr = r + (r1 - r) * Math.pow(t, 0.92);
+    const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+}
+
+// Гладкая ломаная по опорным точкам (Catmull-Rom) — основа для ленты-пряди.
+function duSmoothPts(pts, per = 6) {
+  const n = pts.length;
+  if (n < 3) return pts.map((p) => [p[0], p[1]]);
+  const out = [];
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(n - 1, i + 2)];
+    for (let k = 0; k < per; k++) {
+      const t = k / per, t2 = t * t, t3 = t2 * t;
+      out.push([
+        0.5 * (2 * p1[0] + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3),
+        0.5 * (2 * p1[1] + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3),
+      ]);
+    }
+  }
+  out.push([pts[n - 1][0], pts[n - 1][1]]);
+  return out;
+}
+
+// Прядь переменной толщины: лента вдоль середины, с контуром, заливкой и бликом.
+// Толщина плавно растёт от корня и сходит на нет к кончику — как у настоящего локона.
+function duRibbon(ctx, pts, w0, w1, hc, opts = {}) {
+  const n = pts.length;
+  if (n < 2) return;
+  const L = [], R = [];
+  const root = opts.root == null ? 0.14 : opts.root;
+  for (let i = 0; i < n; i++) {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+    let dx = b[0] - a[0], dy = b[1] - a[1];
+    const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d;
+    const t = i / (n - 1);
+    let w = w0 + (w1 - w0) * Math.pow(t, 0.82);
+    if (t < root) w *= 0.35 + 0.65 * (t / root);
+    w *= 0.5;
+    L.push([pts[i][0] - dy * w, pts[i][1] + dx * w]);
+    R.push([pts[i][0] + dy * w, pts[i][1] - dx * w]);
+  }
+  const path = () => {
+    ctx.beginPath();
+    ctx.moveTo(L[0][0], L[0][1]);
+    for (let i = 1; i < n; i++) ctx.lineTo(L[i][0], L[i][1]);
+    ctx.lineTo(R[n - 1][0], R[n - 1][1]);
+    for (let i = n - 2; i >= 0; i--) ctx.lineTo(R[i][0], R[i][1]);
+    ctx.closePath();
+  };
+  ctx.save();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  path(); ctx.fillStyle = hc.fill; ctx.fill();
+  ctx.save(); path(); ctx.clip(); duPaintHairClipped(ctx, hc, 0); ctx.restore();
+  ctx.strokeStyle = hc.stroke; ctx.lineWidth = 2.4; path(); ctx.stroke();
+  if (opts.hi) {
+    ctx.save(); ctx.strokeStyle = hc.hi || '#ffffff'; ctx.globalAlpha = 0.32;
+    ctx.lineWidth = Math.max(1.5, w0 * 0.16); ctx.lineCap = 'round';
+    const s = Math.round(n * 0.16), e = Math.round(n * 0.62);
+    ctx.beginPath(); ctx.moveTo(pts[s][0], pts[s][1]);
+    for (let i = s + 1; i < e; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.stroke(); ctx.restore();
+  }
+  ctx.restore();
+}
+
+// Локон: прядь выходит из причёски, идёт вниз и у самого конца сама закручивается
+// в спираль. curl = [cx, cy, r, dir, turns]; последняя точка пряди лежит на расстоянии r
+// от центра, поэтому спираль продолжает прядь без стыка. Для пряди, идущей вниз:
+// левый край (dir=-1) → центр справа, правый (dir=1) → центр слева.
+function duHairCurl(ctx, pts, curl, hc, w0 = 14, w1 = 4) {
+  const line = duSmoothPts(pts, 8);
+  if (curl) {
+    const r = curl[2], dir = curl[3], turns = (curl[4] == null ? 1.05 : curl[4]) * 0.72;
+    const n = line.length;
+    // Касательная пряди в конце: спираль продолжает прядь без угла.
+    let tx = line[n - 1][0] - line[n - 2][0], ty = line[n - 1][1] - line[n - 2][1];
+    const td = Math.hypot(tx, ty) || 1; tx /= td; ty /= td;
+    const a0 = (dir > 0)
+      ? Math.atan2(-tx, ty)   // касательная (+dir) = (-sin a0, cos a0)
+      : Math.atan2(tx, -ty);  // касательная (-dir) = (sin a0, -cos a0)
+    // Вход в локон делаем пологим: радиус начинается больше и плавно
+    // уменьшается к кончику, чтобы не было острого угла и «макаронного» вида.
+    const rStart = r * 1.7, rEnd = r * 0.38;
+    const cx = line[n - 1][0] - rStart * Math.cos(a0);
+    const cy = line[n - 1][1] - rStart * Math.sin(a0);
+    const steps = Math.max(32, Math.round(turns * 44));
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      const a = a0 + dir * t * turns * Math.PI * 2;
+      const rr = rStart + (rEnd - rStart) * Math.pow(t, 2.2);
+      line.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr]);
+    }
+  }
+  duRibbon(ctx, line, w0, w1, hc, { hi: w0 >= 12 });
+}
+
+// Коса: переплетённые пряди, которые поочерёдно выходят слева и справа.
+function duBraid(ctx, x, yTop, yBot, hc, dir = 1, w = 14) {
+  const n = Math.max(2, Math.round((yBot - yTop) / 15));
+  const step = (yBot - yTop) / n;
+  for (let i = 0; i < n; i++) {
+    const side = (i % 2 === 0 ? 1 : -1) * dir;
+    const cx = x + side * w * 0.26;
+    const cy = yTop + i * step + step * 0.55;
+    duLockPaint(ctx, () => { ctx.beginPath(); ctx.ellipse(cx, cy, w * 0.66, step * 0.72, side * 0.46, 0, Math.PI * 2); }, hc);
+  }
+}
+
+// Пышное облако кудрей: сначала общий контур, потом заливка и завитки внутри.
+function duCloudHair(ctx, pts, hc, swirls) {
+  ctx.save();
+  ctx.strokeStyle = hc.stroke; ctx.lineWidth = 5.6; ctx.lineJoin = 'round';
+  for (const [cx, cy, r] of pts) { ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke(); }
+  ctx.beginPath();
+  for (const [cx, cy, r] of pts) { ctx.moveTo(cx + r, cy); ctx.arc(cx, cy, r, 0, Math.PI * 2); }
+  ctx.fillStyle = hc.fill; ctx.fill();
+  ctx.save(); ctx.clip(); duPaintHairClipped(ctx, hc, 0); ctx.restore();
+  ctx.strokeStyle = hc.stroke; ctx.globalAlpha = 0.34; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+  for (const [cx, cy, r, dir] of (swirls || [])) {
+    ctx.beginPath(); duHairSpiral(ctx, cx, cy, r, 1.12, -Math.PI / 2, dir || 1); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+const DU_CANON_BACK = new Set(['twilight','pinkie','dash','rarity','applejack','flutter','celestia','luna','cadance','sunset','trixie','starlight','vinyl','derpy','sweetie','scootaloo','applebloom','lyra','chrysalis','octavia']);
+const DU_CANON_FRONT = new Set([...DU_CANON_BACK]);
 
 function duDrawCanonHairBack(ctx, style, hc, elapsed) {
   const back = (fn) => duFillStrokeHair(ctx, () => { ctx.beginPath(); fn(); }, hc, elapsed);
-  const shine = (arcs, col, lw) => {
-    ctx.save(); ctx.strokeStyle = col || 'rgba(255,255,255,0.4)'; ctx.lineWidth = lw || 3; ctx.lineCap = 'round';
-    for (const [cx, cy, r, a0, a1] of arcs) { ctx.beginPath(); ctx.arc(cx, cy, r, a0, a1); ctx.stroke(); }
+  // Тонкие линии-прядки внутри волос: показывают отдельные волосы.
+  const lines = (arr, alpha = 0.26, lw = 2) => {
+    ctx.save(); ctx.strokeStyle = hc.stroke; ctx.globalAlpha = alpha; ctx.lineWidth = lw; ctx.lineCap = 'round';
+    for (const pts of arr) { ctx.beginPath(); duHairSmooth(ctx, pts); ctx.stroke(); }
     ctx.restore();
   };
   if (style === 'twilight') {
-    // Прямые длинные волосы с ровным срезом и маленькими фликами на концах.
+    // Высокий хвост на резинке и длинный прямой хвост до пояса.
     back(() => {
-      ctx.moveTo(124,132);
-      ctx.bezierCurveTo(112,200,112,290,116,334);
-      ctx.bezierCurveTo(124,346,142,346,152,338);
-      ctx.bezierCurveTo(162,346,198,346,208,338);
-      ctx.bezierCurveTo(218,346,236,346,244,334);
-      ctx.bezierCurveTo(248,290,248,200,236,132);
+      ctx.moveTo(124,150); ctx.bezierCurveTo(118,104,146,84,180,84); ctx.bezierCurveTo(214,84,242,104,236,150);
+      ctx.bezierCurveTo(238,172,232,188,222,198); ctx.lineTo(138,198); ctx.bezierCurveTo(128,188,122,172,124,150);
+      ctx.closePath();
+      ctx.moveTo(190,110); ctx.bezierCurveTo(228,74,266,110,262,176);
+      ctx.bezierCurveTo(258,238,268,300,262,360);
+      ctx.bezierCurveTo(258,392,236,400,220,388);
+      ctx.bezierCurveTo(232,348,238,292,232,230);
+      ctx.bezierCurveTo(228,178,214,132,190,110);
       ctx.closePath();
     });
+    lines([[[240,150],[250,230],[250,320],[240,380]], [[228,150],[236,230],[236,320],[232,370]]], 0.3);
+    // Резинка хвоста у основания, снаружи шапки волос.
+    ctx.save(); ctx.translate(245, 122); ctx.rotate(-0.25);
+    ctx.fillStyle = '#4b3680'; ctx.strokeStyle = '#1f1435'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(-11, -5.5, 22, 11, 5); ctx.fill(); ctx.stroke();
+    ctx.restore();
+    return;
+  }
+  if (style === 'pinkie') {
+    // Пышное облако кудрей: плотная масса от макушки до пояса без просвета,
+    // а внизу и по бокам — отдельные локоны, которые на концах закручиваются.
+    const puffs = [
+      [146,104,27],[180,94,31],[216,102,27],
+      [114,130,29],[246,130,29],
+      [96,168,31],[264,168,31],
+      [90,206,32],[270,206,32],
+      [94,242,30],[266,242,30],
+      [112,274,28],[248,274,28],
+      [140,296,27],[180,302,29],[220,296,27],
+      [124,168,44],[236,168,44],[132,230,50],[228,230,50],[180,150,62],[180,214,62],[180,270,54],
+    ];
+    // Локоны рисуем сначала, чтобы их корни ушли под облако волос.
+    duHairCurl(ctx, [[104,192],[86,236],[80,274],[90,296]], [111, 296, 24, -1, 1.15], hc, 17, 4.5);
+    duHairCurl(ctx, [[256,192],[274,236],[280,274],[270,296]], [249, 296, 24, 1, 1.15], hc, 17, 4.5);
+    duHairCurl(ctx, [[178,264],[174,296],[174,316],[180,330]], [198, 330, 20, -1, 1.1], hc, 15, 4);
+    // Кудряшка на макушке.
+    duHairCurl(ctx, [[172,102],[160,86],[164,72],[178,66]], [190, 66, 13, 1, 1.0], hc, 11, 4);
+    duCloudHair(ctx, puffs, hc, [
+      [122,140,17,-1],[238,140,17,1],[104,214,18,-1],[256,214,18,1],[128,280,16,1],[232,280,16,-1],
+    ]);
     return;
   }
   if (style === 'dash') {
-    // Короткая взъерошенная грива: острые пёрышки на затылке, не длиннее плеч.
+    // Короткие слоистые пряди до лопаток с острыми кончиками и два вихра на макушке.
     back(() => {
-      ctx.moveTo(126,134);
-      ctx.lineTo(102,168); ctx.lineTo(120,176); ctx.lineTo(98,202); ctx.lineTo(128,200);
-      ctx.lineTo(118,222); ctx.lineTo(150,208); ctx.lineTo(160,224); ctx.lineTo(176,210);
-      ctx.lineTo(198,224); ctx.lineTo(204,208); ctx.lineTo(236,222); ctx.lineTo(232,200);
-      ctx.lineTo(262,202); ctx.lineTo(240,176); ctx.lineTo(258,168); ctx.lineTo(234,134);
-      ctx.closePath();
+      ctx.moveTo(126,130);
+      ctx.lineTo(100,150); ctx.lineTo(120,166); ctx.lineTo(94,190); ctx.lineTo(116,202);
+      ctx.lineTo(98,230); ctx.lineTo(124,226); ctx.lineTo(112,258); ctx.lineTo(140,242);
+      ctx.lineTo(136,270); ctx.lineTo(160,248); ctx.lineTo(180,276); ctx.lineTo(200,248);
+      ctx.lineTo(224,270); ctx.lineTo(220,242); ctx.lineTo(248,258); ctx.lineTo(236,226);
+      ctx.lineTo(262,230); ctx.lineTo(244,202); ctx.lineTo(266,190); ctx.lineTo(240,166);
+      ctx.lineTo(260,150); ctx.lineTo(234,130); ctx.closePath();
+      ctx.moveTo(172,90); ctx.quadraticCurveTo(170,78,162,68); ctx.lineTo(174,78); ctx.lineTo(178,88); ctx.closePath();
+      ctx.moveTo(190,88); ctx.quadraticCurveTo(194,74,206,66); ctx.lineTo(200,78); ctx.lineTo(196,88); ctx.closePath();
     });
+    lines([[[128,150],[120,190],[126,232]], [[232,150],[240,190],[234,232]], [[152,160],[150,196],[154,232]], [[208,160],[210,196],[206,232]]], 0.26);
     return;
   }
   if (style === 'rarity') {
-    // Высокая причёска с крупными тугими локонами-спиральками по бокам.
+    // Локоны рисуем сначала, чтобы их корни ушли под шапку волос.
+    duHairCurl(ctx, [[104,220],[90,262],[84,294],[92,310]], [114, 310, 24, -1, 1.15], hc, 17, 4.5);
+    duHairCurl(ctx, [[256,220],[270,262],[276,294],[268,310]], [246, 310, 24, 1, 1.15], hc, 17, 4.5);
+    duHairCurl(ctx, [[178,268],[173,302],[173,328],[176,346]], [194, 346, 20, -1, 1.1], hc, 16, 4.5);
+    // Пышная шапка, волны по бокам.
     back(() => {
-      ctx.moveTo(124,136);
-      ctx.bezierCurveTo(90,150,86,202,110,220);
-      ctx.bezierCurveTo(78,236,84,290,114,298);
-      ctx.bezierCurveTo(96,322,112,356,144,348);
-      ctx.bezierCurveTo(158,366,202,366,216,348);
-      ctx.bezierCurveTo(248,356,264,322,246,298);
-      ctx.bezierCurveTo(276,290,282,236,250,220);
-      ctx.bezierCurveTo(274,202,270,150,236,136);
+      ctx.moveTo(122,130);
+      ctx.bezierCurveTo(96,168,112,206,94,254);
+      ctx.bezierCurveTo(86,288,102,312,126,304);
+      ctx.quadraticCurveTo(180,326,234,304);
+      ctx.bezierCurveTo(258,312,274,288,266,254);
+      ctx.bezierCurveTo(248,206,264,168,238,130);
       ctx.closePath();
     });
-    shine([[100,186,20,-2.5,-0.6],[102,256,22,-2.5,-0.6],[126,318,20,-2.5,-0.6],[260,186,20,-0.6,-2.5],[258,256,22,-0.6,-2.5],[234,318,20,-0.6,-2.5]], 'rgba(255,255,255,0.42)', 4);
+    lines([[[120,160],[104,210],[112,262]], [[240,160],[256,210],[248,262]], [[150,150],[140,208],[148,262]], [[210,150],[220,208],[212,262]]], 0.26);
     return;
   }
   if (style === 'applejack') {
-    // Гладкая чёлка набок и один низкий хвост на боку с красной резинкой.
+    // Гладко зачёсанные назад волосы и один низкий хвост с красной резинкой.
     back(() => {
-      ctx.moveTo(198,162);
-      ctx.bezierCurveTo(246,172,266,246,250,326);
-      ctx.bezierCurveTo(242,356,214,368,198,354);
-      ctx.bezierCurveTo(214,330,226,254,194,194);
+      ctx.moveTo(124,150); ctx.bezierCurveTo(118,102,146,84,180,84); ctx.bezierCurveTo(214,84,242,102,236,150);
+      ctx.bezierCurveTo(238,176,232,194,222,204); ctx.lineTo(138,204); ctx.bezierCurveTo(128,194,122,176,124,150);
       ctx.closePath();
-      ctx.moveTo(150,168);
-      ctx.quadraticCurveTo(170,186,194,176);
-      ctx.quadraticCurveTo(210,172,216,162);
-      ctx.quadraticCurveTo(190,150,160,154);
+      ctx.moveTo(206,186);
+      ctx.bezierCurveTo(244,190,268,232,266,286);
+      ctx.bezierCurveTo(264,336,258,364,236,384);
+      ctx.bezierCurveTo(226,392,214,388,212,378);
+      ctx.bezierCurveTo(228,356,234,318,230,272);
+      ctx.bezierCurveTo(226,232,218,208,196,200);
       ctx.closePath();
     });
-    duBow(ctx, 240, 206, 13, '#e63946', '#ffe066');
+    lines([[[236,220],[250,270],[248,320],[236,364]], [[222,222],[234,270],[234,318],[224,358]]], 0.28);
+    ctx.save(); ctx.translate(226, 200); ctx.rotate(-0.55);
+    ctx.fillStyle = '#ed4043'; ctx.strokeStyle = duOutline('#ed4043', 0.45); ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(-11, -5.5, 22, 11, 5); ctx.fill(); ctx.stroke();
+    ctx.restore();
     return;
   }
   if (style === 'flutter') {
-    // Очень длинные мягкие волосы, концы загибаются внутрь.
+    // Локоны рисуем сначала, чтобы их корни ушли под массу волос.
+    duHairCurl(ctx, [[110,336],[98,374],[94,396],[100,404]], [119, 404, 22, -1, 1.12], hc, 16, 4.5);
+    duHairCurl(ctx, [[250,336],[262,374],[266,396],[260,404]], [241, 404, 22, 1, 1.12], hc, 16, 4.5);
+    duHairCurl(ctx, [[180,352],[175,386],[175,404],[180,414]], [198, 414, 20, -1, 1.1], hc, 16, 4.5);
+    // Очень длинные мягкие волосы до бёдер.
     back(() => {
-      ctx.moveTo(120,132);
-      ctx.bezierCurveTo(94,190,106,260,100,310);
-      ctx.bezierCurveTo(96,352,122,376,148,366);
-      ctx.bezierCurveTo(162,382,198,382,212,366);
-      ctx.bezierCurveTo(238,376,264,352,260,310);
-      ctx.bezierCurveTo(254,260,266,190,240,132);
+      ctx.moveTo(120,130);
+      ctx.bezierCurveTo(96,186,116,240,100,300);
+      ctx.bezierCurveTo(88,348,100,388,124,402);
+      ctx.quadraticCurveTo(180,420,236,402);
+      ctx.bezierCurveTo(260,388,272,348,260,300);
+      ctx.bezierCurveTo(244,240,264,186,240,130);
       ctx.closePath();
     });
-    shine([[112,190,22,-2.6,-1.6],[108,280,20,-2.8,-1.5],[252,190,22,-1.5,-0.5],[256,280,20,-1.6,-0.3]], 'rgba(255,255,255,0.36)', 4);
+    lines([[[116,170],[106,240],[112,320],[120,384]], [[244,170],[254,240],[248,320],[240,384]], [[146,160],[142,250],[150,340],[154,394]], [[214,160],[218,250],[210,340],[206,394]]], 0.24);
+    return;
+  }
+  if (style === 'celestia') {
+    // Локоны рисуем сначала, чтобы их корни ушли под массу волос.
+    duHairCurl(ctx, [[92,344],[78,382],[80,396],[86,404]], [105, 404, 22, -1, 1.12], hc, 16, 4.5);
+    duHairCurl(ctx, [[268,344],[282,382],[280,396],[274,404]], [255, 404, 22, 1, 1.12], hc, 16, 4.5);
+    duHairCurl(ctx, [[148,364],[136,398],[136,412],[142,420]], [124, 420, 20, 1, 1.1], hc, 15, 4.5);
+    // Очень длинные струящиеся волны.
+    back(() => {
+      ctx.moveTo(118,128);
+      ctx.bezierCurveTo(86,174,110,226,92,280);
+      ctx.bezierCurveTo(76,326,96,362,86,396);
+      ctx.quadraticCurveTo(120,414,154,400);
+      ctx.quadraticCurveTo(180,412,206,400);
+      ctx.quadraticCurveTo(240,414,274,396);
+      ctx.bezierCurveTo(264,362,284,326,268,280);
+      ctx.bezierCurveTo(250,226,274,174,242,128);
+      ctx.closePath();
+    });
+    lines([[[112,180],[98,240],[104,310],[94,376]], [[248,180],[262,240],[256,310],[266,376]], [[144,160],[136,240],[146,320],[136,388]], [[216,160],[224,240],[214,320],[224,388]]], 0.24);
+    return;
+  }
+  if (style === 'luna') {
+    // Локоны рисуем сначала, чтобы их корни ушли под массу волос.
+    duHairCurl(ctx, [[116,336],[108,366],[110,384],[114,394]], [130, 394, 18, -1, 1.08], hc, 15, 4.5);
+    duHairCurl(ctx, [[244,336],[252,366],[250,384],[246,394]], [230, 394, 18, 1, 1.08], hc, 15, 4.5);
+    // Длинные тёмные волосы с мягкими волнами до середины спины.
+    back(() => {
+      ctx.moveTo(120,130);
+      ctx.bezierCurveTo(100,180,114,230,102,290);
+      ctx.bezierCurveTo(94,340,106,376,118,390);
+      ctx.bezierCurveTo(132,402,148,404,160,394);
+      ctx.quadraticCurveTo(180,404,200,394);
+      ctx.bezierCurveTo(212,404,228,402,242,390);
+      ctx.bezierCurveTo(254,376,266,340,258,290);
+      ctx.bezierCurveTo(246,230,260,180,240,130);
+      ctx.closePath();
+    });
+    lines([[[118,170],[108,240],[116,310],[124,376]], [[242,170],[252,240],[244,310],[236,376]], [[150,150],[142,250],[150,340],[158,380]], [[210,150],[218,250],[210,340],[202,380]]], 0.22);
     return;
   }
   if (style === 'cadance') {
-    // Длинные пышные волны трёх цветов с локонами-спиральками на концах.
+    // Локоны рисуем сначала, чтобы их корни ушли под массу волос.
+    duHairCurl(ctx, [[106,292],[92,326],[94,348],[102,358]], [120, 358, 20, -1, 1.12], hc, 16, 4.5);
+    duHairCurl(ctx, [[254,292],[268,326],[266,348],[258,358]], [240, 358, 20, 1, 1.12], hc, 16, 4.5);
+    // Длинные мягкие волны до середины спины.
     back(() => {
-      ctx.moveTo(122,132);
-      ctx.bezierCurveTo(92,178,118,214,100,252);
-      ctx.bezierCurveTo(84,288,106,320,96,342);
-      ctx.bezierCurveTo(112,368,148,360,166,346);
-      ctx.quadraticCurveTo(180,356,194,346);
-      ctx.bezierCurveTo(212,360,248,368,264,342);
-      ctx.bezierCurveTo(254,320,276,288,260,252);
-      ctx.bezierCurveTo(242,214,268,178,238,132);
+      ctx.moveTo(122,130);
+      ctx.bezierCurveTo(96,176,116,222,100,268);
+      ctx.bezierCurveTo(88,308,104,342,122,352);
+      ctx.quadraticCurveTo(180,370,238,352);
+      ctx.bezierCurveTo(256,342,272,308,260,268);
+      ctx.bezierCurveTo(244,222,264,176,238,130);
       ctx.closePath();
-      duCanonCurls(ctx, [[104,326,17,3,15],[256,326,17,3,15],[126,358,13,2,12],[234,358,13,2,12]]);
     });
-    shine([[122,186,22,-2.6,-1.5],[114,264,20,-2.8,-1.5],[242,186,22,-1.6,-0.5],[246,264,20,-1.6,-0.3]], 'rgba(255,255,255,0.38)', 4);
+    lines([[[116,170],[104,230],[112,300],[124,340]], [[244,170],[256,230],[248,300],[236,340]], [[146,160],[140,240],[148,320],[158,348]], [[214,160],[220,240],[212,320],[202,348]]], 0.26);
     return;
   }
   if (style === 'sunset') {
-    // Пышные огненные волны с завитками на концах и большой чёлкой набок.
+    // Локоны рисуем сначала, чтобы их корни ушли под массу волос.
+    duHairCurl(ctx, [[108,248],[94,282],[96,302],[104,312]], [122, 312, 20, -1, 1.12], hc, 16, 4.5);
+    duHairCurl(ctx, [[252,248],[266,282],[264,302],[256,312]], [238, 312, 20, 1, 1.12], hc, 16, 4.5);
+    // Пышные волны до лопаток.
     back(() => {
-      ctx.moveTo(120,130);
-      ctx.bezierCurveTo(92,178,108,242,92,312);
-      ctx.bezierCurveTo(86,366,132,392,162,376);
-      ctx.quadraticCurveTo(180,396,198,376);
-      ctx.bezierCurveTo(228,392,274,366,268,312);
-      ctx.bezierCurveTo(252,242,268,178,240,130);
+      ctx.moveTo(122,130);
+      ctx.bezierCurveTo(94,176,114,222,96,268);
+      ctx.bezierCurveTo(84,304,108,320,132,310);
+      ctx.quadraticCurveTo(180,326,228,310);
+      ctx.bezierCurveTo(252,320,276,304,264,268);
+      ctx.bezierCurveTo(246,222,266,176,238,130);
       ctx.closePath();
-      duCanonCurls(ctx, [[106,340,17,3,14],[254,340,17,3,14]]);
     });
-    shine([[116,196,22,-2.6,-1.5],[106,286,20,-2.8,-1.4],[246,196,22,-1.6,-0.5],[250,286,20,-1.6,-0.3]], 'rgba(255,255,255,0.34)', 4);
+    lines([[[114,170],[102,220],[108,270],[120,298]], [[246,170],[258,220],[252,270],[240,298]], [[148,160],[140,220],[146,270],[160,306]], [[212,160],[220,220],[214,270],[200,306]]], 0.26);
     return;
   }
   if (style === 'trixie') {
-    // Театральная волна средней длины с подкрученными кончиками.
+    // Длинные волнистые волосы с объёмом и кончиками, загнутыми наружу.
     back(() => {
-      ctx.moveTo(122,134);
-      ctx.bezierCurveTo(98,176,114,214,96,248);
-      ctx.bezierCurveTo(88,278,116,300,140,288);
-      ctx.bezierCurveTo(152,300,162,296,168,286);
-      ctx.lineTo(192,286);
-      ctx.bezierCurveTo(198,296,208,300,220,288);
-      ctx.bezierCurveTo(244,300,272,278,264,248);
-      ctx.bezierCurveTo(246,214,262,176,238,134);
+      ctx.moveTo(122,130);
+      ctx.bezierCurveTo(98,176,114,222,98,266);
+      ctx.bezierCurveTo(84,306,102,344,126,356);
+      ctx.quadraticCurveTo(150,372,180,360);
+      ctx.quadraticCurveTo(210,372,234,356);
+      ctx.bezierCurveTo(258,344,276,306,262,266);
+      ctx.bezierCurveTo(246,222,262,176,238,130);
       ctx.closePath();
-      duCanonCurls(ctx, [[108,262,14,2,12],[252,262,14,2,12]]);
     });
-    shine([[118,192,20,-2.6,-1.5],[248,192,20,-1.6,-0.5]], 'rgba(255,255,255,0.5)', 4);
+    lines([[[116,170],[104,230],[112,300],[126,352]], [[244,170],[256,230],[248,300],[234,352]], [[148,160],[142,240],[150,320],[160,356]], [[212,160],[218,240],[210,320],[200,356]]], 0.26);
     return;
   }
   if (style === 'starlight') {
-    // Гладкие длинные волосы, концы мягко подкручены наружу.
+    // Локоны рисуем сначала, чтобы их корни ушли под массу волос.
+    duHairCurl(ctx, [[122,342],[110,372],[112,388],[118,396]], [133, 396, 18, -1, 1.08], hc, 15, 4.5);
+    duHairCurl(ctx, [[238,342],[250,372],[248,388],[242,396]], [227, 396, 18, 1, 1.08], hc, 15, 4.5);
+    // Очень длинные гладкие волосы.
     back(() => {
-      ctx.moveTo(122,134);
-      ctx.bezierCurveTo(108,224,112,304,100,344);
-      ctx.bezierCurveTo(114,364,140,362,158,350);
-      ctx.lineTo(202,350);
-      ctx.bezierCurveTo(220,362,246,364,260,344);
-      ctx.bezierCurveTo(248,304,252,224,238,134);
+      ctx.moveTo(122,130);
+      ctx.bezierCurveTo(104,180,112,260,104,330);
+      ctx.bezierCurveTo(102,364,112,384,128,390);
+      ctx.quadraticCurveTo(180,402,232,390);
+      ctx.bezierCurveTo(248,384,258,364,256,330);
+      ctx.bezierCurveTo(248,260,256,180,238,130);
       ctx.closePath();
     });
-    shine([[116,200,22,-2.6,-1.5],[114,300,18,-2.8,-1.4],[246,200,22,-1.6,-0.5],[248,300,18,-1.6,-0.3]], 'rgba(255,255,255,0.34)', 4);
+    lines([[[120,170],[112,250],[116,330],[124,378]], [[240,170],[248,250],[244,330],[236,378]], [[152,150],[144,250],[150,340],[156,382]], [[208,150],[216,250],[210,340],[204,382]]], 0.26);
     return;
   }
   if (style === 'vinyl') {
-    // Короткий дерзкий ёжик из острых прядей.
+    // Короткие взъерошенные волосы до плеч с острыми прядями наружу.
     back(() => {
-      ctx.moveTo(126,136);
-      ctx.lineTo(104,124); ctx.lineTo(122,108); ctx.lineTo(106,88); ctx.lineTo(140,96);
-      ctx.lineTo(164,74); ctx.lineTo(186,96); ctx.lineTo(214,80); ctx.lineTo(226,104);
-      ctx.lineTo(256,100); ctx.lineTo(246,128); ctx.lineTo(268,152); ctx.lineTo(240,166);
-      ctx.lineTo(252,196); ctx.lineTo(220,206); ctx.lineTo(140,206); ctx.lineTo(108,196); ctx.lineTo(120,166);
-      ctx.closePath();
+      ctx.moveTo(124,130);
+      ctx.lineTo(100,140); ctx.lineTo(118,160); ctx.lineTo(98,182); ctx.lineTo(118,196);
+      ctx.lineTo(102,218); ctx.lineTo(128,216); ctx.lineTo(118,240); ctx.lineTo(146,228);
+      ctx.lineTo(180,214); ctx.lineTo(214,228); ctx.lineTo(242,240); ctx.lineTo(232,216);
+      ctx.lineTo(258,218); ctx.lineTo(242,196); ctx.lineTo(262,182); ctx.lineTo(242,160);
+      ctx.lineTo(260,140); ctx.lineTo(236,130); ctx.closePath();
     });
+    lines([[[130,150],[120,184],[128,214]], [[230,150],[240,184],[232,214]]], 0.26);
     return;
   }
   if (style === 'derpy') {
-    // Растрёпанное короткое каре с торчащими прядками.
+    // Небрежные волосы до плеч, концы торчат в разные стороны.
     back(() => {
-      ctx.moveTo(124,136);
-      ctx.bezierCurveTo(110,172,106,206,96,224);
-      ctx.bezierCurveTo(120,236,146,230,168,222);
-      ctx.lineTo(180,230); ctx.lineTo(192,222);
-      ctx.bezierCurveTo(214,230,240,236,264,224);
-      ctx.bezierCurveTo(254,206,250,172,236,136);
+      ctx.moveTo(124,130);
+      ctx.bezierCurveTo(106,164,110,196,96,222);
+      ctx.quadraticCurveTo(112,238,132,232);
+      ctx.quadraticCurveTo(142,250,162,236);
+      ctx.quadraticCurveTo(180,252,198,236);
+      ctx.quadraticCurveTo(218,250,228,232);
+      ctx.quadraticCurveTo(248,238,264,222);
+      ctx.bezierCurveTo(250,196,254,164,236,130);
       ctx.closePath();
     });
+    lines([[[126,160],[112,196],[112,222]], [[234,160],[248,196],[248,222]], [[152,150],[148,196],[156,230]], [[208,150],[212,196],[204,230]]], 0.26);
     return;
   }
   if (style === 'sweetie') {
-    // Короткие мягкие кудряшки-облачко.
+    // Локоны рисуем сначала, чтобы их корни ушли под каре.
+    duHairCurl(ctx, [[124,168],[108,186],[106,198],[110,206]], [123, 206, 15, -1, 1.08], hc, 14, 4.5);
+    duHairCurl(ctx, [[236,168],[252,186],[254,198],[250,206]], [237, 206, 15, 1, 1.08], hc, 14, 4.5);
+    // Пышное каре до подбородка, концы мягко загибаются внутрь.
     back(() => {
-      ctx.moveTo(120,136);
-      ctx.bezierCurveTo(98,158,100,188,110,204);
-      ctx.bezierCurveTo(98,226,124,250,148,240);
-      ctx.bezierCurveTo(160,256,200,256,212,240);
-      ctx.bezierCurveTo(236,250,262,226,250,204);
-      ctx.bezierCurveTo(260,188,262,158,240,136);
+      ctx.moveTo(122,130);
+      ctx.bezierCurveTo(102,158,104,188,116,202);
+      ctx.quadraticCurveTo(134,214,154,204);
+      ctx.quadraticCurveTo(168,212,180,206);
+      ctx.quadraticCurveTo(192,212,206,204);
+      ctx.quadraticCurveTo(226,214,244,202);
+      ctx.bezierCurveTo(256,188,258,158,238,130);
       ctx.closePath();
-      duCanonCurls(ctx, [[112,206,13,2,11],[248,206,13,2,11]]);
     });
-    shine([[126,180,16,-2.5,-1.2],[234,180,16,-1.9,-0.6]], 'rgba(255,255,255,0.45)', 3.5);
     return;
   }
   if (style === 'scootaloo') {
-    // Короткие пёрышки-пряди, как у маленькой пегаски.
+    // Короткая дерзкая стрижка до подбородка с торчащими прядями.
     back(() => {
-      ctx.moveTo(126,134);
-      ctx.lineTo(104,158); ctx.lineTo(120,168); ctx.lineTo(104,194); ctx.lineTo(132,192);
-      ctx.lineTo(126,216); ctx.lineTo(154,204); ctx.lineTo(176,220); ctx.lineTo(198,204);
-      ctx.lineTo(224,216); ctx.lineTo(220,192); ctx.lineTo(248,194); ctx.lineTo(232,168);
-      ctx.lineTo(250,158); ctx.lineTo(234,134);
+      ctx.moveTo(124,130);
+      ctx.bezierCurveTo(106,152,104,180,108,196);
+      ctx.lineTo(96,206); ctx.lineTo(118,212);
+      ctx.lineTo(112,228); ctx.lineTo(138,220); ctx.lineTo(150,232); ctx.lineTo(168,218);
+      ctx.lineTo(180,230); ctx.lineTo(192,218); ctx.lineTo(210,232); ctx.lineTo(222,220);
+      ctx.lineTo(248,228); ctx.lineTo(242,212); ctx.lineTo(264,206); ctx.lineTo(252,196);
+      ctx.bezierCurveTo(256,180,254,152,236,130);
       ctx.closePath();
     });
     return;
   }
   if (style === 'applebloom') {
-    // Короткое каре с кончиками-фликами и большим розовым бантом.
+    // Локоны рисуем сначала, чтобы их корни ушли под массу волос.
+    duHairCurl(ctx, [[118,262],[108,294],[110,310],[114,318]], [130, 318, 18, -1, 1.08], hc, 15, 4.5);
+    duHairCurl(ctx, [[242,262],[252,294],[250,310],[246,318]], [230, 318, 18, 1, 1.08], hc, 15, 4.5);
+    // Волосы до середины спины с загнутыми концами.
     back(() => {
-      ctx.moveTo(122,136);
-      ctx.bezierCurveTo(100,170,106,206,94,224);
-      ctx.bezierCurveTo(116,238,146,232,168,224);
-      ctx.lineTo(180,230); ctx.lineTo(192,224);
-      ctx.bezierCurveTo(214,232,244,238,266,224);
-      ctx.bezierCurveTo(254,206,260,170,238,136);
+      ctx.moveTo(122,130);
+      ctx.bezierCurveTo(102,172,110,232,104,280);
+      ctx.quadraticCurveTo(140,318,180,314);
+      ctx.quadraticCurveTo(220,318,256,280);
+      ctx.bezierCurveTo(250,232,258,172,238,130);
       ctx.closePath();
     });
-    duBow(ctx, 180, 80, 32, '#ff4fa3', '#ffd1e8');
+    lines([[[120,170],[110,230],[114,282]], [[240,170],[250,230],[246,282]], [[150,160],[144,240],[150,290],[162,310]], [[210,160],[216,240],[210,290],[198,310]]], 0.26);
+    duBow(ctx, 180, 78, 30, '#ff4fa3', '#ffd1e8');
     return;
   }
   if (style === 'lyra') {
-    // Небрежные волны до плеч.
+    // Локоны рисуем сначала, чтобы их корни ушли под массу волос.
+    duHairCurl(ctx, [[122,298],[106,332],[108,344],[116,352]], [132, 352, 18, -1, 1.08], hc, 15, 4.5);
+    duHairCurl(ctx, [[238,298],[254,332],[252,344],[244,352]], [228, 352, 18, 1, 1.08], hc, 15, 4.5);
+    // Длинные мягкие волосы до середины спины.
     back(() => {
-      ctx.moveTo(122,134);
-      ctx.bezierCurveTo(98,180,112,214,98,250);
-      ctx.bezierCurveTo(92,278,126,300,152,290);
-      ctx.bezierCurveTo(164,300,196,300,208,290);
-      ctx.bezierCurveTo(234,300,268,278,262,250);
-      ctx.bezierCurveTo(248,214,262,180,238,134);
+      ctx.moveTo(122,130);
+      ctx.bezierCurveTo(98,176,112,222,98,268);
+      ctx.bezierCurveTo(86,306,104,336,124,346);
+      ctx.quadraticCurveTo(180,364,236,346);
+      ctx.bezierCurveTo(256,336,274,306,262,268);
+      ctx.bezierCurveTo(248,222,262,176,238,130);
       ctx.closePath();
     });
-    shine([[118,196,20,-2.6,-1.5],[112,262,16,-2.8,-1.4],[242,196,20,-1.6,-0.5],[248,262,16,-1.6,-0.3]], 'rgba(255,255,255,0.36)', 4);
+    lines([[[116,170],[104,230],[112,300],[122,338]], [[244,170],[256,230],[248,300],[238,338]], [[148,160],[142,240],[150,320],[160,346]], [[212,160],[220,240],[210,320],[200,346]]], 0.26);
     return;
   }
   if (style === 'chrysalis') {
-    // Длинные рваные пряди с дырками, как у королевы чейнджлингов.
+    // Длинные рваные пряди с острыми концами, как у королевы чейнджлингов.
     back(() => {
-      ctx.moveTo(122,132);
-      ctx.bezierCurveTo(96,190,108,240,96,290);
-      ctx.lineTo(86,362); ctx.lineTo(112,338); ctx.lineTo(106,392); ctx.lineTo(134,346);
-      ctx.lineTo(142,386); ctx.lineTo(160,342); ctx.lineTo(180,392); ctx.lineTo(200,342);
-      ctx.lineTo(218,386); ctx.lineTo(226,346); ctx.lineTo(254,392); ctx.lineTo(248,338);
-      ctx.lineTo(274,362); ctx.lineTo(264,290);
-      ctx.bezierCurveTo(252,240,264,190,238,132);
+      ctx.moveTo(122,130);
+      ctx.bezierCurveTo(96,186,108,238,98,286);
+      ctx.lineTo(84,356); ctx.lineTo(110,330); ctx.lineTo(102,396); ctx.lineTo(134,342);
+      ctx.lineTo(140,392); ctx.lineTo(160,344); ctx.lineTo(176,400); ctx.lineTo(194,344);
+      ctx.lineTo(214,392); ctx.lineTo(224,342); ctx.lineTo(256,396); ctx.lineTo(250,330);
+      ctx.lineTo(276,356); ctx.lineTo(264,286);
+      ctx.bezierCurveTo(252,238,264,186,238,130);
       ctx.closePath();
     });
-    ctx.save(); ctx.fillStyle = hc.stroke; ctx.globalAlpha = 0.85;
-    for (const [x, y, rx, ry, rot] of [[124,300,6,9,-0.2],[146,334,5,7,0.2],[236,300,6,9,0.2],[214,334,5,7,-0.2],[180,318,4.5,7,0]]) {
-      ctx.beginPath(); ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.restore();
+    lines([[[120,170],[110,240],[116,300],[112,340]], [[240,170],[250,240],[244,300],[248,340]], [[150,160],[146,240],[154,300],[156,340]], [[210,160],[214,240],[206,300],[204,340]]], 0.26);
     return;
   }
   if (style === 'octavia') {
-    // Гладкие длинные прямые волосы со светлой прядью.
+    // Очень длинные гладкие тёмные волосы, концы плавно загибаются внутрь.
     back(() => {
-      ctx.moveTo(124,134);
-      ctx.bezierCurveTo(112,220,114,300,118,352);
-      ctx.bezierCurveTo(128,372,160,374,180,370);
-      ctx.bezierCurveTo(200,374,232,372,242,352);
-      ctx.bezierCurveTo(246,300,248,220,236,134);
+      ctx.moveTo(122,130);
+      ctx.bezierCurveTo(106,200,110,300,114,380);
+      ctx.bezierCurveTo(118,408,138,420,154,412);
+      ctx.quadraticCurveTo(180,424,206,412);
+      ctx.bezierCurveTo(222,420,242,408,246,380);
+      ctx.bezierCurveTo(250,300,254,200,238,130);
       ctx.closePath();
     });
-    shine([[116,200,22,-2.6,-1.5],[116,300,16,-2.8,-1.4],[244,200,22,-1.6,-0.5],[244,300,16,-1.6,-0.3]], 'rgba(255,255,255,0.28)', 4);
+    lines([[[120,170],[112,260],[118,350],[126,396]], [[240,170],[248,260],[242,350],[234,396]], [[152,150],[146,260],[150,360],[160,406]], [[208,150],[214,260],[210,360],[200,406]]], 0.24);
     return;
   }
 }
 
 function duDrawCanonHairFront(ctx, style, hc, elapsed) {
   const front = (fn) => duFillStrokeHair(ctx, () => { ctx.beginPath(); fn(); }, hc, elapsed);
-  const short = ['dash','vinyl','derpy','sweetie','scootaloo','applebloom'].includes(style);
-  const sideEnd = short ? 174 : 198;
+  const sideEnds = { dash: 178, vinyl: 172, derpy: 184, sweetie: 196, scootaloo: 196, applebloom: 190, pinkie: 190, lyra: 230, applejack: 190, twilight: 244, rarity: 232, flutter: 232, celestia: 250, luna: 232, cadance: 232, sunset: 226, trixie: 224, starlight: 234, chrysalis: 200, octavia: 226 };
+  const sideEnd = sideEnds[style] || 198;
   const head = () => {
     ctx.moveTo(126,154);
     ctx.bezierCurveTo(120,102,148,86,180,86);
@@ -15881,94 +16150,199 @@ function duDrawCanonHairFront(ctx, style, hc, elapsed) {
     ctx.closePath();
   };
   if (style === 'twilight') {
-    // Ровная прямая чёлка с маленьким промежутком-уголком посередине.
-    front(() => { head(); ctx.lineTo(206,138); ctx.lineTo(190,140); ctx.lineTo(187,123); ctx.lineTo(173,140); ctx.lineTo(150,138); ctx.lineTo(142,142); closeSide(); });
-  } else if (style === 'dash') {
-    // Косые острые пряди чёлки.
-    front(() => { head(); ctx.lineTo(212,122); ctx.lineTo(198,142); ctx.lineTo(180,114); ctx.lineTo(170,143); ctx.lineTo(150,118); ctx.lineTo(142,144); closeSide(); });
-  } else if (style === 'rarity') {
-    // Высокий завитой набок начёс с локоном-волной.
+    // Ровная прямая чёлка до бровей и длинные пряди у лица.
     front(() => {
       head();
-      ctx.bezierCurveTo(224,116,204,106,184,112);
-      ctx.bezierCurveTo(162,118,150,132,148,152);
-      ctx.bezierCurveTo(160,134,174,128,190,128);
-      ctx.bezierCurveTo(172,136,158,146,154,162);
-      ctx.quadraticCurveTo(146,150,142,142);
+      ctx.lineTo(212,136); ctx.quadraticCurveTo(196,140,180,139);
+      ctx.quadraticCurveTo(164,140,146,136);
+      ctx.quadraticCurveTo(142,140,138,142);
+      closeSide();
+    });
+  } else if (style === 'pinkie') {
+    // Локоны у висков рисуем сначала, чтобы корни ушли под волосы.
+    duHairCurl(ctx, [[146,112],[138,124],[138,134],[140,134]], [131, 134, 11, 1, 1.0], hc, 10, 3.8);
+    duHairCurl(ctx, [[214,112],[222,124],[222,134],[220,134]], [229, 134, 11, -1, 1.0], hc, 10, 3.8);
+    // Пышная завитая чёлка из трёх кудряшек, глаза открыты.
+    front(() => {
+      head();
+      ctx.quadraticCurveTo(216,118,202,112);
+      ctx.quadraticCurveTo(194,128,182,118);
+      ctx.quadraticCurveTo(172,132,160,124);
+      ctx.quadraticCurveTo(150,136,142,142);
+      closeSide();
+    });
+  } else if (style === 'dash') {
+    // Короткая косая чёлка острыми прядями набок.
+    front(() => {
+      head();
+      ctx.lineTo(208,128); ctx.lineTo(196,112); ctx.lineTo(180,142);
+      ctx.lineTo(166,116); ctx.lineTo(152,142); ctx.lineTo(142,122);
+      ctx.quadraticCurveTo(138,136,138,142);
+      closeSide();
+    });
+  } else if (style === 'rarity') {
+    // Локоны перед плечами рисуем сначала, чтобы корни ушли под волосы.
+    duHairCurl(ctx, [[131,158],[124,184],[122,208],[126,226]], [111, 226, 17, 1, 1.08], hc, 13, 4.5);
+    duHairCurl(ctx, [[229,158],[236,184],[238,208],[234,226]], [249, 226, 17, -1, 1.08], hc, 13, 4.5);
+    // Большая волна-чёлка набок.
+    front(() => {
+      head();
+      ctx.bezierCurveTo(222,114,202,100,182,106);
+      ctx.bezierCurveTo(160,112,144,128,138,148);
       closeSide();
     });
   } else if (style === 'applejack') {
-    front(() => { head(); ctx.bezierCurveTo(218,112,188,108,164,120); ctx.bezierCurveTo(152,126,144,134,142,144); closeSide(); });
-  } else if (style === 'flutter') {
-    // Длинная косая чёлка, закрывающая один глаз.
+    // Волосы зачёсаны назад, лоб открыт, у виска короткая прядка.
     front(() => {
-      ctx.moveTo(126,154);
-      ctx.bezierCurveTo(120,102,148,86,180,86);
-      ctx.bezierCurveTo(212,86,240,102,234,154);
-      ctx.quadraticCurveTo(234,186,222,198);
-      ctx.quadraticCurveTo(222,166,218,142);
-      ctx.bezierCurveTo(216,118,196,110,178,122);
-      ctx.bezierCurveTo(158,134,144,156,140,178);
-      ctx.quadraticCurveTo(136,190,138,198);
-      ctx.quadraticCurveTo(126,186,126,154);
-      ctx.closePath();
+      head();
+      ctx.bezierCurveTo(216,112,196,102,172,108);
+      ctx.bezierCurveTo(156,112,144,126,140,144);
+      closeSide();
+    });
+    duHairTube(ctx, (c) => { c.beginPath(); duHairSmooth(c, [[144,134],[136,140],[130,152]]); }, hc, 7);
+  } else if (style === 'flutter') {
+    // Длинная косая чёлка закрывает левый глаз и лежит на щеке.
+    front(() => {
+      head();
+      ctx.bezierCurveTo(220,120,210,124,202,130);
+      ctx.bezierCurveTo(188,140,168,148,158,170);
+      ctx.bezierCurveTo(150,170,144,160,142,146);
+      ctx.quadraticCurveTo(140,144,138,143);
+      closeSide();
     });
   } else if (style === 'cadance') {
-    // Волосы зачёсаны назад от лица, у щёк локоны-спиральки.
+    // Мягкая чёлка набок, лоб приоткрыт.
     front(() => {
-      ctx.moveTo(126,154);
-      ctx.bezierCurveTo(120,102,148,86,180,86);
-      ctx.bezierCurveTo(212,86,240,102,234,154);
-      ctx.quadraticCurveTo(234,184,224,196);
-      ctx.quadraticCurveTo(222,166,218,140);
-      ctx.bezierCurveTo(216,112,190,102,164,110);
-      ctx.bezierCurveTo(148,116,138,128,134,144);
-      ctx.quadraticCurveTo(138,168,138,198);
-      ctx.quadraticCurveTo(126,186,126,154);
-      ctx.closePath();
+      head();
+      ctx.bezierCurveTo(218,114,200,102,178,108);
+      ctx.bezierCurveTo(160,114,146,128,140,146);
+      closeSide();
     });
-    front(() => { duCanonCurls(ctx, [[132,178,13,4,13],[228,178,13,4,13]]); });
-  } else if (style === 'celestia' || style === 'luna') {
-    // Волосы плавно зачёсаны назад, без прямой чёлки.
+  } else if (style === 'celestia') {
+    // Локон у виска рисуем сначала, чтобы его корень ушёл под волосы.
+    duHairCurl(ctx, [[222,112],[230,120],[232,132]], [223, 132, 11, 1, 1.0], hc, 10, 3.8);
+    // Волосы плавно зачёсаны назад с объёмом на макушке, лоб открыт.
     front(() => {
-      ctx.moveTo(126,154);
-      ctx.bezierCurveTo(120,102,148,86,180,86);
-      ctx.bezierCurveTo(212,86,240,102,234,154);
-      ctx.quadraticCurveTo(234,186,222,198);
-      ctx.quadraticCurveTo(222,166,218,140);
-      ctx.bezierCurveTo(214,112,190,100,164,108);
-      ctx.bezierCurveTo(148,114,138,128,134,144);
-      ctx.quadraticCurveTo(138,166,138,198);
-      ctx.quadraticCurveTo(126,186,126,154);
-      ctx.closePath();
+      head();
+      ctx.bezierCurveTo(216,108,194,96,168,102);
+      ctx.bezierCurveTo(150,108,138,124,136,142);
+      closeSide();
+    });
+  } else if (style === 'luna') {
+    // Косой пробор и волна-чёлка через лоб.
+    front(() => {
+      head();
+      ctx.bezierCurveTo(222,116,206,100,186,104);
+      ctx.bezierCurveTo(166,108,148,124,140,146);
+      closeSide();
     });
   } else if (style === 'vinyl') {
-    // Длинная чёлка, зачёсанная набок.
-    front(() => { head(); ctx.bezierCurveTo(214,116,190,106,166,116); ctx.bezierCurveTo(150,122,142,132,140,144); closeSide(); });
+    // Длинная острая чёлка набок, крупные пряди-шипы.
+    front(() => {
+      ctx.moveTo(126,154); ctx.bezierCurveTo(120,102,148,86,180,86); ctx.bezierCurveTo(212,86,240,102,234,154);
+      ctx.quadraticCurveTo(234,158,224,170); ctx.quadraticCurveTo(224,160,218,138);
+      ctx.lineTo(208,120); ctx.lineTo(198,144); ctx.lineTo(182,112); ctx.lineTo(166,144);
+      ctx.lineTo(150,116); ctx.lineTo(140,146);
+      ctx.quadraticCurveTo(138,160,138,186); ctx.quadraticCurveTo(126,174,126,154);
+      ctx.closePath();
+    });
   } else if (style === 'derpy') {
-    front(() => { head(); ctx.lineTo(210,124); ctx.lineTo(198,144); ctx.lineTo(186,122); ctx.lineTo(174,146); ctx.lineTo(160,124); ctx.lineTo(142,144); closeSide(); });
-    // Маленькие взъерошенные вихры на макушке, без «рожков».
-    ctx.save(); ctx.fillStyle = hc.fill; ctx.strokeStyle = hc.stroke; ctx.lineWidth = 2.4; ctx.lineJoin = 'round';
-    ctx.beginPath(); ctx.moveTo(160,92); ctx.lineTo(152,78); ctx.lineTo(172,86); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(202,88); ctx.lineTo(212,76); ctx.lineTo(212,94); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.restore();
+    // Растрёпанная косая чёлка и маленький вихор на макушке.
+    front(() => {
+      head();
+      ctx.lineTo(212,122); ctx.lineTo(200,142); ctx.lineTo(186,118); ctx.lineTo(172,142); ctx.lineTo(156,120); ctx.lineTo(142,144);
+      closeSide();
+    });
+    duHairTube(ctx, (c) => { c.beginPath(); duHairSmooth(c, [[196,90],[204,78],[214,76]]); }, hc, 6);
   } else if (style === 'sweetie') {
-    front(() => { head(); ctx.bezierCurveTo(224,116,204,110,184,116); ctx.bezierCurveTo(168,120,152,132,144,148); ctx.bezierCurveTo(162,136,178,132,192,134); ctx.quadraticCurveTo(168,140,154,152); ctx.quadraticCurveTo(146,146,142,144); closeSide(); });
+    // Локоны у щёк рисуем сначала, чтобы корни ушли под волосы.
+    duHairCurl(ctx, [[136,166],[126,180],[122,194]], [111, 194, 13, 1, 1.05], hc, 12, 4);
+    duHairCurl(ctx, [[224,166],[234,180],[238,194]], [249, 194, 13, -1, 1.05], hc, 12, 4);
+    // Кудрявая чёлка, розовый ободок.
+    front(() => {
+      head();
+      ctx.quadraticCurveTo(214,118,200,112);
+      ctx.quadraticCurveTo(190,128,178,118);
+      ctx.quadraticCurveTo(166,130,154,122);
+      ctx.quadraticCurveTo(146,134,138,144);
+      closeSide();
+    });
+    ctx.save();
+    ctx.strokeStyle = duOutline('#e3558f', 0.4); ctx.lineWidth = 9; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.arc(180, 148, 55, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+    ctx.strokeStyle = '#e3558f'; ctx.lineWidth = 5.5;
+    ctx.beginPath(); ctx.arc(180, 148, 55, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+    ctx.restore();
   } else if (style === 'scootaloo') {
-    front(() => { head(); ctx.lineTo(210,122); ctx.lineTo(198,144); ctx.lineTo(184,116); ctx.lineTo(172,146); ctx.lineTo(154,120); ctx.lineTo(142,144); closeSide(); });
+    // Короткая чёлка острыми прядями.
+    front(() => {
+      head();
+      ctx.lineTo(212,124); ctx.lineTo(200,144); ctx.lineTo(186,118); ctx.lineTo(174,146); ctx.lineTo(158,122); ctx.lineTo(144,146);
+      closeSide();
+    });
   } else if (style === 'applebloom') {
-    front(() => { head(); ctx.bezierCurveTo(218,114,190,108,168,118); ctx.bezierCurveTo(154,124,146,134,142,144); closeSide(); });
+    // Чёлка набок, лоб приоткрыт.
+    front(() => {
+      head();
+      ctx.bezierCurveTo(218,114,196,102,172,108);
+      ctx.bezierCurveTo(154,114,144,128,140,146);
+      closeSide();
+    });
   } else if (style === 'lyra') {
-    front(() => { head(); ctx.bezierCurveTo(220,114,196,106,172,116); ctx.bezierCurveTo(156,122,146,132,142,144); closeSide(); });
+    // Косая чёлка набок.
+    front(() => {
+      head();
+      ctx.bezierCurveTo(220,116,198,104,174,112);
+      ctx.bezierCurveTo(156,118,144,132,140,148);
+      closeSide();
+    });
   } else if (style === 'chrysalis') {
-    front(() => { head(); ctx.lineTo(212,116); ctx.lineTo(202,138); ctx.lineTo(190,108); ctx.lineTo(180,146); ctx.lineTo(166,110); ctx.lineTo(156,140); ctx.lineTo(142,118); closeSide(); });
+    // Рваная чёлка острыми зубцами.
+    front(() => {
+      head();
+      ctx.lineTo(210,118); ctx.lineTo(200,142); ctx.lineTo(186,110); ctx.lineTo(174,148); ctx.lineTo(158,114); ctx.lineTo(146,142); ctx.lineTo(138,122);
+      closeSide();
+    });
   } else if (style === 'octavia') {
-    front(() => { head(); ctx.bezierCurveTo(220,116,194,108,168,118); ctx.bezierCurveTo(154,124,146,134,142,146); closeSide(); });
+    // Пробор сбоку и длинная косая чёлка.
+    front(() => {
+      head();
+      ctx.bezierCurveTo(218,112,200,100,178,106);
+      ctx.bezierCurveTo(158,112,144,128,140,148);
+      closeSide();
+    });
   } else if (style === 'trixie') {
-    front(() => { head(); ctx.bezierCurveTo(226,114,206,104,182,112); ctx.bezierCurveTo(160,120,148,136,146,154); ctx.bezierCurveTo(160,136,176,130,192,130); ctx.quadraticCurveTo(176,140,160,156); ctx.quadraticCurveTo(148,150,142,144); closeSide(); });
+    // Лоб открыт, волна зачёсана вверх и назад.
+    front(() => {
+      head();
+      ctx.bezierCurveTo(222,104,196,90,166,98);
+      ctx.bezierCurveTo(148,104,136,124,136,144);
+      closeSide();
+    });
+    duHairTube(ctx, (c) => { c.beginPath(); duHairSmooth(c, [[152,98],[176,90],[200,96],[214,108]]); }, hc, 9, { hi: true });
+  } else if (style === 'sunset') {
+    // Крупная волна-чёлка через весь лоб к виску.
+    front(() => {
+      head();
+      ctx.bezierCurveTo(224,118,208,100,186,104);
+      ctx.bezierCurveTo(162,108,144,126,138,148);
+      closeSide();
+    });
+  } else if (style === 'starlight') {
+    // Плавная косая чёлка, лоб приоткрыт.
+    front(() => {
+      head();
+      ctx.bezierCurveTo(216,112,196,100,172,106);
+      ctx.bezierCurveTo(154,112,142,128,138,146);
+      closeSide();
+    });
   } else {
-    // sunset, starlight и другие: крупная чёлка набок.
-    front(() => { head(); ctx.bezierCurveTo(222,114,196,106,170,118); ctx.bezierCurveTo(154,126,146,136,142,146); closeSide(); });
+    front(() => {
+      head();
+      ctx.bezierCurveTo(222,114,196,106,170,118);
+      ctx.bezierCurveTo(154,126,146,136,142,146);
+      closeSide();
+    });
   }
   // Двойной блик на волосах.
   ctx.save();
@@ -15984,6 +16358,7 @@ function duDrawCanonHairFront(ctx, style, hc, elapsed) {
 function duDrawHairBack(ctx, style, hc, elapsed = 0) {
   const requestedStyle = style;
   if (DU_CANON_BACK.has(style)) { duDrawCanonHairBack(ctx, style, hc, elapsed); return; }
+  if (style === 'curls') { duDrawCanonHairBack(ctx, 'pinkie', hc, elapsed); return; }
   const silhouette = { twilight:'bob', celestia:'princess', luna:'waves', cadance:'drills', flutter:'waves', starlight_curl:'rarity', derpy:'bob', sweetie:'twobuns', scootaloo:'dash', applebloom:'lowpony', lyra:'sidebraid', chrysalis:'long', octavia:'bun', pinkie_twin:'twintail', dash_pony:'pony', tw_pony:'pony', rapunzel:'princess', hime:'long', spacebraid:'braids', wolf:'dash', hw_witch:'waves', hw_bat:'twintail', hw_zombie:'curls', hw_vampire:'side', hw_mummy:'braids', hw_pumpkin:'pinkie' };
   style = silhouette[requestedStyle] || style;
   if (style === 'pixie') return;
@@ -16106,13 +16481,7 @@ function duDrawHairBack(ctx, style, hc, elapsed = 0) {
       ctx.moveTo(124, 136); ctx.bezierCurveTo(112, 180, 118, 218, 146, 216);
       ctx.lineTo(214, 216); ctx.bezierCurveTo(242, 218, 248, 180, 236, 136); ctx.closePath();
     } else if (style === 'braids' || style === 'sidebraid') {
-      const sides = style === 'sidebraid' ? [1] : [-1, 1];
-      for (const s of sides) {
-        for (let i = 0; i < 6; i++) {
-          const bx = 180 + s * (48 + i * 3); const by = 168 + i * 26;
-          ctx.moveTo(bx + 15, by); ctx.ellipse(bx, by, 15 - i * 0.7, 17, s * 0.12, 0, Math.PI * 2);
-        }
-      }
+      // Косы рисуются отдельными переплетёнными прядями ниже.
     } else if (style === 'bun') {
       ctx.arc(180, 80, 30, 0, Math.PI * 2);
     } else if (style === 'twobuns') {
@@ -16120,6 +16489,10 @@ function duDrawHairBack(ctx, style, hc, elapsed = 0) {
       ctx.moveTo(254, 98); ctx.arc(228, 98, 26, 0, Math.PI * 2);
     }
   }, hc, elapsed);
+  // Косы: отдельные переплетённые пряди с резинками на концах.
+  if (style === 'braids' || style === 'sidebraid') {
+    for (const s of (style === 'sidebraid' ? [1] : [-1, 1])) duBraid(ctx, 180 + s * 60, 154, 304, hc, s, 15);
+  }
 
   // Уникальные акценты у фирменных и тематических фасонов — не повторяющиеся пустые каре.
   ctx.save(); ctx.strokeStyle=hc.hi||'#fff'; ctx.fillStyle=hc.fill; ctx.lineWidth=3.2; ctx.lineCap='round';
@@ -16131,8 +16504,8 @@ function duDrawHairBack(ctx, style, hc, elapsed = 0) {
     ctx.save();ctx.fillStyle='#f6fbff';ctx.shadowColor='#9be8ff';ctx.shadowBlur=8;ctx.globalAlpha=.95;
     for(let i=0;i<7;i++){const big=i%2===0;duStarPath(ctx,124+i*19,268+(i%3)*37,big?7.2:4.6,big?2.2:1.6);ctx.fill();}
     ctx.restore();
-  } else if (requestedStyle==='cadance' || requestedStyle==='starlight_curl') {
-    for(const [x,y,r] of (requestedStyle==='cadance'?[[112,186,15],[248,204,15],[120,252,12],[240,270,12]]:[[142,132,17],[150,160,10]])){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.arc(x,y,r*.58,0,Math.PI*1.65);ctx.stroke();}
+  } else if (requestedStyle==='starlight_curl') {
+    duHairCurl(ctx, [[242,246],[260,288],[256,320],[238,336],[224,340]], [246, 340, 22, -1, 1.1], hc, 17, 4.5);
   } else if (requestedStyle==='derpy' || requestedStyle==='wolf' || requestedStyle==='scootaloo') {
     ctx.beginPath();ctx.moveTo(130,120);ctx.lineTo(116,98);ctx.lineTo(145,110);ctx.moveTo(218,112);ctx.lineTo(240,91);ctx.lineTo(230,126);ctx.stroke();
   } else if (requestedStyle==='sweetie' || requestedStyle==='applebloom' || requestedStyle==='octavia') {
@@ -16140,13 +16513,16 @@ function duDrawHairBack(ctx, style, hc, elapsed = 0) {
   } else if (requestedStyle==='chrysalis') {
     ctx.beginPath();ctx.moveTo(143,115);ctx.lineTo(150,63);ctx.lineTo(168,102);ctx.lineTo(183,45);ctx.lineTo(198,102);ctx.lineTo(218,66);ctx.lineTo(220,120);ctx.stroke();
   } else if (requestedStyle==='pinkie_twin' || requestedStyle==='hw_pumpkin') {
-    for(const x of [92,268])for(let j=0;j<4;j++){ctx.beginPath();ctx.arc(x+(j%2)*10-5,154+j*18,11,0,Math.PI*2);ctx.stroke();}
+    for (const s of [-1, 1]) {
+      duHairCurl(ctx, [[180 + s * 68, 142],[180 + s * 86, 184],[180 + s * 90, 234],[180 + s * 84, 272],[180 + s * 78, 290]], [180 + s * 96, 290, 17, -s, 1.06], hc, 16, 4.5);
+      duHairCurl(ctx, [[180 + s * 76, 150],[180 + s * 94, 180],[180 + s * 100, 206]], [180 + s * 112, 206, 14, -s, 1.02], hc, 13, 4);
+    }
   } else if (requestedStyle==='tw_pony') {
     ctx.strokeStyle='#ff3fa4';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(201,106);ctx.bezierCurveTo(264,132,272,196,252,246);ctx.stroke();
   } else if (requestedStyle==='hime') {
     ctx.beginPath();ctx.moveTo(126,166);ctx.lineTo(126,350);ctx.moveTo(234,166);ctx.lineTo(234,350);ctx.stroke();
   } else if (requestedStyle==='spacebraid' || requestedStyle==='hw_mummy') {
-    for(let y=180;y<340;y+=24){ctx.beginPath();ctx.ellipse(234,y,11,15,.2,0,Math.PI*2);ctx.stroke();}
+    // Косы уже нарисованы отдельными переплетёнными прядями.
   } else if (requestedStyle==='dash_pony' || requestedStyle==='hw_bat') {
     ctx.beginPath();ctx.moveTo(212,108);ctx.lineTo(245,81);ctx.lineTo(230,123);ctx.lineTo(260,105);ctx.stroke();
   } else if (requestedStyle==='hw_witch') {
@@ -16158,7 +16534,7 @@ function duDrawHairBack(ctx, style, hc, elapsed = 0) {
 
   // Резиночки и бантики на косах/мальвинке/хвосте!
   if (style === 'braids' || style === 'sidebraid') {
-    for (const s of (style === 'sidebraid' ? [1] : [-1, 1])) duBow(ctx, 180 + s * 64, 316, 9, '#ff5ca8', '#ffe066');
+    for (const s of (style === 'sidebraid' ? [1] : [-1, 1])) duBow(ctx, 180 + s * 60, 312, 9, '#ff5ca8', '#ffe066');
   } else if (style === 'lowpony') {
     duBow(ctx, 224, 188, 9, '#e63946', '#ffe066');
   } else if (style === 'halfup') {
@@ -16168,6 +16544,7 @@ function duDrawHairBack(ctx, style, hc, elapsed = 0) {
 
 function duDrawHairFront(ctx, style, hc, elapsed = 0) {
   if (DU_CANON_FRONT.has(style)) { duDrawCanonHairFront(ctx, style, hc, elapsed); return; }
+  if (style === 'curls') { duDrawCanonHairFront(ctx, 'pinkie', hc, elapsed); return; }
   const specialBang = ['celestia','luna','cadance','flutter','starlight_curl','derpy','sweetie','scootaloo','applebloom','lyra','chrysalis','octavia','pinkie_twin','dash_pony','tw_pony','rapunzel','hime','spacebraid','wolf','hw_witch','hw_bat','hw_zombie','hw_vampire','hw_mummy','hw_pumpkin'].includes(style);
   duFillStrokeHair(ctx, () => {
     ctx.beginPath();
@@ -16182,7 +16559,7 @@ function duDrawHairFront(ctx, style, hc, elapsed = 0) {
       if(bang==='gap'){ctx.lineTo(202,119);ctx.quadraticCurveTo(193,129,188,142);ctx.quadraticCurveTo(180,132,174,143);ctx.quadraticCurveTo(161,126,151,141);}
       else if(bang==='straight'){ctx.lineTo(218,132);ctx.lineTo(204,145);ctx.lineTo(194,138);ctx.lineTo(180,146);ctx.lineTo(166,138);ctx.lineTo(154,145);ctx.lineTo(142,132);}
       else if(bang==='spike'||bang==='messy'){ctx.lineTo(211,121);ctx.lineTo(199,145);ctx.lineTo(187,124);ctx.lineTo(175,148);ctx.lineTo(161,128);ctx.lineTo(142,144);}
-      else if(bang==='curl'){ctx.quadraticCurveTo(205,119,197,133);ctx.bezierCurveTo(217,137,202,157,188,146);ctx.quadraticCurveTo(174,128,161,145);ctx.quadraticCurveTo(150,126,142,143);}
+      else if(bang==='curl'){ctx.quadraticCurveTo(210,116,196,122);ctx.quadraticCurveTo(174,128,160,146);ctx.quadraticCurveTo(148,136,142,143);}
       else if(bang==='longside'){ctx.bezierCurveTo(207,120,183,123,167,142);ctx.quadraticCurveTo(153,159,140,174);}
       else if(bang==='moon'){ctx.quadraticCurveTo(201,120,190,137);ctx.quadraticCurveTo(181,130,174,142);ctx.quadraticCurveTo(160,125,142,142);}
       else if(bang==='short'){ctx.lineTo(214,132);ctx.lineTo(201,146);ctx.lineTo(190,137);ctx.lineTo(181,146);ctx.lineTo(166,137);ctx.lineTo(153,145);ctx.lineTo(142,132);}
@@ -16206,6 +16583,7 @@ function duDrawHairFront(ctx, style, hc, elapsed = 0) {
     ctx.quadraticCurveTo(126, 186, 126, 154);
     ctx.closePath();
   }, hc, elapsed);
+  if (style === 'pinkie_twin' || style === 'hw_pumpkin' || style === 'hw_vampire') duHairCurl(ctx, [[188,104],[200,108],[207,114],[208,120]], [198, 120, 10, 1, 0.95], hc, 10, 3.5);
 
   // Роскошный двойной «ангельский» блик на волосах!
   ctx.save();
@@ -16220,45 +16598,84 @@ function duDrawHairFront(ctx, style, hc, elapsed = 0) {
 
 // ======================== ДЕТАЛИЗИРОВАННОЕ ТЕЛО И ЛИЦО ========================
 
-function duDrawArm(ctx,side,angle,elbowAngle,skin,sleeveItem){
-  ctx.save();const shX=180+side*27;ctx.translate(shX,DU_SH_Y);ctx.rotate(angle);
-  const mode=sleeveItem&&sleeveItem.sleeveMode;
-  const w=8.0;
-  const grad=ctx.createLinearGradient(-w,0,w,88);grad.addColorStop(0,skin.fill);grad.addColorStop(1,skin.shade);
-  // Предплечье рисуем первым, верхняя часть руки перекрывает локоть округлым краем без шва.
-  ctx.save();ctx.translate(0,39);ctx.rotate(elbowAngle||0);
-  ctx.fillStyle=grad;ctx.beginPath();ctx.roundRect(-w,-9,w*2,57,[12,12,9,9]);ctx.fill();
-  if(mode==='long'){
-    ctx.fillStyle=sleeveItem.c1;ctx.beginPath();ctx.roundRect(-w-1.6,-10,w*2+3.2,49,[12,12,8,8]);ctx.fill();
-    ctx.strokeStyle=duOutline(sleeveItem.c1);ctx.lineWidth=2.2;ctx.lineCap='round';ctx.lineJoin='round';
-    ctx.beginPath();ctx.moveTo(-w-1.6,2);ctx.lineTo(-w-1.6,34);ctx.moveTo(w+1.6,34);ctx.lineTo(w+1.6,2);ctx.stroke();
-    ctx.fillStyle=sleeveItem.c2||'#fff';ctx.beginPath();ctx.roundRect(-w-1.6,31,w*2+3.2,6,3);ctx.fill();ctx.stroke();
-    ctx.strokeStyle=skin.stroke;ctx.lineWidth=2.3;
-    ctx.beginPath();ctx.moveTo(-w,37);ctx.lineTo(-w,43);ctx.moveTo(w,43);ctx.lineTo(w,37);ctx.stroke();
-  } else {
-    ctx.strokeStyle=skin.stroke;ctx.lineWidth=2.3;ctx.lineCap='round';
-    ctx.beginPath();ctx.moveTo(-w,0);ctx.lineTo(-w,42);ctx.moveTo(w,42);ctx.lineTo(w,0);ctx.stroke();
+// Рука как единая трубка: плечо, локоть, запястье и ладонь без швов.
+// Кожа руки обрезается по силуэту туловища, поэтому плечо уходит под одежду,
+// а не лежит поверх неё. Рукав рисуется сверху уже без обрезки.
+function duDrawArm(ctx, side, angle, elbowAngle, skin, sleeveItem, torsoClip) {
+  const shX = 180 + side * 27, w = 8;
+  const upperPath = () => { ctx.beginPath(); ctx.roundRect(-w, -w, w * 2, 39 + w * 2, [w, w, 9, 9]); };
+  ctx.save();
+  if (torsoClip) {
+    ctx.beginPath(); ctx.rect(0, 40, 360, 460); torsoClip(); ctx.clip('evenodd');
   }
-  ctx.fillStyle=skin.fill;ctx.strokeStyle=skin.stroke;ctx.lineWidth=2.2;
-  ctx.beginPath();ctx.ellipse(0,42,9,9.5,0,0,Math.PI*2);ctx.fill();ctx.stroke();
-  ctx.beginPath();ctx.ellipse(-side*6,38,3,4.8,-side*.35,0,Math.PI*2);ctx.fill();ctx.stroke();
+  ctx.translate(shX, DU_SH_Y); ctx.rotate(angle);
+  const grad = ctx.createLinearGradient(-w, 0, w, 88); grad.addColorStop(0, skin.fill); grad.addColorStop(1, skin.shade);
+  // Сначала все контуры, потом все заливки: заливка верхней части руки закрывает
+  // стык в локте, поэтому рука выглядит единой трубкой, как нога в колене.
+  ctx.strokeStyle = skin.stroke; ctx.lineWidth = 2.4; ctx.lineJoin = 'round';
+  upperPath(); ctx.stroke();
+  ctx.save();
+  ctx.translate(0, 39); ctx.rotate(elbowAngle || 0);
+  const forePath = () => { ctx.beginPath(); ctx.roundRect(-w, -9, w * 2, 57, [8, 8, 9, 9]); };
+  const handPath = () => { ctx.beginPath(); ctx.ellipse(0, 46, 9.2, 10.5, 0, 0, Math.PI * 2); };
+  const thumbPath = () => { ctx.beginPath(); ctx.ellipse(-side * 6.4, 39, 3.4, 5.6, -side * 0.45, 0, Math.PI * 2); };
+  forePath(); ctx.stroke(); handPath(); ctx.stroke(); thumbPath(); ctx.stroke();
+  ctx.fillStyle = grad; handPath(); ctx.fill(); thumbPath(); ctx.fill(); forePath(); ctx.fill();
   ctx.restore();
-  // Верхняя часть руки: без обводки по плечу и локтю, поэтому рука выглядит единой.
-  ctx.fillStyle=grad;ctx.beginPath();ctx.roundRect(-w,-8,w*2,63,[9,9,13,13]);ctx.fill();
-  if(mode==='long'||mode==='short'){
-    const end=mode==='short'?33:47;
-    ctx.fillStyle=sleeveItem.c1;ctx.beginPath();ctx.roundRect(-w-1.6,-9,w*2+3.2,end+9,[9,9,13,13]);ctx.fill();
-    ctx.strokeStyle=duOutline(sleeveItem.c1);ctx.lineWidth=2.2;ctx.lineCap='round';
-    ctx.beginPath();ctx.moveTo(-w-1.6,2);ctx.lineTo(-w-1.6,end-9);ctx.moveTo(w+1.6,end-9);ctx.lineTo(w+1.6,2);ctx.stroke();
-  } else {
-    ctx.strokeStyle=skin.stroke;ctx.lineWidth=2.3;ctx.lineCap='round';
-    ctx.beginPath();ctx.moveTo(-w,4);ctx.lineTo(-w,38);ctx.moveTo(w,38);ctx.lineTo(w,4);ctx.stroke();
-  }
-  if(mode==='puff'){
-    ctx.fillStyle=sleeveItem.puffColor||sleeveItem.c1;ctx.strokeStyle=duOutline(sleeveItem.c1);ctx.lineWidth=2.1;
-    ctx.beginPath();ctx.ellipse(0,3,14,15,0,0,Math.PI*2);ctx.fill();ctx.stroke();
+  ctx.fillStyle = grad; upperPath(); ctx.fill();
+  ctx.restore();
+
+  // Рукав поверх одежды.
+  const mode = sleeveItem && sleeveItem.sleeveMode;
+  if (!mode) return;
+  const sc = sleeveItem.c1, so = duOutline(sc);
+  ctx.save();
+  ctx.translate(shX, DU_SH_Y); ctx.rotate(angle);
+  ctx.lineJoin = 'round';
+  if (mode === 'long') {
+    ctx.save(); ctx.translate(0, 39); ctx.rotate(elbowAngle || 0);
+    const fl = () => { ctx.beginPath(); ctx.roundRect(-w - 1.6, -10, w * 2 + 3.2, 52, [10, 10, 8, 8]); };
+    ctx.strokeStyle = so; ctx.lineWidth = 2.4; fl(); ctx.stroke();
+    ctx.fillStyle = sc; fl(); ctx.fill();
+    ctx.fillStyle = sleeveItem.c2 || '#ffffff'; ctx.strokeStyle = so; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(-w - 1.6, 35.5, w * 2 + 3.2, 6, 3); ctx.fill(); ctx.stroke();
+    ctx.restore();
+    const ul = () => { ctx.beginPath(); ctx.roundRect(-w - 1.6, -9.5, w * 2 + 3.2, 56.5, [9.5, 9.5, 10, 10]); };
+    ctx.strokeStyle = so; ctx.lineWidth = 2.4; ul(); ctx.stroke();
+    ctx.fillStyle = sc; ul(); ctx.fill();
+    ctx.strokeStyle = so; ctx.lineWidth = 1.8; ctx.globalAlpha = 0.5;
+    ctx.beginPath(); ctx.moveTo(-w - 0.6, 30); ctx.quadraticCurveTo(0, 34, w + 0.6, 30); ctx.stroke();
+  } else if (mode === 'short') {
+    const us = () => { ctx.beginPath(); ctx.roundRect(-w - 1.6, -9.5, w * 2 + 3.2, 42, [9.5, 9.5, 12, 12]); };
+    ctx.strokeStyle = so; ctx.lineWidth = 2.4; us(); ctx.stroke();
+    ctx.fillStyle = sc; us(); ctx.fill();
+    ctx.strokeStyle = so; ctx.lineWidth = 1.8; ctx.globalAlpha = 0.5;
+    ctx.beginPath(); ctx.moveTo(-w - 0.4, 27); ctx.quadraticCurveTo(0, 31, w + 0.4, 27); ctx.stroke();
+  } else if (mode === 'puff') {
+    ctx.fillStyle = sleeveItem.puffColor || sc; ctx.strokeStyle = so; ctx.lineWidth = 2.3;
+    ctx.beginPath(); ctx.ellipse(0, 3, 14, 15, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = so; ctx.globalAlpha = 0.45; ctx.lineWidth = 1.7;
+    ctx.beginPath(); ctx.arc(0, 4, 8.5, 0.4, 2.3); ctx.stroke();
   }
   ctx.restore();
+}
+
+// Силуэт туловища: плечи, талия, округлые бёдра. Общий для тела и для обрезки рук.
+function duTorsoPath(p, hideLegs) {
+  p.moveTo(152, 214); p.quadraticCurveTo(180, 206, 208, 214);
+  p.bezierCurveTo(211, 238, 203, 258, 201, 276);
+  if (hideLegs) {
+    p.quadraticCurveTo(180, 287, 159, 276);
+  } else {
+    p.bezierCurveTo(204, 286, 212, 294, 215, 302);
+    p.bezierCurveTo(215.5, 308, 211, 313, 204, 316);
+    p.quadraticCurveTo(192, 323, 180, 320.5);
+    p.quadraticCurveTo(168, 323, 156, 316);
+    p.bezierCurveTo(149, 313, 144.5, 308, 145, 302);
+    p.bezierCurveTo(148, 294, 156, 286, 159, 276);
+  }
+  p.bezierCurveTo(157, 258, 149, 238, 152, 214);
+  p.closePath();
 }
 
 function duDrawTorsoAndLegs(ctx, skin, pose = {}) {
@@ -16273,11 +16690,18 @@ function duDrawTorsoAndLegs(ctx, skin, pose = {}) {
     const hipX=180+side*20, hipAngle=side<0?(pose.hipL||0):(pose.hipR||0), kneeAngle=side<0?(pose.legL||0):(pose.legR||0);
     const LW=2.5;
     const kneeT=()=>{ctx.translate(hipX,385);ctx.rotate(kneeAngle);ctx.translate(-hipX,-385);};
-    // Бедро: верх уходит под торс, низ — полукруг вокруг колена радиусом 13.
+    // Бедро: верх уходит под торс и плавно продолжает линию бедра, низ — полукруг вокруг колена радиусом 13.
     const thighPath=p=>{
       p.moveTo(hipX+13,385);
-      if(side>0){p.quadraticCurveTo(hipX+24,320,hipX+side*14,286);p.lineTo(hipX-side*14,286);p.quadraticCurveTo(hipX-21,320,hipX-13,385);}
-      else{p.quadraticCurveTo(hipX+21,320,hipX-side*14,286);p.lineTo(hipX+side*14,286);p.quadraticCurveTo(hipX-24,320,hipX-13,385);}
+      if(side>0){
+        p.quadraticCurveTo(hipX+23.5,332,hipX+11.5,294);
+        p.lineTo(hipX-13,294);
+        p.quadraticCurveTo(hipX-21,340,hipX-13,385);
+      }else{
+        p.quadraticCurveTo(hipX+21,340,hipX+13,294);
+        p.lineTo(hipX-11.5,294);
+        p.quadraticCurveTo(hipX-23.5,332,hipX-13,385);
+      }
       p.arc(hipX,385,13,Math.PI,0,true);
       p.closePath();
     };
@@ -16295,34 +16719,22 @@ function duDrawTorsoAndLegs(ctx, skin, pose = {}) {
   }
 
   // Туловище.
-  ctx.beginPath();
-  ctx.moveTo(152, 214); ctx.quadraticCurveTo(180, 206, 208, 214);
-  ctx.bezierCurveTo(211, 238, 203, 258, 201, 276);
-  if (pose.hideLegs) {
-    // Под длинными штанами таз не рисуем: иначе кожа выступает между штанинами.
-    ctx.quadraticCurveTo(180, 287, 159, 276);
-  } else {
-    ctx.bezierCurveTo(210, 290, 213, 302, 209, 314);
-    ctx.quadraticCurveTo(180, 326, 151, 314);
-    ctx.bezierCurveTo(147, 302, 150, 290, 159, 276);
-  }
-  ctx.bezierCurveTo(157, 258, 149, 238, 152, 214);
-  ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); duTorsoPath(ctx, pose.hideLegs); ctx.fill(); ctx.stroke();
 
-  // Базовые белые трусики по размеру: верх под маечкой, бока плавно по бёдрам,
-  // округлый вырез между ног. Рисуем их первыми, чтобы маечка аккуратно легла сверху.
+  // Базовые белые трусики повторяют силуэт бёдер и плавно облегают ноги:
+  // бока идут по линии бедра, вырезы — по верхней части ног, между ног мягкая выемка.
   if (!pose.hideLegs) {
     ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#e3b8d8'; ctx.lineWidth = 1.9; ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.moveTo(158, 272); ctx.lineTo(202, 272);
-    ctx.bezierCurveTo(207, 283, 211, 296, 212, 306);
-    ctx.bezierCurveTo(212.5, 313, 208, 318, 201, 321);
-    ctx.quadraticCurveTo(194, 324, 188, 322);
-    ctx.quadraticCurveTo(183, 320, 180, 326);
-    ctx.quadraticCurveTo(177, 320, 172, 322);
-    ctx.quadraticCurveTo(166, 324, 159, 321);
-    ctx.bezierCurveTo(152, 318, 147.5, 313, 148, 306);
-    ctx.bezierCurveTo(149, 296, 153, 283, 158, 272);
+    ctx.moveTo(157, 271); ctx.lineTo(203, 271);
+    ctx.bezierCurveTo(205, 284, 213, 294, 216, 302);
+    ctx.bezierCurveTo(217.5, 309, 214.5, 316, 210, 321);
+    ctx.bezierCurveTo(205, 325, 198, 328, 192, 330);
+    ctx.quadraticCurveTo(185, 332, 180, 327);
+    ctx.quadraticCurveTo(175, 332, 168, 330);
+    ctx.bezierCurveTo(162, 328, 155, 325, 150, 321);
+    ctx.bezierCurveTo(145.5, 316, 142.5, 309, 144, 302);
+    ctx.bezierCurveTo(147, 294, 155, 284, 157, 271);
     ctx.closePath(); ctx.fill(); ctx.stroke();
   }
   // Базовая белая маечка: сидит точно по силуэту, без зазоров и выступов.
@@ -17220,6 +17632,78 @@ function duDrawNecklace(ctx, item) {
   } else if (item.style === 'bandana') {
     ctx.fillStyle = item.c1;
     ctx.beginPath(); ctx.moveTo(158, 210); ctx.lineTo(202, 210); ctx.lineTo(180, 238); ctx.closePath(); ctx.fill(); ctx.stroke();
+  } else if (item.style === 'pendant_sun') {
+    // Солнце с лучами: ожерелье Селестии и Сансет Шиммер.
+    ctx.strokeStyle = item.c3 || item.c1; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.arc(180, 208, 19, 0.2, Math.PI - 0.2); ctx.stroke();
+    ctx.save();
+    ctx.fillStyle = item.c1; ctx.strokeStyle = duOutline(item.c1, 0.5); ctx.lineWidth = 1.8; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 8;
+      const rr = i % 2 === 0 ? 14.5 : 8.5;
+      const px = 180 + Math.cos(a) * rr, py = 233 + Math.sin(a) * rr;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = item.c2; ctx.beginPath(); ctx.arc(180, 233, 6.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  } else if (item.style === 'pendant_moon') {
+    // Месяц со звёздочкой: ожерелье принцессы Луны.
+    ctx.strokeStyle = item.c3 || item.c1; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.arc(180, 208, 19, 0.2, Math.PI - 0.2); ctx.stroke();
+    duCrescent(ctx, 178, 232, 11, item.c1);
+    ctx.fillStyle = item.c2; duStarPath(ctx, 193, 224, 5.6, 2.4); ctx.fill();
+  } else if (item.style === 'pendant_apple') {
+    // Яблочко: ожерелье Эпплджек.
+    ctx.strokeStyle = item.c3 || item.c1; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.arc(180, 208, 19, 0.2, Math.PI - 0.2); ctx.stroke();
+    ctx.save(); ctx.fillStyle = item.c1; ctx.strokeStyle = duOutline(item.c1, 0.5); ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.arc(180, 234, 8.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = item.c2; ctx.beginPath(); ctx.ellipse(188, 222, 5.2, 2.8, -0.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = item.c3 || '#78350f'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(180, 225); ctx.quadraticCurveTo(182, 220, 185, 219); ctx.stroke();
+    ctx.restore();
+  } else if (item.style === 'pendant_cloud') {
+    // Облачко с молнией: ожерелье Радуги Дэш.
+    ctx.strokeStyle = item.c3 || item.c1; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.arc(180, 208, 19, 0.2, Math.PI - 0.2); ctx.stroke();
+    ctx.save(); ctx.fillStyle = item.c2; ctx.strokeStyle = 'rgba(70,90,120,0.75)'; ctx.lineWidth = 1.8; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.arc(171, 232, 5.6, 0, Math.PI * 2); ctx.arc(180, 228, 7.2, 0, Math.PI * 2); ctx.arc(189, 232, 5.6, 0, Math.PI * 2);
+    ctx.roundRect(166, 232, 28, 7, 3.5);
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = item.c1; ctx.beginPath();
+    ctx.moveTo(183, 238); ctx.lineTo(176, 245); ctx.lineTo(181, 245); ctx.lineTo(177, 253); ctx.lineTo(187, 243); ctx.lineTo(182, 243); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+  } else if (item.style === 'pendant_butterfly') {
+    // Бабочка: ожерелье Флаттершай.
+    ctx.strokeStyle = item.c3 || item.c1; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.arc(180, 208, 19, 0.2, Math.PI - 0.2); ctx.stroke();
+    ctx.save(); ctx.fillStyle = item.c1; ctx.strokeStyle = duOutline(item.c1, 0.5); ctx.lineWidth = 1.8;
+    for (const d of [-1, 1]) {
+      ctx.beginPath(); ctx.ellipse(180 + d * 6, 229, 6.4, 4.6, -d * 0.35, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(180 + d * 4.6, 236, 4.4, 3.4, d * 0.35, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    ctx.fillStyle = item.c2; ctx.beginPath(); ctx.ellipse(180, 233, 1.9, 6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  } else if (item.style === 'pendant_note') {
+    // Нотка: ожерелье Винил и Октавии.
+    ctx.strokeStyle = item.c3 || item.c1; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.arc(180, 208, 19, 0.2, Math.PI - 0.2); ctx.stroke();
+    duNote(ctx, 180, 232, 13, item.c1);
+    ctx.fillStyle = item.c2; duStarPath(ctx, 193, 224, 4.6, 2); ctx.fill();
+  } else if (item.style === 'pendant_balloon') {
+    // Воздушный шарик: ожерелье Пинки Пай.
+    ctx.strokeStyle = item.c3 || item.c1; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.arc(180, 208, 19, 0.2, Math.PI - 0.2); ctx.stroke();
+    ctx.save(); ctx.fillStyle = item.c1; ctx.strokeStyle = duOutline(item.c1, 0.5); ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.ellipse(180, 232, 8, 10, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(177, 242); ctx.lineTo(183, 242); ctx.lineTo(180, 247); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = item.c2; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(180, 247); ctx.quadraticCurveTo(174, 252, 180, 256); ctx.stroke();
+    ctx.restore();
   } else {
     ctx.strokeStyle = item.c1; ctx.lineWidth = item.style === 'choker' ? 5 : 2.6;
     ctx.beginPath(); ctx.arc(180, item.style === 'choker' ? 202 : 210, 17, 0.25, Math.PI - 0.25); ctx.stroke();
@@ -17566,9 +18050,8 @@ function duRenderScene(ctx, outfit, state, viewW = DU_STAGE_W, viewH = DU_STAGE_
   // Длинные сапоги уходят под подол, короткая обувь рисуется поверх стоп.
   if(shoes&&!shoesUnder) duDrawShoes(ctx,shoes,pose);
 
-  // Подвижные руки с рукавами!
-  duDrawArm(ctx, -1, pose.lArm, pose.lElbow, skin, sleeve);
-  duDrawArm(ctx, 1, pose.rArm, pose.rElbow, skin, sleeve);
+  // Подвижные руки с рукавами! Плечо обрезано по силуэту туловища и уходит под одежду.
+  const armClip = () => duTorsoPath(ctx, isLongPants);
   if(!dress) duDrawWarmCollar(ctx,top);
 
   if (necklace) duDrawNecklace(ctx, necklace);
@@ -17583,6 +18066,11 @@ function duRenderScene(ctx, outfit, state, viewW = DU_STAGE_W, viewH = DU_STAGE_
   if (accGlasses) duDrawAccessoryFront(ctx, accGlasses);
   if (hat) duDrawHat(ctx, hat);
   ctx.restore();
+
+  // Руки рисуем поверх головы и передних волос: поднятая рука (машет, шлёт поцелуй)
+  // должна быть перед лицом и причёской, а плечо по-прежнему обрезано по туловищу.
+  duDrawArm(ctx, -1, pose.lArm, pose.lElbow, skin, sleeve, armClip);
+  duDrawArm(ctx, 1, pose.rArm, pose.rElbow, skin, sleeve, armClip);
 
   if (bag) duDrawBag(ctx, bag, rHand.x, rHand.y);
   if(accHand?.style==='mittens'){

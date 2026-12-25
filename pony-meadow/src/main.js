@@ -28,7 +28,7 @@ import { BubbleRenderer } from './render/BubbleRenderer.js';
 import { WorldRenderer } from './render/WorldRenderer.js';
 import { InteriorRenderer } from './render/InteriorRenderer.js';
 import { UIRenderer } from './render/UIRenderer.js';
-import { DressUpGame } from './minigames/DressUpGame.js?v=pony-5-74-legs';
+import { DressUpGame } from './minigames/DressUpGame.js?v=pony-5-80-curlnatural';
 import { FluttershyBeautyGame } from './minigames/FluttershyBeautyGame.js?v=beauty-photo-2';
 import { PinkieBakeryGame } from './minigames/PinkieBakeryGame.js?v=pinkie-bakery-11';
 import { ApplejackBuilderGame } from './minigames/ApplejackBuilderGame.js?v=ajb-7';

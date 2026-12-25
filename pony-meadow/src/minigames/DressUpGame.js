@@ -13,7 +13,7 @@ import {
   DU_TOPS,
   DU_UNIFORMS,
   duCreateDefaultOutfit,
-} from './DressUpCatalog.js?v=pony-5-74-legs';
+} from './DressUpCatalog.js?v=pony-5-80-curlnatural';
 import {
   DU_ANIM_KINDS,
   DU_STAGE_H,
@@ -21,7 +21,7 @@ import {
   duGetIconSvg,
   duRenderItemThumb,
   duRenderScene,
-} from './DressUpRenderer.js?v=pony-5-74-legs';
+} from './DressUpRenderer.js?v=pony-5-80-curlnatural';
 
 const DU_STORAGE_KEY = 'pony_meadow_dressup_v1';
 const DU_ANIM_DUR = Object.freeze({ wave:1.65,dance:2.2,jump:1.15,twirl:1.6,kiss:1.5,magic:1.85,groove:2.8,stomp:2.1,hop:2.0,spin:2.6,sparkleStep:2.35,moonHop:2.15,jellyWiggle:2.55 });

@@ -1422,6 +1422,19 @@ export const DU_NECKLACES = duExpand([
   ['nk_cad_tr',     'cadance',    'triple',    '#ff85ba', '#ffd166', '#fff5fb'],
   ['nk_cad_fl',     'cadance',    'flowers',   '#ff7eb6', '#ffd166', '#72efdd'],
   ['nk_cad_bd',     'cadance',    'beads',     '#ffc2e0', '#ffd166', '#ff7eb6'],
+  // Ожерелья по мотивам «Эквестрия Гёрлс»: солнце Селестии, месяц Луны, солнце Сансет и другие.
+  ['nk_cel_sun',    'celestia',   'pendant_sun', '#ffd447', '#ff7eb6', '#fff7fc'],
+  ['nk_cel_sun2',   'celestia',   'pendant_sun', '#fff7fc', '#72efdd', '#f4c430'],
+  ['nk_lun_moon',   'luna',       'pendant_moon','#7de8ff', '#ffe066', '#c7d2fe'],
+  ['nk_lun_moon2',  'luna',       'pendant_moon','#c4b5fd', '#ffe066', '#312e81'],
+  ['nk_sun_sun',    'sunset',     'pendant_sun', '#ffe047', '#ff5d22', '#e6223a'],
+  ['nk_sun_sun2',   'sunset',     'pendant_sun', '#ff8c24', '#ffe047', '#262333'],
+  ['nk_pk_bal',     'pinkie',     'pendant_balloon', '#ff5ca8', '#ffe047', '#7a0c3f'],
+  ['nk_dash_cloud', 'dash_sky',   'pendant_cloud', '#38bdf8', '#f8fbff', '#ffe047'],
+  ['nk_aj_apple',   'applejack',  'pendant_apple', '#e63946', '#4ade80', '#78350f'],
+  ['nk_fl_bf',      'flutter',    'pendant_butterfly', '#ff9ec9', '#72efdd', '#ffe066'],
+  ['nk_vn_note',    'vinyl',      'pendant_note', '#38bdf8', '#a21caf', '#e2e8f0'],
+  ['nk_oc_note',    'octavia',    'pendant_note', '#1e293b', '#f43f8e', '#e2e8f0'],
 ]);
 
 /** 44 пары серёжек */
