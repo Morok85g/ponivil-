@@ -16739,24 +16739,28 @@ function duDrawCanonHairBack(ctx, style, hc, elapsed) {
     ctx.restore();
   };
   if (style === 'twilight') {
-    // Высокий хвост на резинке и длинный прямой хвост до пояса.
-    back(() => {
-      ctx.moveTo(124,150); ctx.bezierCurveTo(118,104,146,84,180,84); ctx.bezierCurveTo(214,84,242,104,236,150);
-      ctx.bezierCurveTo(238,172,232,188,222,198); ctx.lineTo(138,198); ctx.bezierCurveTo(128,188,122,172,124,150);
-      ctx.closePath();
-      ctx.moveTo(190,110); ctx.bezierCurveTo(228,74,266,110,262,176);
-      ctx.bezierCurveTo(258,238,268,300,262,360);
-      ctx.bezierCurveTo(258,392,236,400,220,388);
-      ctx.bezierCurveTo(232,348,238,292,232,230);
-      ctx.bezierCurveTo(228,178,214,132,190,110);
-      ctx.closePath();
-    });
-    lines([[[240,150],[250,230],[250,320],[240,380]], [[228,150],[236,230],[236,320],[232,370]]], 0.3);
-    // Резинка хвоста у основания, снаружи шапки волос.
-    ctx.save(); ctx.translate(245, 122); ctx.rotate(-0.25);
-    ctx.fillStyle = '#4b3680'; ctx.strokeStyle = '#1f1435'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.roundRect(-11, -5.5, 22, 11, 5); ctx.fill(); ctx.stroke();
-    ctx.restore();
+    // Прямой каскад тяжёлых лент: слой тени, основа, розовая и фиолетовая пряди, линии-прядки.
+    const shadeHc = { fill: hc.shade, stroke: hc.stroke, hi: hc.hi };
+    const rose = { fill: '#ff4fa3', shade: '#d12a7c', stroke: '#8a1655', hi: '#ffd1e8' };
+    const violet = { fill: '#8b5cf6', shade: '#5b21b6', stroke: '#3b1580', hi: '#e9d5ff' };
+    const locks = [
+      { pts: [[142,104],[122,142],[111,204],[108,264],[111,326],[114,354]], w0: 24, w1: 34 },
+      { pts: [[158,98],[141,146],[135,206],[137,264],[139,326],[141,350]], w0: 26, w1: 32 },
+      { pts: [[180,92],[176,148],[175,208],[177,266],[180,326],[180,356]], w0: 28, w1: 36 },
+      { pts: [[202,98],[219,146],[225,206],[223,264],[221,326],[219,350]], w0: 26, w1: 32 },
+      { pts: [[218,104],[238,142],[249,204],[252,264],[249,326],[246,354]], w0: 24, w1: 34 },
+    ];
+    // Тень под верхним слоем: та же форма, чуть шире и сдвинута вниз-наружу.
+    for (const [i, lk] of locks.entries()) {
+      const off = i < 2 ? -5 : i > 2 ? 5 : 0;
+      duRibbon(ctx, duSmoothPts(lk.pts.map(([x, y]) => [x + off * 0.6, y + 10]), 6), lk.w0 + 5, lk.w1 + 6, shadeHc);
+    }
+    for (const lk of locks) duRibbon(ctx, duSmoothPts(lk.pts, 6), lk.w0, lk.w1, hc);
+    // Розовая и фиолетовая пряди поверх основы.
+    duRibbon(ctx, duSmoothPts([[192,96],[191,150],[190,212],[191,272],[193,322],[194,348]], 6), 9, 11, rose);
+    duRibbon(ctx, duSmoothPts([[146,104],[132,160],[127,224],[128,282],[131,336],[133,354]], 6), 8, 10, violet);
+    // Тонкие пряди внутри лент: показывают отдельные волосы.
+    lines([[[120,150],[112,230],[114,300],[116,340]], [[150,150],[142,220],[144,300],[146,336]], [[176,150],[174,230],[176,300],[180,340]], [[210,150],[218,220],[216,300],[214,336]], [[240,150],[248,230],[246,300],[244,340]]], 0.3, 2);
     return;
   }
   if (style === 'pinkie') {
@@ -17109,14 +17113,26 @@ function duDrawCanonHairFront(ctx, style, hc, elapsed) {
     ctx.closePath();
   };
   if (style === 'twilight') {
-    // Ровная прямая чёлка до бровей и длинные пряди у лица.
+    // Ровная прямая чёлка с выемкой посередине: край выше глаз (y≈131).
+    const rose = { fill: '#ff4fa3', shade: '#d12a7c', stroke: '#8a1655', hi: '#ffd1e8' };
+    const violet = { fill: '#8b5cf6', shade: '#5b21b6', stroke: '#3b1580', hi: '#e9d5ff' };
     front(() => {
       head();
-      ctx.lineTo(212,136); ctx.quadraticCurveTo(196,140,180,139);
-      ctx.quadraticCurveTo(164,140,146,136);
-      ctx.quadraticCurveTo(142,140,138,142);
+      ctx.lineTo(214,131);
+      ctx.quadraticCurveTo(200,134,188,131);
+      ctx.lineTo(184,121); ctx.lineTo(180,130); ctx.lineTo(176,121); ctx.lineTo(172,131);
+      ctx.quadraticCurveTo(160,134,146,131);
       closeSide();
     });
+    // Тонкие линии-прядки на чёлке: показывают отдельные прямые волосы.
+    ctx.save(); ctx.strokeStyle = hc.stroke; ctx.globalAlpha = 0.3; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    for (const [x0, x1] of [[158,152],[172,168],[188,190],[202,204]]) {
+      ctx.beginPath(); ctx.moveTo(x0, 96); ctx.quadraticCurveTo(x0 + (x1 - x0) * 0.6, 112, x1, 126); ctx.stroke();
+    }
+    ctx.restore();
+    // Цветные пряди чёлки: розовая и фиолетовая, кончики выше глаз.
+    duRibbon(ctx, duSmoothPts([[190,88],[191,102],[192,116],[193,128]], 6), 10, 10, rose);
+    duRibbon(ctx, duSmoothPts([[166,88],[158,102],[151,116],[147,128]], 6), 9, 9, violet);
   } else if (style === 'pinkie') {
     // Пышная завитая чёлка из трёх кудряшек, глаза открыты.
     front(() => {
