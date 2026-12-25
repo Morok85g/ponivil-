@@ -43,6 +43,7 @@ export class AmbientSystem {
     this.smoke = [];
     this._smokeTimer = 0;
     this.fallenApples = [];
+    this._outdoorPonies = [];
   }
 
   dropApple(x, y, groundZ = 568) {
@@ -80,6 +81,12 @@ export class AmbientSystem {
   }
 
   update(dt, elapsed, ponies, particles, nightFactor, onAppleCollected = null) {
+    // Список уличных пони собираем один раз за кадр для всех бабочек.
+    const outdoorPonies = this._outdoorPonies;
+    outdoorPonies.length = 0;
+    for (const pony of ponies) {
+      if (pony.location === 'outdoor') outdoorPonies.push(pony);
+    }
     for (const b of this.butterflies) {
       b.phase += dt * (11 + b.spinBoost * 10);
       if (b.spinBoost > 0) b.spinBoost = Math.max(0, b.spinBoost - dt * 1.4);
@@ -89,12 +96,12 @@ export class AmbientSystem {
         b.targetY = 170 + Math.random() * 360;
         b.timer = 2.6 + Math.random() * 4.2;
       }
-      for (const pony of ponies) {
-        if (pony.location !== 'outdoor') continue;
+      for (const pony of outdoorPonies) {
         const dx = b.x - pony.x;
         const dy = b.y - (pony.y - 75);
-        const d = Math.hypot(dx, dy);
-        if (d < 78 && d > 1) {
+        const d2 = dx * dx + dy * dy;
+        if (d2 < 6084 && d2 > 1) {
+          const d = Math.sqrt(d2);
           b.vx += (dx / d) * 140 * dt;
           b.vy -= 120 * dt;
         }
