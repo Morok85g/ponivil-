@@ -44,6 +44,26 @@ export class AmbientSystem {
     this._smokeTimer = 0;
     this.fallenApples = [];
     this._outdoorPonies = [];
+    this._moteSprite = null;
+  }
+
+  /** Один закешированный спрайт ночной пылинки-светлячка (радиальный градиент рисуем один раз). */
+  _getMoteSprite() {
+    if (this._moteSprite) return this._moteSprite;
+    const size = 128;
+    const r = size / 2;
+    const cv = document.createElement('canvas');
+    cv.width = size;
+    cv.height = size;
+    const c = cv.getContext('2d');
+    const grad = c.createRadialGradient(r, r, r * 0.03, r, r, r);
+    grad.addColorStop(0, 'rgba(255, 250, 175, 1)');
+    grad.addColorStop(0.4, 'rgba(255, 232, 110, 0.45)');
+    grad.addColorStop(1, 'rgba(255, 232, 110, 0)');
+    c.fillStyle = grad;
+    c.fillRect(0, 0, size, size);
+    this._moteSprite = cv;
+    return cv;
   }
 
   dropApple(x, y, groundZ = 568) {
@@ -264,14 +284,9 @@ export class AmbientSystem {
       ctx.save();
       if (nightFactor > 0.35) {
         const a = Math.min(1, (nightFactor - 0.35) / 0.65) * twinkle;
-        const grad = ctx.createRadialGradient(m.x, m.y, 0.5, m.x, m.y, m.size * 4.2);
-        grad.addColorStop(0, `rgba(255, 250, 175, ${a})`);
-        grad.addColorStop(0.4, `rgba(255, 232, 110, ${a * 0.45})`);
-        grad.addColorStop(1, 'rgba(255, 232, 110, 0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(m.x, m.y, m.size * 4.2, 0, Math.PI * 2);
-        ctx.fill();
+        const R = m.size * 4.2;
+        ctx.globalAlpha = a;
+        ctx.drawImage(this._getMoteSprite(), m.x - R, m.y - R, R * 2, R * 2);
       } else {
         ctx.globalAlpha = twinkle * (0.42 + sunsetFactor * 0.25);
         ctx.fillStyle = sunsetFactor > 0.3 ? '#ffd6e6' : '#ffffff';

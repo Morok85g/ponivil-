@@ -13,6 +13,29 @@ export class ParticleSystem {
     this.ripples = [];
     this.poppables = [];
     this.maxParticles = 280;
+    this._bubbleSprite = null;
+  }
+
+  /** Один закешированный спрайт мыльного пузыря (радиальный градиент рисуем один раз). */
+  _getBubbleSprite() {
+    if (this._bubbleSprite) return this._bubbleSprite;
+    const size = 256;
+    const r = 126;
+    const cv = document.createElement('canvas');
+    cv.width = size;
+    cv.height = size;
+    const c = cv.getContext('2d');
+    const grad = c.createRadialGradient(size / 2 - r * 0.3, size / 2 - r * 0.3, r * 0.04, size / 2, size / 2, r);
+    grad.addColorStop(0, 'rgba(255,255,255,0.78)');
+    grad.addColorStop(0.55, 'rgba(170,240,255,0.34)');
+    grad.addColorStop(0.85, 'rgba(255,180,240,0.44)');
+    grad.addColorStop(1, 'rgba(255,255,255,0.88)');
+    c.fillStyle = grad;
+    c.beginPath();
+    c.arc(size / 2, size / 2, r, 0, Math.PI * 2);
+    c.fill();
+    this._bubbleSprite = cv;
+    return cv;
   }
 
   /** Выпускает крупные шарики или мыльные пузыри, которые дочка может лопать пальчиком! */
@@ -495,17 +518,11 @@ export class ParticleSystem {
         ctx.ellipse(-b.r * 0.3, -b.r * 0.38, b.r * 0.22, b.r * 0.36, -0.35, 0, Math.PI * 2);
         ctx.fill();
       } else {
-        const grad = ctx.createRadialGradient(-b.r * 0.3, -b.r * 0.3, 2, 0, 0, b.r);
-        grad.addColorStop(0, 'rgba(255,255,255,0.78)');
-        grad.addColorStop(0.55, 'rgba(170,240,255,0.34)');
-        grad.addColorStop(0.85, 'rgba(255,180,240,0.44)');
-        grad.addColorStop(1, 'rgba(255,255,255,0.88)');
-        ctx.fillStyle = grad;
+        ctx.drawImage(this._getBubbleSprite(), -b.r, -b.r, b.r * 2, b.r * 2);
         ctx.strokeStyle = 'rgba(255,255,255,0.9)';
         ctx.lineWidth = 2.2;
         ctx.beginPath();
         ctx.arc(0, 0, b.r, 0, Math.PI * 2);
-        ctx.fill();
         ctx.stroke();
         ctx.fillStyle = 'rgba(255,255,255,0.88)';
         ctx.beginPath();

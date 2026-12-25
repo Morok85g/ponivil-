@@ -122,6 +122,13 @@ export class WorldRenderer {
       }
     }
     this.wellGlow = 0;
+    // Кеш градиентов фона: пересоздаём только при смене цветов/времени суток или размера вида.
+    this._skyGrad = null;
+    this._skyGradKey = '';
+    this._morningGrad = null;
+    this._groundGrad = null;
+    this._groundGradKey = '';
+    this._biomeTintGrad = null;
   }
 
   /** Единый угол качания качелей — используется и для рамы, и для сидящей на них пони! */
@@ -258,20 +265,32 @@ export class WorldRenderer {
 
     // 1. Небесный градиент (бесшовно покрывает даже максимальное отдаление zoom = 0.54!).
     ctx.save();
-    const skyGrad = ctx.createLinearGradient(0, Math.min(-260, b.top - 80), 0, GROUND_Z_MIN + 20);
-    skyGrad.addColorStop(0, pal.skyTop);
-    skyGrad.addColorStop(0.58, pal.skyMid);
-    skyGrad.addColorStop(1, pal.skyBottom);
-    ctx.fillStyle = skyGrad;
+    const skyTop = Math.min(-260, b.top - 80);
+    const skyKey = `${skyTop}|${pal.skyTop}|${pal.skyMid}|${pal.skyBottom}`;
+    if (this._skyGradKey !== skyKey) {
+      const skyGrad = ctx.createLinearGradient(0, skyTop, 0, GROUND_Z_MIN + 20);
+      skyGrad.addColorStop(0, pal.skyTop);
+      skyGrad.addColorStop(0.58, pal.skyMid);
+      skyGrad.addColorStop(1, pal.skyBottom);
+      this._skyGrad = skyGrad;
+      this._skyGradKey = skyKey;
+    }
+    ctx.fillStyle = this._skyGrad;
     ctx.fillRect(b.left - 120, b.top - 120, b.width + 240, GROUND_Z_MIN - b.top + 240);
 
     // Нежное золотисто-розовое утреннее сияние у горизонта!
     if (morning > 0.04) {
-      const mGrad = ctx.createLinearGradient(0, 220, 0, GROUND_Z_MIN + 10);
-      mGrad.addColorStop(0, 'rgba(255, 214, 170, 0)');
-      mGrad.addColorStop(1, `rgba(255, 224, 178, ${(morning * 0.42).toFixed(3)})`);
-      ctx.fillStyle = mGrad;
+      if (!this._morningGrad) {
+        const mGrad = ctx.createLinearGradient(0, 220, 0, GROUND_Z_MIN + 10);
+        mGrad.addColorStop(0, 'rgba(255, 214, 170, 0)');
+        mGrad.addColorStop(1, 'rgba(255, 224, 178, 0.42)');
+        this._morningGrad = mGrad;
+      }
+      ctx.save();
+      ctx.globalAlpha = morning;
+      ctx.fillStyle = this._morningGrad;
       ctx.fillRect(b.left - 120, 220, b.width + 240, GROUND_Z_MIN - 200);
+      ctx.restore();
     }
 
     // 2. Мерцающие звёзды.
@@ -655,26 +674,39 @@ export class WorldRenderer {
     const topY = GROUND_Z_MIN - 14;
     const h = bottomY - topY;
 
-    const grad = ctx.createLinearGradient(0, topY, 0, Math.max(760, bottomY));
-    grad.addColorStop(0, pal.grassTop);
-    grad.addColorStop(0.32, pal.grassMid);
-    grad.addColorStop(1, pal.grassDeep);
-    ctx.fillStyle = grad;
+    const groundBottom = Math.max(760, bottomY);
+    const groundKey = `${groundBottom}|${pal.grassTop}|${pal.grassMid}|${pal.grassDeep}`;
+    if (this._groundGradKey !== groundKey) {
+      const grad = ctx.createLinearGradient(0, topY, 0, groundBottom);
+      grad.addColorStop(0, pal.grassTop);
+      grad.addColorStop(0.32, pal.grassMid);
+      grad.addColorStop(1, pal.grassDeep);
+      this._groundGrad = grad;
+      this._groundGradKey = groundKey;
+    }
+    ctx.fillStyle = this._groundGrad;
     ctx.fillRect(startX, topY, endX - startX, h);
 
     // Плавный оттенок 9 биомов (глубокий Вечнозелёный лес -> Флаттершай -> ферма -> пикник -> радужная долина -> Понивилль -> сакуры!).
-    const biomeTint = ctx.createLinearGradient(0, 0, WORLD_WIDTH, 0);
-    const a = (1 - night * 0.55) * 0.25;
-    biomeTint.addColorStop(0.0, `rgba(18, 108, 74, ${(a * 1.18).toFixed(3)})`);
-    biomeTint.addColorStop(0.11, `rgba(28, 128, 86, ${a.toFixed(3)})`);
-    biomeTint.addColorStop(0.22, `rgba(214, 198, 56, ${(a * 0.72).toFixed(3)})`);
-    biomeTint.addColorStop(0.34, 'rgba(0, 0, 0, 0)');
-    biomeTint.addColorStop(0.48, `rgba(92, 212, 196, ${(a * 0.45).toFixed(3)})`);
-    biomeTint.addColorStop(0.62, 'rgba(0, 0, 0, 0)');
-    biomeTint.addColorStop(0.88, `rgba(176, 148, 232, ${(a * 0.82).toFixed(3)})`);
-    biomeTint.addColorStop(1.0, `rgba(196, 152, 238, ${(a * 0.94).toFixed(3)})`);
-    ctx.fillStyle = biomeTint;
+    // Градиент кешируется один раз (альфа при дневном свете), а ночное затемнение даёт globalAlpha.
+    if (!this._biomeTintGrad) {
+      const biomeTint = ctx.createLinearGradient(0, 0, WORLD_WIDTH, 0);
+      const a = 0.25;
+      biomeTint.addColorStop(0.0, `rgba(18, 108, 74, ${(a * 1.18).toFixed(3)})`);
+      biomeTint.addColorStop(0.11, `rgba(28, 128, 86, ${a.toFixed(3)})`);
+      biomeTint.addColorStop(0.22, `rgba(214, 198, 56, ${(a * 0.72).toFixed(3)})`);
+      biomeTint.addColorStop(0.34, 'rgba(0, 0, 0, 0)');
+      biomeTint.addColorStop(0.48, `rgba(92, 212, 196, ${(a * 0.45).toFixed(3)})`);
+      biomeTint.addColorStop(0.62, 'rgba(0, 0, 0, 0)');
+      biomeTint.addColorStop(0.88, `rgba(176, 148, 232, ${(a * 0.82).toFixed(3)})`);
+      biomeTint.addColorStop(1.0, `rgba(196, 152, 238, ${(a * 0.94).toFixed(3)})`);
+      this._biomeTintGrad = biomeTint;
+    }
+    ctx.save();
+    ctx.globalAlpha = 1 - night * 0.55;
+    ctx.fillStyle = this._biomeTintGrad;
     ctx.fillRect(startX, topY, endX - startX, h);
+    ctx.restore();
 
     // Мягкие солнечные пятна-лужайки.
     ctx.fillStyle = pal.grassPatch;
