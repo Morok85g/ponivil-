@@ -774,6 +774,40 @@ export class WorldRenderer {
 
     // 5. Далёкие заснеженные горы и замок Кантерлот.
     this._drawMountainsAndCanterlot(ctx, pal, night, camX * 0.024, b, viewport.zoom);
+    // 5а. Мягкая искорка-подсказка на воротах замка: клик/тап по башне → холл замка.
+    {
+      const cr = this.getCastleTowerRect(viewport, camera);
+      const fs = this._farVerticalScale(viewport.zoom || 1);
+      const topY = 528 - 528 * fs;
+      const gateX = cr.x0 + (1038 - (1038 - 95 * 0.88)) * fs;
+      const gateY = topY + (198 + 13 * 0.88) * fs;
+      const pulse = 0.7 + 0.3 * Math.sin(elapsed * 3.4);
+      ctx.save();
+      const glow = ctx.createRadialGradient(gateX, gateY, 1, gateX, gateY, 34 * fs);
+      glow.addColorStop(0, `rgba(255, 238, 168, ${(0.5 * pulse).toFixed(3)})`);
+      glow.addColorStop(1, 'rgba(255, 238, 168, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(gateX, gateY, 34 * fs, 0, Math.PI * 2);
+      ctx.fill();
+      const r = (4 + pulse * 2.2) * fs;
+      ctx.fillStyle = '#fff6c8';
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const rad = i % 2 === 0 ? r : r * 0.36;
+        const a = (i * Math.PI) / 4 + elapsed * 0.6;
+        const px = gateX + Math.cos(a) * rad;
+        const py = gateY + Math.sin(a) * rad;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // 5б. Высокие перистые облака и мягкая гряда облаков у горизонта — глубина неба.
     this._drawHighClouds(ctx, b, camX, pal, elapsed, viewport.zoom);
@@ -998,6 +1032,29 @@ export class WorldRenderer {
     // размер масштабируется равномерно по обеим осям (без растяжения).
     const topY = 528 - 528 * fs;
     ctx.drawImage(cache.canvas, -px, topY, width, height);
+  }
+
+  /**
+   * Прямоугольник башни замка Кантерлот в экранных логических координатах (фоновый слой).
+   * Замок нарисован в кэше фона в точке (1038, 198) с масштабом 0.88; кэш 3200x560
+   * выводится со сдвигом параллакса -camera.x * 0.024 и масштабом fs (как в renderBackground).
+   */
+  getCastleTowerRect(viewport, camera) {
+    const zoom = (viewport && viewport.zoom) || 1;
+    const fs = this._farVerticalScale(zoom);
+    const topY = 528 - 528 * fs;
+    const px = ((camera && camera.x) || 0) * 0.024;
+    const x0 = -px + (1038 - 95 * 0.88) * fs;
+    const x1 = -px + (1038 + 95 * 0.88) * fs;
+    const y0 = topY + (198 - 172 * 0.88) * fs;
+    const y1 = topY + (198 + 62 * 0.88) * fs;
+    return { x0, y0, x1, y1 };
+  }
+
+  hitTestCastleTower(sx, sy, viewport, camera) {
+    if (!viewport || !camera) return false;
+    const r = this.getCastleTowerRect(viewport, camera);
+    return sx >= r.x0 && sx <= r.x1 && sy >= r.y0 && sy <= r.y1;
   }
 
   _getMountainBackdropCache(pal, night) {

@@ -65,6 +65,8 @@ export class InputSystem {
     this._lastTapX = 0;
     this._lastTapY = 0;
     this._lastDragEmit = 0;
+    // Кандидат на клик по башне замка в free-режиме: тащат → панорама, клик → вход.
+    this._castleTap = null;
 
     this._onDown = this._onDown.bind(this);
     this._onMove = this._onMove.bind(this);
@@ -77,7 +79,11 @@ export class InputSystem {
     this._onGestureEnd = this._onGestureEnd.bind(this);
     this._onWheel = this._onWheel.bind(this);
     this._onContext = (e) => e.preventDefault();
-    this._onBlur = () => this._releaseHold();
+    this._onBlur = () => {
+      // Потеря фокуса не должна засчитываться как клик по башне замка.
+      this._castleTap = null;
+      this._releaseHold();
+    };
 
     // Touch-события вешаем прямо на canvas (и move/end на window) с passive: false,
     // чтобы на Android Chrome и iOS Safari щипок ВСЕГДА перехватывался до нативного скролла!
@@ -123,6 +129,7 @@ export class InputSystem {
   }
 
   _beginPinch(dist) {
+    this._castleTap = null;
     this._pinchActive = true;
     this._pinchDist = Math.max(12, dist);
     this._pinchZoomStart = this.viewport.zoom;
@@ -216,6 +223,13 @@ export class InputSystem {
       this._holdClientY = e.touches[0].clientY;
       if (this._touchPanningCamera) {
         e.preventDefault();
+        // Палец на башне замка: пока не сдвинулся — это тап (вход), сдвинулся — панорама.
+        const tap = this._castleTap;
+        if (tap && !tap.dragged) {
+          const dist = Math.hypot(e.touches[0].clientX - tap.clientX, e.touches[0].clientY - tap.clientY);
+          if (dist <= 9) return;
+          tap.dragged = true;
+        }
         const dx = (this._lastPanTouchX - e.touches[0].clientX) / this.viewport.worldScale;
         const dy = (this._lastPanTouchY - e.touches[0].clientY) / this.viewport.worldScale;
         this.camera.freeTargetX = this.camera._clampX(this.camera.freeTargetX + dx, this.viewport);
@@ -388,6 +402,28 @@ export class InputSystem {
       return;
     }
 
+    // 1б. Башня замка в дальнем фоне (только на улице). Хит-тест в экранных координатах
+    // фонового слоя (параллакс + zoom), поэтому срабатывает и в follow, и в free.
+    // В follow — сразу внутрь; в free — ждём отпускания без сдвига (тащат → панорама).
+    // Важно: проверка идёт до пони/пропов, т.к. далёкая башня визуально перекрывается
+    // летающими пони и облаками, а вход в замок должен работать по клику на башню.
+    if (this.cb.onHitCastleTower && this.cb.onHitCastleTower(screenPt.x, screenPt.y)) {
+      this._draggingWorld = false;
+      if (this.camera.free) {
+        this._castleTap = {
+          pointerId: e.pointerId,
+          clientX: e.clientX,
+          clientY: e.clientY,
+          camX: this.camera.x,
+          camY: this.camera.y,
+          dragged: false,
+        };
+        return;
+      }
+      if (this.cb.onTapCastleTower) this.cb.onTapCastleTower();
+      return;
+    }
+
     // 2. Пульсирующее сердечко примирения между поссорившимися пони.
     if (this.cb.onHitMakeupHeart(worldPt.x, worldPt.y)) {
       this._draggingWorld = false;
@@ -512,6 +548,19 @@ export class InputSystem {
   _onMove(e) {
     if (this._touchPinchActive || this._gesturePinchActive) return;
 
+    // Палец/мышь на башне замка в free: сдвиг больше 9 px превращает тап в панораму.
+    if (this._castleTap && e.pointerId === this._castleTap.pointerId) {
+      const t = this._castleTap;
+      if (!t.dragged && Math.hypot(e.clientX - t.clientX, e.clientY - t.clientY) > 9) {
+        t.dragged = true;
+        this._panningCamera = true;
+        this._panStartClientX = t.clientX;
+        this._panStartClientY = t.clientY;
+        this._panStartCamX = t.camX;
+        this._panStartCamY = t.camY;
+      }
+    }
+
     if (this._panningCamera && e.pointerId === this._activePointerId) {
       const dx = (this._panStartClientX - e.clientX) / this.viewport.worldScale;
       const dy = (this._panStartClientY - e.clientY) / this.viewport.worldScale;
@@ -609,12 +658,20 @@ export class InputSystem {
     const wasDragging = this._draggingWorld;
     const wasExploreDir = this._holdingExploreDir;
     const heldLong = performance.now() - this._holdStartTime >= 180;
+    const castleTap = this._castleTap;
+    this._castleTap = null;
     this._activePointerId = null;
     this._draggingWorld = false;
     this._holdingExploreDir = 0;
     this._pendingEdgeHold = false;
 
     if (this._pinchActive) return;
+
+    // Клик (без перетаскивания) по башне замка в free-режиме → вход в замок.
+    if (castleTap && !castleTap.dragged && wasExploreDir === 0) {
+      if (this.cb.onTapCastleTower) this.cb.onTapCastleTower();
+      return;
+    }
 
     // Отпустили стрелку ◀ / ▶ — прокрутка мира останавливается, пони и не двигалась.
     if (wasExploreDir !== 0) {

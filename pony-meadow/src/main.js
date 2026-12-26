@@ -15,6 +15,7 @@ import { PONY_DEFINITIONS } from './config/ponies.js';
 import { NPC_DEFINITIONS } from './config/npcs.js';
 import { APPLE_TREES, OUTDOOR_DOORS, PLATFORMS, WISHING_WELL, WORLD_PROPS } from './config/world.js';
 import { INTERIORS } from './config/interiors.js';
+import { CASTLE_ROOMS, CASTLE_TOWER } from './config/castle.js';
 import { EventBus } from './core/EventBus.js';
 import { Viewport } from './core/Viewport.js?v=pony-5-42-full-res';
 import { Camera } from './core/Camera.js?v=camera-pan-2';
@@ -87,8 +88,15 @@ function bootstrap() {
   const interactions = new InteractionSystem();
 
   const platforms = PLATFORMS.map((p) => ({ ...p }));
+  // Все комнаты, куда можно войти: 7 домиков (INTERIORS) + комнаты замка (CASTLE_ROOMS).
+  const ALL_ROOMS = { ...INTERIORS, ...CASTLE_ROOMS };
+  const getRoom = (loc) => ALL_ROOMS[loc] || null;
+  const getLocationWidth = (loc) => (loc === 'outdoor' ? WORLD_WIDTH : getRoom(loc)?.width || INTERIORS.fluttershy.width);
+  // HUD «exit» из комнаты замка — шаг назад (комната → холл → улица).
+  const getExitTarget = (loc) => (CASTLE_ROOMS[loc] ? CASTLE_ROOMS[loc].back || 'outdoor' : 'outdoor');
+
   const interiorPlatforms = new Map();
-  for (const [id, room] of Object.entries(INTERIORS)) {
+  for (const [id, room] of Object.entries(ALL_ROOMS)) {
     interiorPlatforms.set(
       id,
       room.platforms.map((p) => ({ ...p }))
@@ -226,7 +234,7 @@ function bootstrap() {
         isIndoors: false,
       };
     }
-    const room = INTERIORS[loc] || INTERIORS.fluttershy;
+    const room = getRoom(loc) || INTERIORS.fluttershy;
     return {
       minX: INTERIOR_MARGIN,
       maxX: room.width - INTERIOR_MARGIN,
@@ -285,8 +293,10 @@ function bootstrap() {
     if (activeLocation === 'outdoor') {
       return OUTDOOR_DOORS;
     }
-    const room = INTERIORS[activeLocation];
+    const room = getRoom(activeLocation);
     if (!room) return [];
+    // В замке у комнаты несколько дверей: выход, соседняя комната, лестница-заглушка «скоро».
+    if (CASTLE_ROOMS[activeLocation]) return room.doors;
     return [{ ...room.exitDoor, target: 'outdoor' }];
   }
 
@@ -302,8 +312,9 @@ function bootstrap() {
   function performDoorTransfer(pony, door, instant = false) {
     if (!pony || !door) return;
     const targetLoc = door.target || 'outdoor';
+    if (door.soon) return;
     if (targetLoc === pony.location) return;
-    if (targetLoc !== 'outdoor' && !INTERIORS[targetLoc]) return;
+    if (targetLoc !== 'outdoor' && !ALL_ROOMS[targetLoc]) return;
 
     const entering = targetLoc !== 'outdoor';
     const isCameraFollow = pony === selectedPony;
@@ -323,20 +334,23 @@ function bootstrap() {
       pony.groundPlatform = null;
 
       if (entering) {
-        const room = INTERIORS[targetLoc];
+        const room = getRoom(targetLoc);
         pony.x = room.enterSpawn.x;
         pony.z = room.enterSpawn.z;
         pony.facing = room.enterSpawn.facing ?? 1;
         pony.setBubble('sparkle', 1.4, 'thought');
       } else {
-        const outDoor = OUTDOOR_DOORS.find((d) => d.target === prevLoc) || OUTDOOR_DOORS[0];
-        pony.x = outDoor.exitX;
-        pony.z = outDoor.exitZ;
-        pony.alt = outDoor.exitAlt || 0;
-        if (outDoor.exitAlt) {
+        // Выход из замка — на порог замка (exitSpawnOutdoor), из домиков — к их двери.
+        const fromCastle = CASTLE_ROOMS[prevLoc];
+        const castleSpawn = fromCastle && fromCastle.exitSpawnOutdoor;
+        const outDoor = castleSpawn ? null : OUTDOOR_DOORS.find((d) => d.target === prevLoc) || OUTDOOR_DOORS[0];
+        pony.x = castleSpawn ? castleSpawn.x : outDoor.exitX;
+        pony.z = castleSpawn ? castleSpawn.z : outDoor.exitZ;
+        pony.alt = castleSpawn ? castleSpawn.alt || 0 : outDoor.exitAlt || 0;
+        if (outDoor && outDoor.exitAlt) {
           pony.groundPlatform = platforms.find((pl) => pl.id === 'cloud_rd_terrace') || null;
         }
-        pony.facing = 1;
+        pony.facing = castleSpawn ? castleSpawn.facing ?? 1 : 1;
         pony.setBubble('sun', 1.2, 'thought');
       }
       pony.expression = 'happy';
@@ -346,7 +360,7 @@ function bootstrap() {
       if (isCameraFollow) {
         activeLocation = targetLoc;
         viewport.setZoomBounds(targetLoc !== 'outdoor');
-        const w = targetLoc === 'outdoor' ? WORLD_WIDTH : INTERIORS[targetLoc].width;
+        const w = getLocationWidth(targetLoc);
         camera.setWorldWidth(w);
         camera.snapTo(pony, viewport);
         clearParticles();
@@ -391,7 +405,7 @@ function bootstrap() {
       startTransition(() => {
         activeLocation = pony.location;
         viewport.setZoomBounds(activeLocation !== 'outdoor');
-        const w = activeLocation === 'outdoor' ? WORLD_WIDTH : INTERIORS[activeLocation].width;
+        const w = getLocationWidth(activeLocation);
         camera.setWorldWidth(w);
         camera.snapTo(pony, viewport);
         clearParticles();
@@ -497,6 +511,14 @@ function bootstrap() {
   function handleTapDoor(door) {
     if (!door || transition.active) return;
     interactions.cancelForPony(selectedPony);
+    // Заглушка «скоро» (лестница/дверь на следующий этаж замка): только искорки и мысль.
+    if (door.soon) {
+      particles.spawnTapRipple(door.x, door.y + 8, door.accent || '#c9b6ff', true);
+      particles.spawnSparkles(door.x, door.y, 10, door.accent || '#c9b6ff', 90);
+      sound.playTap(480);
+      selectedPony.setBubble('sparkle', 1.3, 'thought');
+      return;
+    }
     const approachZ = door.approachZ ?? (activeLocation === 'outdoor' ? 550 : 562);
     const approachAlt = door.approachAlt || 0;
     const dx = Math.abs(selectedPony.x - door.x);
@@ -1355,7 +1377,15 @@ function bootstrap() {
     getBounds: () => getBoundsFor(activeLocation),
     getPlatforms: () => getPlatformsFor(activeLocation),
     getDoors: () => getCurrentDoors(),
-    getInteriorProps: () => (activeLocation === 'outdoor' ? [] : INTERIORS[activeLocation]?.props || []),
+    getInteriorProps: () => (activeLocation === 'outdoor' ? [] : getRoom(activeLocation)?.props || []),
+    // Башня замка в дальнем фоне улицы: хит-тест в экранных координатах (follow и free).
+    onHitCastleTower: (sx, sy) =>
+      activeLocation === 'outdoor' && !transition.active && worldRenderer.hitTestCastleTower(sx, sy, viewport, camera),
+    onTapCastleTower: () => {
+      if (activeLocation !== 'outdoor' || transition.active) return;
+      // Клик/тап по башне → телепорт в холл замка (через ту же дымку, что и двери).
+      performDoorTransfer(selectedPony, { target: CASTLE_TOWER.target }, false);
+    },
 
     onHitUI: (sx, sy) => {
       const btn = uiRenderer.hitTest(sx, sy);
@@ -1365,7 +1395,7 @@ function bootstrap() {
         selectPony(target, true);
       } else if (btn.action === 'exit') {
         if (activeLocation !== 'outdoor' && !transition.active) {
-          performDoorTransfer(selectedPony, { target: 'outdoor' }, false);
+          performDoorTransfer(selectedPony, { target: getExitTarget(activeLocation) }, false);
         }
       } else if (btn.action === 'time') {
         worldRenderer.cycleTimeOfDay();
@@ -1761,8 +1791,8 @@ function bootstrap() {
       ambient.renderForeground(ctx, elapsed, night, sunset, viewLeft, viewRight);
       worldRenderer.renderForegroundGrass(ctx, elapsed, viewLeft, viewRight, camera.y + viewport.worldVisBottom + 8);
     } else {
-      // Внутри одного из 5 уютных домиков!
-      const room = INTERIORS[activeLocation];
+      // Внутри домика или комнаты замка!
+      const room = getRoom(activeLocation) || INTERIORS.fluttershy;
       viewport.applyTransform(camera.x, camera.y);
       interiorRenderer.renderRoom(
         ctx,
@@ -1842,6 +1872,9 @@ function bootstrap() {
     platforms,
     interiorPlatforms,
     INTERIORS,
+    CASTLE_ROOMS,
+    CASTLE_TOWER,
+    getCastleTowerRect: () => worldRenderer.getCastleTowerRect(viewport, camera),
     OUTDOOR_DOORS,
     WORLD_PROPS,
     worldRenderer,

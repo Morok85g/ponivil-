@@ -1,5 +1,6 @@
 import { DESIGN_WIDTH, INTERIOR_WIDTH, WORLD_WIDTH, ZONE_COUNT } from '../config/constants.js';
 import { OUTDOOR_DOORS } from '../config/world.js';
+import { CASTLE_ROOMS } from '../config/castle.js';
 
 /**
  * Детский иконочный интерфейс (HUD) — Бета 3 (вертикальный телефон + горизонтальный планшет, улица + домики!).
@@ -352,6 +353,8 @@ export class UIRenderer {
       } else if (p.location !== 'outdoor') {
         const door = OUTDOOR_DOORS.find((d) => d.target === p.location);
         if (door) worldX = door.x;
+        // Пони в замке на мини-карте улицы отмечается у порога замка.
+        else if (CASTLE_ROOMS[p.location]?.exitSpawnOutdoor) worldX = CASTLE_ROOMS[p.location].exitSpawnOutdoor.x;
       }
       const px = x0 + (worldX / roomWidth) * w;
       const isSel = p.id === selectedId;
