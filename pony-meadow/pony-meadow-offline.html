@@ -9947,6 +9947,29 @@ class WorldRenderer {
     this.wellGlow = 1.0;
   }
 
+  // Ручной запуск салюта (кнопка). Дополнительно к авто-таймеру.
+  launchFirework() {
+    const fw = this._fw;
+    if (!fw || reducedMotion()) return;
+    const night = this.getNightFactor();
+    const colors = this._fwColors();
+    // Залпы с обеих сторон от центра.
+    for (const side of [-1, 1]) {
+      const baseX = side < 0 ? 200 + Math.random() * 140 : 940 + Math.random() * 140;
+      const peakY = 130 + Math.random() * 90;
+      const nShells = night > 0.55 ? 2 : 1;
+      for (let i = 0; i < nShells; i++) {
+        fw.queue.push({
+          delay: i * (0.32 + Math.random() * 0.26),
+          x: baseX + (Math.random() - 0.5) * 40,
+          peakY: peakY + (Math.random() - 0.5) * 30,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          count: night > 0.55 ? 44 + Math.floor(Math.random() * 10) : 30 + Math.floor(Math.random() * 8),
+        });
+      }
+    }
+  }
+
   _phaseDist(target) {
     const d = Math.abs((((this.timeOfDay - target + 6) % 4) - 2));
     return d;
@@ -14197,6 +14220,10 @@ class UIRenderer {
     this._drawCircleButton(ctx, rightX, utilY, utilR, 'fullscreen', isFullscreen ? 'exit' : 'enter', '#f3e8ff');
     this.buttons.push({ id: 'fullscreen', action: 'fullscreen', x: rightX, y: utilY, hitR: utilR + 7 });
 
+    // Кнопка ручного запуска салюта (крупная, понятная ребёнку).
+    this._drawCircleButton(ctx, rightX - utilGap * 3, utilY, utilR, 'fireworks', 'on', '#ffe8f3');
+    this.buttons.push({ id: 'fireworks', action: 'fireworks', x: rightX - utilGap * 3, y: utilY, hitR: utilR + 7 });
+
     // 3. Кнопка выхода из домика обратно на полянку (слева вверху, крупная и понятная!).
     if (isIndoors) {
       const exR = isNarrow ? 26 : 30;
@@ -14557,6 +14584,25 @@ class UIRenderer {
       ctx.beginPath(); ctx.arc(0, 9.5, 3.2, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#ff69a8';
       ctx.beginPath(); ctx.arc(0, -10.5, 3.4, 0, Math.PI * 2); ctx.fill();
+    } else if (type === 'fireworks') {
+      // Ракета и искры фейерверка!
+      ctx.fillStyle = '#ff5e7e';
+      ctx.beginPath();
+      ctx.moveTo(0, 6); ctx.lineTo(-3.5, 12); ctx.lineTo(3.5, 12);
+      ctx.closePath();
+      ctx.fill();
+      const sparkCols = ['#ffd166', '#7bf1a8', '#6ec6ff', '#c792ea', '#ff9f68'];
+      ctx.lineWidth = 2.2;
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        ctx.strokeStyle = sparkCols[i % sparkCols.length];
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 4, -2 + Math.sin(a) * 4);
+        ctx.lineTo(Math.cos(a) * 9.5, -2 + Math.sin(a) * 9.5);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(0, -2, 2.6, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
   }
@@ -31055,6 +31101,9 @@ function bootstrap() {
         sound.toggleMute();
       } else if (btn.action === 'fullscreen') {
         toggleFullscreen();
+      } else if (btn.action === 'fireworks') {
+        worldRenderer.launchFirework();
+        sound.playMagic(900);
       } else if (btn.action === 'magic') {
         if (!transition.active) {
           if (selectedPony.ride) {

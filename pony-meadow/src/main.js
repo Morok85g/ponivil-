@@ -1326,6 +1326,9 @@ function bootstrap() {
         sound.toggleMute();
       } else if (btn.action === 'fullscreen') {
         toggleFullscreen();
+      } else if (btn.action === 'fireworks') {
+        worldRenderer.launchFirework();
+        sound.playMagic(900);
       } else if (btn.action === 'magic') {
         if (!transition.active) {
           if (selectedPony.ride) {

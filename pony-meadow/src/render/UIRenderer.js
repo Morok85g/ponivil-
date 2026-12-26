@@ -142,6 +142,10 @@ export class UIRenderer {
     this._drawCircleButton(ctx, rightX, utilY, utilR, 'fullscreen', isFullscreen ? 'exit' : 'enter', '#f3e8ff');
     this.buttons.push({ id: 'fullscreen', action: 'fullscreen', x: rightX, y: utilY, hitR: utilR + 7 });
 
+    // Кнопка ручного запуска салюта (крупная, понятная ребёнку).
+    this._drawCircleButton(ctx, rightX - utilGap * 3, utilY, utilR, 'fireworks', 'on', '#ffe8f3');
+    this.buttons.push({ id: 'fireworks', action: 'fireworks', x: rightX - utilGap * 3, y: utilY, hitR: utilR + 7 });
+
     // 3. Кнопка выхода из домика обратно на полянку (слева вверху, крупная и понятная!).
     if (isIndoors) {
       const exR = isNarrow ? 26 : 30;
@@ -502,6 +506,25 @@ export class UIRenderer {
       ctx.beginPath(); ctx.arc(0, 9.5, 3.2, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#ff69a8';
       ctx.beginPath(); ctx.arc(0, -10.5, 3.4, 0, Math.PI * 2); ctx.fill();
+    } else if (type === 'fireworks') {
+      // Ракета и искры фейерверка!
+      ctx.fillStyle = '#ff5e7e';
+      ctx.beginPath();
+      ctx.moveTo(0, 6); ctx.lineTo(-3.5, 12); ctx.lineTo(3.5, 12);
+      ctx.closePath();
+      ctx.fill();
+      const sparkCols = ['#ffd166', '#7bf1a8', '#6ec6ff', '#c792ea', '#ff9f68'];
+      ctx.lineWidth = 2.2;
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        ctx.strokeStyle = sparkCols[i % sparkCols.length];
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 4, -2 + Math.sin(a) * 4);
+        ctx.lineTo(Math.cos(a) * 9.5, -2 + Math.sin(a) * 9.5);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(0, -2, 2.6, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
   }

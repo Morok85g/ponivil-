@@ -229,6 +229,29 @@ export class WorldRenderer {
     this.wellGlow = 1.0;
   }
 
+  // Ручной запуск салюта (кнопка). Дополнительно к авто-таймеру.
+  launchFirework() {
+    const fw = this._fw;
+    if (!fw || reducedMotion()) return;
+    const night = this.getNightFactor();
+    const colors = this._fwColors();
+    // Залпы с обеих сторон от центра.
+    for (const side of [-1, 1]) {
+      const baseX = side < 0 ? 200 + Math.random() * 140 : 940 + Math.random() * 140;
+      const peakY = 130 + Math.random() * 90;
+      const nShells = night > 0.55 ? 2 : 1;
+      for (let i = 0; i < nShells; i++) {
+        fw.queue.push({
+          delay: i * (0.32 + Math.random() * 0.26),
+          x: baseX + (Math.random() - 0.5) * 40,
+          peakY: peakY + (Math.random() - 0.5) * 30,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          count: night > 0.55 ? 44 + Math.floor(Math.random() * 10) : 30 + Math.floor(Math.random() * 8),
+        });
+      }
+    }
+  }
+
   _phaseDist(target) {
     const d = Math.abs((((this.timeOfDay - target + 6) % 4) - 2));
     return d;
