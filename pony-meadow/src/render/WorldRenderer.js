@@ -154,6 +154,15 @@ export class WorldRenderer {
     this._groundDepthGradKey = '';
     this._hazeGrad = null;
     this._hazeGradKey = '';
+    // Салют: динамическое состояние, без кэша.
+    this._fw = {
+      next: 7 + Math.random() * 5,
+      queue: [],
+      rockets: [],
+      particles: [],
+      smoke: [],
+      flashes: [],
+    };
   }
 
   /** Единый угол качания качелей — используется и для рамы, и для сидящей на них пони! */
@@ -271,6 +280,256 @@ export class WorldRenderer {
     }
     // Ночью тени мягче и слабее — общий коэффициент для всей сцены.
     setSceneNight(this.getNightFactor());
+    this._updateFireworks(dt);
+  }
+
+  // ---- Салют ----
+  _fwColors() {
+    return ['#ff5e7e', '#ffd166', '#7bf1a8', '#6ec6ff', '#c792ea', '#ff9f68', '#ffffff', '#ff85c2'];
+  }
+
+  _scheduleFirework(night) {
+    const fw = this._fw;
+    if (reducedMotion()) return;
+    const colors = this._fwColors();
+    const nShells = night > 0.55 ? 3 + (Math.random() < 0.5 ? 1 : 0) : (night > 0.2 ? 2 : 1);
+    // Запуски по бокам неба, чтобы не перекрывать замок по центру.
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const baseX = side < 0 ? 200 + Math.random() * 140 : 940 + Math.random() * 140;
+    const peakY = 130 + Math.random() * 90;
+    for (let i = 0; i < nShells; i++) {
+      fw.queue.push({
+        delay: i * (0.42 + Math.random() * 0.32),
+        x: baseX + (Math.random() - 0.5) * 40,
+        peakY: peakY + (Math.random() - 0.5) * 30,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        count: night > 0.55 ? 48 + Math.floor(Math.random() * 12) : 32 + Math.floor(Math.random() * 8),
+      });
+    }
+  }
+
+  _makeRocket(q) {
+    return {
+      x: q.x,
+      y: 520 + Math.random() * 10,
+      px: q.x,
+      py: 520 + Math.random() * 10,
+      vx: (Math.random() - 0.5) * 16,
+      vy: -300 - Math.random() * 70,
+      age: 0,
+      life: 1.6,
+      color: q.color,
+      peakY: q.peakY,
+      count: q.count,
+    };
+  }
+
+  _explodeRocket(r, night) {
+    const fw = this._fw;
+    const count = r.count;
+    for (let k = 0; k < count; k++) {
+      const a = (k / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+      const sp = 120 + Math.random() * 180;
+      fw.particles.push({
+        x: r.x,
+        y: r.y,
+        px: r.x,
+        py: r.y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - 40,
+        age: 0,
+        life: 1.6 + Math.random() * 0.9,
+        color: r.color,
+        size: 2.0 + Math.random() * 1.6,
+      });
+    }
+    // Дымка после взрыва.
+    for (let k = 0; k < 8; k++) {
+      fw.smoke.push({
+        x: r.x,
+        y: r.y,
+        vx: (Math.random() - 0.5) * 50,
+        vy: (Math.random() - 0.5) * 50,
+        age: 0,
+        life: 1.3 + Math.random() * 0.8,
+        size: 12 + Math.random() * 10,
+      });
+    }
+    // Вспышка.
+    fw.flashes.push({ x: r.x, y: r.y, age: 0, life: 1.0 + Math.random() * 0.4, color: r.color, radius: 52 + Math.random() * 20 });
+  }
+
+  _updateFireworks(dt) {
+    const fw = this._fw;
+    const night = this.getNightFactor();
+    if (reducedMotion()) {
+      // Не запускаем и не обновляем, но очищаем.
+      fw.queue.length = 0;
+      fw.rockets.length = 0;
+      fw.particles.length = 0;
+      fw.smoke.length = 0;
+      fw.flashes.length = 0;
+      return;
+    }
+    // Запуск по таймеру.
+    fw.next -= dt;
+    if (fw.next <= 0) {
+      this._scheduleFirework(night);
+      const scale = 1.0 + (1 - night) * 0.6;
+      fw.next = (8 + Math.random() * 7) * scale;
+    }
+    // Очередь.
+    for (let i = fw.queue.length - 1; i >= 0; i--) {
+      const q = fw.queue[i];
+      q.delay -= dt;
+      if (q.delay <= 0) {
+        fw.rockets.push(this._makeRocket(q));
+        // swap-pop
+        fw.queue[i] = fw.queue[fw.queue.length - 1];
+        fw.queue.pop();
+      }
+    }
+    // Ракеты.
+    const g = 180;
+    for (let i = fw.rockets.length - 1; i >= 0; i--) {
+      const r = fw.rockets[i];
+      r.px = r.x; r.py = r.y;
+      r.x += r.vx * dt;
+      r.y += r.vy * dt;
+      r.vy += g * dt;
+      r.age += dt;
+      // дымный след
+      fw.smoke.push({ x: r.x, y: r.y, vx: (Math.random() - 0.5) * 8, vy: 10 + Math.random() * 8, age: 0, life: 0.7 + Math.random() * 0.4, size: 2.5 + Math.random() * 2 });
+      if (r.vy >= 0 || r.y <= r.peakY || r.age >= r.life) {
+        this._explodeRocket(r, night);
+        fw.rockets[i] = fw.rockets[fw.rockets.length - 1];
+        fw.rockets.pop();
+      }
+    }
+    // Частицы.
+    const drag = Math.pow(0.95, dt * 60);
+    for (let i = fw.particles.length - 1; i >= 0; i--) {
+      const p = fw.particles[i];
+      p.px = p.x; p.py = p.y;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= drag;
+      p.vy = p.vy * drag + 40 * dt;
+      p.age += dt;
+      if (p.age >= p.life) {
+        fw.particles[i] = fw.particles[fw.particles.length - 1];
+        fw.particles.pop();
+      }
+    }
+    // Дым.
+    for (let i = fw.smoke.length - 1; i >= 0; i--) {
+      const s = fw.smoke[i];
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.vx *= 0.98;
+      s.vy *= 0.98;
+      s.age += dt;
+      if (s.age >= s.life) {
+        fw.smoke[i] = fw.smoke[fw.smoke.length - 1];
+        fw.smoke.pop();
+      }
+    }
+    // Вспышки.
+    for (let i = fw.flashes.length - 1; i >= 0; i--) {
+      const fl = fw.flashes[i];
+      fl.age += dt;
+      if (fl.age >= fl.life) {
+        fw.flashes[i] = fw.flashes[fw.flashes.length - 1];
+        fw.flashes.pop();
+      }
+    }
+    // Ограничения, чтобы не разрасталось.
+    if (fw.smoke.length > 400) fw.smoke.length = 400;
+    if (fw.particles.length > 600) fw.particles.length = 600;
+    if (fw.flashes.length > 20) fw.flashes.length = 20;
+  }
+
+  _drawFireworks(ctx, night) {
+    const fw = this._fw;
+    if (reducedMotion()) return;
+    // Дым.
+    ctx.save();
+    for (let i = 0; i < fw.smoke.length; i++) {
+      const s = fw.smoke[i];
+      const t = s.age / s.life;
+      const a = (1 - t) * 0.35;
+      if (a <= 0) continue;
+      ctx.globalAlpha = a;
+      ctx.fillStyle = 'rgba(200, 205, 220, 1)';
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.size * (1 + t * 0.9), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Вспышки.
+    for (let i = 0; i < fw.flashes.length; i++) {
+      const fl = fw.flashes[i];
+      const t = fl.age / fl.life;
+      const a = (1 - t) * (0.95 + night * 0.05);
+      if (a <= 0) continue;
+      const rad = fl.radius * (1 + t * 1.6);
+      const grad = ctx.createRadialGradient(fl.x, fl.y, 0, fl.x, fl.y, rad);
+      grad.addColorStop(0, colorAlpha('#ffffff', a));
+      grad.addColorStop(0.35, colorAlpha(fl.color, a * 0.8));
+      grad.addColorStop(1, colorAlpha(fl.color, 0));
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(fl.x, fl.y, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Ракеты.
+    ctx.lineCap = 'round';
+    for (let i = 0; i < fw.rockets.length; i++) {
+      const r = fw.rockets[i];
+      const t = r.age / r.life;
+      const a = 1 - t * 0.4;
+      ctx.globalAlpha = a * (0.7 + night * 0.3);
+      ctx.strokeStyle = r.color;
+      ctx.lineWidth = 2.6;
+      ctx.shadowColor = r.color;
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.moveTo(r.px, r.py);
+      ctx.lineTo(r.x, r.y);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Частицы (свечение).
+    const baseAlpha = 0.75 + night * 0.2;
+    for (let i = 0; i < fw.particles.length; i++) {
+      const p = fw.particles[i];
+      const t = p.age / p.life;
+      const a = Math.pow(1 - t, 1.4) * baseAlpha;
+      if (a <= 0.02) continue;
+      ctx.globalAlpha = a;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 10;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      // штрих-след
+      ctx.shadowBlur = 0;
+      ctx.globalAlpha = a * 0.7;
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = p.size * 1.1;
+      ctx.beginPath();
+      ctx.moveTo(p.px, p.py);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
+    ctx.restore();
   }
 
   renderBackground(ctx, viewport, camera, elapsed) {
@@ -377,6 +636,10 @@ export class WorldRenderer {
     }
     ctx.fillStyle = this._hazeGrad;
     ctx.fillRect(b.left - 120, 430, b.width + 240, 130);
+
+    // Салют поверх неба и облаков, за персонажами/UI.
+    this._drawFireworks(ctx, night);
+
     ctx.restore();
 
     // === Мировое пространство (камера смещена на -camX) ===
