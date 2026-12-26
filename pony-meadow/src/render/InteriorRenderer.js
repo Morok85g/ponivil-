@@ -917,72 +917,153 @@ export class InteriorRenderer {
     const wallTop = lerpColor(room.wallTop, '#564f78', night * 0.45);
     const wallBot = lerpColor(room.wallBot, '#433c61', night * 0.45);
     const ceilTop = lerpColor(room.ceilingTop || room.wallBot, '#3f3859', night * 0.5);
-    // Фон.
+    c.clearRect(0, 0, 1280, floorY - y0 + 100);
+
+    // Фон стены.
     c.fillStyle = lerpColor(room.wallBot, '#3a3556', night * 0.5);
     c.fillRect(0, y0, 1280, floorY - y0);
-    // Свод.
-    const vaultBottom = ceilY + 70;
+
+    // Свод: глубокий арочный потолок.
+    const vaultBottom = ceilY + 78;
     const vg = c.createLinearGradient(0, y0, 0, vaultBottom);
     vg.addColorStop(0, ceilTop);
+    vg.addColorStop(0.45, lerpColor(ceilTop, wallTop, 0.5));
     vg.addColorStop(1, wallTop);
     c.fillStyle = vg;
     c.fillRect(0, y0, 1280, vaultBottom - y0);
+
     c.fillStyle = wallTop;
     c.beginPath();
     c.moveTo(0, vaultBottom);
-    c.quadraticCurveTo(640, ceilY - 62, 1280, vaultBottom);
-    c.lineTo(1280, vaultBottom + 20);
-    c.quadraticCurveTo(640, ceilY - 42, 0, vaultBottom + 20);
+    c.quadraticCurveTo(640, ceilY - 70, 1280, vaultBottom);
+    c.lineTo(1280, vaultBottom + 24);
+    c.quadraticCurveTo(640, ceilY - 48, 0, vaultBottom + 24);
     c.closePath();
     c.fill();
-    // Рёбра свода.
+
+    // Тень под сводом.
+    const shadow = c.createLinearGradient(0, vaultBottom - 8, 0, vaultBottom + 36);
+    shadow.addColorStop(0, 'rgba(0,0,0,0.28)');
+    shadow.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = shadow;
+    c.fillRect(0, vaultBottom - 8, 1280, 44);
+
+    // Блик на своде (сверху).
+    const shine = c.createLinearGradient(0, y0, 0, vaultBottom);
+    shine.addColorStop(0, 'rgba(255,255,255,0.10)');
+    shine.addColorStop(0.35, 'rgba(255,255,255,0)');
+    c.fillStyle = shine;
+    c.fillRect(0, y0, 1280, vaultBottom - y0);
+
+    // Рёбра свода (главная арка).
     c.strokeStyle = trim;
-    c.lineWidth = 10;
+    c.lineWidth = 11;
     c.beginPath();
-    c.moveTo(0, vaultBottom - 12);
-    c.quadraticCurveTo(640, ceilY - 74, 1280, vaultBottom - 12);
+    c.moveTo(0, vaultBottom - 10);
+    c.quadraticCurveTo(640, ceilY - 82, 1280, vaultBottom - 10);
     c.stroke();
     c.strokeStyle = gold;
-    c.lineWidth = 3.5;
+    c.lineWidth = 4;
     c.beginPath();
-    c.moveTo(0, vaultBottom - 24);
-    c.quadraticCurveTo(640, ceilY - 86, 1280, vaultBottom - 24);
+    c.moveTo(0, vaultBottom - 22);
+    c.quadraticCurveTo(640, ceilY - 94, 1280, vaultBottom - 22);
     c.stroke();
+
+    // Боковые рёбра (арки) для глубины.
+    c.strokeStyle = lerpColor(trim, '#4a3a55', 0.3);
+    c.lineWidth = 6;
+    for (const [sx, ex, apex] of [[0, 640, ceilY - 50], [640, 1280, ceilY - 50]]) {
+      c.beginPath();
+      c.moveTo(sx, vaultBottom - 6);
+      c.quadraticCurveTo((sx + ex) / 2, apex, ex, vaultBottom - 6);
+      c.stroke();
+    }
+
+    // Вертикальные рёбра свода.
     c.strokeStyle = lerpColor(room.trimColor || '#b88a54', '#4a3a55', night * 0.4);
     c.lineWidth = 5;
     for (const bx of [190, 430, 750, 960, 1130]) {
       c.beginPath();
-      c.moveTo(bx, ceilY - 22);
-      c.lineTo(bx, vaultBottom - 20);
+      c.moveTo(bx, ceilY - 20);
+      c.lineTo(bx, vaultBottom - 18);
       c.stroke();
+      c.strokeStyle = 'rgba(255,255,255,0.12)';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(bx - 2, ceilY - 20);
+      c.lineTo(bx - 2, vaultBottom - 18);
+      c.stroke();
+      c.strokeStyle = lerpColor(room.trimColor || '#b88a54', '#4a3a55', night * 0.4);
+      c.lineWidth = 5;
     }
+
+    // Замковый камень.
+    const ks = 18;
+    c.fillStyle = gold;
+    c.beginPath();
+    c.moveTo(640, ceilY - 86);
+    c.lineTo(640 - ks, ceilY - 58);
+    c.lineTo(640 + ks, ceilY - 58);
+    c.closePath();
+    c.fill();
+    c.strokeStyle = trim;
+    c.lineWidth = 2.4;
+    c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.25)';
+    c.beginPath();
+    c.moveTo(640, ceilY - 86);
+    c.lineTo(640 - ks / 2, ceilY - 72);
+    c.lineTo(640 + ks / 2, ceilY - 72);
+    c.closePath();
+    c.fill();
+
     // Каменная стена.
-    const wallStart = vaultBottom - 8;
+    const wallStart = vaultBottom - 6;
     const wg = c.createLinearGradient(0, wallStart, 0, floorY);
     wg.addColorStop(0, wallTop);
     wg.addColorStop(1, wallBot);
     c.fillStyle = wg;
     c.fillRect(0, wallStart, 1280, floorY - wallStart);
-    const blockW = 110, blockH = 46;
+
+    // Кладка: блоки с объёмом.
+    const blockW = 112, blockH = 48;
     for (let y = wallStart; y < floorY; y += blockH) {
       const row = Math.floor((y - wallStart) / blockH);
       const off = (row % 2) * (blockW / 2);
       for (let x = -blockW; x < 1280 + blockW; x += blockW) {
         const bx = x + off;
         const by = y;
-        const v = (castleHash(bx * 37 + by * 13) % 100) / 100;
-        const col = mixColor(wallTop, wallBot, 0.35 + v * 0.3);
+        const h = castleHash(bx * 37 + by * 13);
+        const v = (h % 100) / 100;
+        const warm = (h % 2) === 0;
+        const colBase = warm ? mixColor(wallTop, '#d8c8a8', v * 0.18) : mixColor(wallTop, '#a8b8c8', v * 0.18);
+        const col = mixColor(colBase, wallBot, 0.32 + v * 0.28);
         c.fillStyle = col;
         c.fillRect(bx + 2, by + 2, blockW - 4, blockH - 4);
-        c.fillStyle = 'rgba(255,255,255,0.10)';
-        c.fillRect(bx + 2, by + 2, blockW - 4, 3);
-        c.fillStyle = 'rgba(30,24,50,0.16)';
-        c.fillRect(bx + 2, by + blockH - 5, blockW - 4, 3);
+        // Фаска: светлый верхний/левый край.
+        c.fillStyle = 'rgba(255,255,255,0.16)';
+        c.fillRect(bx + 2, by + 2, blockW - 4, 4);
+        c.fillRect(bx + 2, by + 2, 4, blockH - 4);
+        // Тёмный нижний/правый край.
+        c.fillStyle = 'rgba(30,24,50,0.20)';
+        c.fillRect(bx + 2, by + blockH - 6, blockW - 4, 4);
+        c.fillRect(bx + blockW - 6, by + 2, 4, blockH - 4);
+        // Редкие сколы.
+        if (h % 9 === 0) {
+          c.fillStyle = 'rgba(30,24,50,0.14)';
+          c.beginPath();
+          c.moveTo(bx + blockW - 4, by + 2);
+          c.lineTo(bx + blockW - 4, by + 12);
+          c.lineTo(bx + blockW - 14, by + 2);
+          c.closePath();
+          c.fill();
+        }
       }
     }
-    // Швы.
-    c.strokeStyle = 'rgba(60,50,80,0.22)';
-    c.lineWidth = 1.6;
+
+    // Швы (углублённые).
+    c.strokeStyle = 'rgba(40,30,60,0.42)';
+    c.lineWidth = 2.2;
     for (let y = wallStart; y <= floorY; y += blockH) {
       c.beginPath(); c.moveTo(0, y); c.lineTo(1280, y); c.stroke();
     }
@@ -993,27 +1074,80 @@ export class InteriorRenderer {
         c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + blockH); c.stroke();
       }
     }
+
     // Бордюр под сводом.
     c.fillStyle = trim;
     c.fillRect(0, wallStart - 2, 1280, 14);
     c.fillStyle = gold;
     c.fillRect(0, wallStart + 12, 1280, 4);
-    // Пилястры.
-    for (const x of [280, 610, 850]) {
-      c.fillStyle = lerpColor(room.wallTop, '#fff7fb', 0.35);
-      c.strokeStyle = gold;
-      c.lineWidth = 2.5;
+    c.fillStyle = 'rgba(255,255,255,0.18)';
+    c.fillRect(0, wallStart - 2, 1280, 3);
+
+    // Пилоны/колонны (2-4 на комнату).
+    const pylonXs = room.id === 'castle_hall' ? [300, 640, 980] : [320, 640, 960];
+    for (const x of pylonXs) {
+      // База.
+      c.fillStyle = lerpColor(room.wallBot, '#2b2440', night * 0.5);
+      c.fillRect(x - 26, floorY - 30, 52, 30);
+      c.fillStyle = 'rgba(255,255,255,0.14)';
+      c.fillRect(x - 26, floorY - 30, 52, 4);
+      // Ствол.
+      const pg = c.createLinearGradient(x - 18, 0, x + 18, 0);
+      pg.addColorStop(0, lerpColor(room.wallTop, '#564f78', night * 0.45));
+      pg.addColorStop(0.5, lerpColor(room.wallTop, '#ffffff', 0.12));
+      pg.addColorStop(1, lerpColor(room.wallTop, '#564f78', night * 0.45));
+      c.fillStyle = pg;
+      c.fillRect(x - 18, wallStart + 20, 36, floorY - wallStart - 50);
+      // Капитель.
+      c.fillStyle = gold;
+      c.fillRect(x - 30, wallStart + 8, 60, 14);
+      c.fillStyle = 'rgba(255,255,255,0.22)';
+      c.fillRect(x - 30, wallStart + 8, 60, 4);
+      // Поддержка свода.
+      c.strokeStyle = trim;
+      c.lineWidth = 4;
       c.beginPath();
-      c.roundRect(x - 12, wallStart + 18, 24, floorY - wallStart - 18, 10);
-      c.fill();
+      c.moveTo(x, wallStart + 8);
+      c.lineTo(x, ceilY - 6);
       c.stroke();
-      c.fillStyle = trim;
-      c.beginPath();
-      c.roundRect(x - 17, wallStart + 12, 34, 10, 5);
-      c.fill();
-      c.beginPath();
-      c.roundRect(x - 17, floorY - 24, 34, 10, 5);
-      c.fill();
+    }
+
+    // Цоколь/плинтус у основания.
+    c.fillStyle = lerpColor(room.wallBot, '#2b2440', night * 0.55);
+    c.fillRect(0, floorY - 16, 1280, 16);
+    c.fillStyle = 'rgba(255,255,255,0.12)';
+    c.fillRect(0, floorY - 16, 1280, 3);
+    c.fillStyle = 'rgba(0,0,0,0.18)';
+    c.fillRect(0, floorY - 3, 1280, 3);
+
+    // AO: затемнение у пола.
+    const aoGrad = c.createLinearGradient(0, wallStart, 0, floorY);
+    aoGrad.addColorStop(0, 'rgba(0,0,0,0)');
+    aoGrad.addColorStop(0.7, 'rgba(0,0,0,0)');
+    aoGrad.addColorStop(1, 'rgba(0,0,0,0.22)');
+    c.fillStyle = aoGrad;
+    c.fillRect(0, wallStart, 1280, floorY - wallStart);
+
+    // Затемнение в углах.
+    for (const [cx, cy] of [[0, wallStart], [1280, wallStart]]) {
+      const g = c.createRadialGradient(cx, cy, 0, cx, cy, 220);
+      g.addColorStop(0, 'rgba(0,0,0,0.20)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = g;
+      c.fillRect(cx - 220, cy - 220, 440, 440);
+    }
+
+    // Световые пятна от витражей (цветное/тёплое).
+    const winXs = Array.isArray(room.windowXs) ? room.windowXs : [420, 735];
+    const spotAlpha = night < 0.25 ? 0.22 : night < 0.5 ? 0.18 : night < 0.75 ? 0.14 : 0.10;
+    for (const wx of winXs) {
+      const gy = wallStart + 40;
+      const gr = c.createRadialGradient(wx, gy, 30, wx, gy, 200);
+      gr.addColorStop(0, `rgba(255, 220, 140, ${spotAlpha})`);
+      gr.addColorStop(0.5, `rgba(255, 200, 100, ${spotAlpha * 0.5})`);
+      gr.addColorStop(1, 'rgba(255, 200, 100, 0)');
+      c.fillStyle = gr;
+      c.fillRect(wx - 200, gy - 200, 400, 400);
     }
   }
 
