@@ -105,11 +105,42 @@ export class Viewport {
     this.worldVisBottom = (this.cssHeight - this.worldOffsetY) / this.worldScale;
   }
 
+  /**
+   * Начало кадра: сбрасывает трансформацию в identity, очищает весь backing-store
+   * (включая самые нижние строки) и заливает его базовым цветом неба.
+   * Заодно синхронизирует размер буфера с текущим CSS-размером и DPR
+   * (адресная строка, поворот, смена монитора), чтобы канвас не растягивался CSS-ом.
+   */
+  beginFrame(clearColor = '#7edcf2') {
+    const rect = this.canvas.getBoundingClientRect();
+    const cssW = Math.max(1, rect.width || window.innerWidth || DESIGN_WIDTH);
+    const cssH = Math.max(1, rect.height || window.innerHeight || DESIGN_HEIGHT);
+    const dpr = Math.min(MAX_DPR, window.devicePixelRatio || 1);
+    const pixelW = Math.max(1, Math.round(cssW * dpr));
+    const pixelH = Math.max(1, Math.round(cssH * dpr));
+    if (
+      this.canvas.width !== pixelW ||
+      this.canvas.height !== pixelH ||
+      this.cssWidth !== cssW ||
+      this.cssHeight !== cssH ||
+      this.dpr !== dpr
+    ) {
+      this.resize();
+    }
+    const ctx = this.ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.fillStyle = clearColor;
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+  }
+
   /** Пересчитывает размер буфера Canvas и матрицу масштабирования. */
   resize() {
     const rect = this.canvas.getBoundingClientRect();
-    const w = Math.max(1, Math.round(rect.width || window.innerWidth));
-    const h = Math.max(1, Math.round(rect.height || window.innerHeight));
+    const w = Math.max(1, rect.width || window.innerWidth);
+    const h = Math.max(1, rect.height || window.innerHeight);
     const dpr = Math.min(MAX_DPR, window.devicePixelRatio || 1);
 
     this.cssWidth = w;
@@ -117,8 +148,8 @@ export class Viewport {
     this.dpr = dpr;
     this.isPortrait = h > w * 1.02;
 
-    const pixelW = Math.round(w * dpr);
-    const pixelH = Math.round(h * dpr);
+    const pixelW = Math.max(1, Math.round(w * dpr));
+    const pixelH = Math.max(1, Math.round(h * dpr));
     if (this.canvas.width !== pixelW || this.canvas.height !== pixelH) {
       this.canvas.width = pixelW;
       this.canvas.height = pixelH;

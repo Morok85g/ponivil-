@@ -684,6 +684,18 @@ export class WorldRenderer {
     ctx.restore();
   }
 
+  /** Вертикальная привязка дальнего плана к линии горизонта (528) с ослабленным zoom < 1. */
+  _adjustFarY(y, zoom) {
+    const z = Math.max(0.001, zoom || 1);
+    const factor = Math.max(1, z) / z; // 1 при zoom>=1, 1/zoom при zoom<1
+    return 528 + (y - 528) * factor;
+  }
+
+  _farVerticalScale(zoom) {
+    const z = Math.max(0.001, zoom || 1);
+    return Math.max(1, z) / z;
+  }
+
   renderBackground(ctx, viewport, camera, elapsed) {
     const pal = this.getPalette();
     const morning = this.getMorningFactor();
@@ -717,7 +729,8 @@ export class WorldRenderer {
       this._skyGradKey = skyKey;
     }
     ctx.fillStyle = this._skyGrad;
-    ctx.fillRect(b.left - 120, b.top - 120, b.width + 240, GROUND_Z_MIN - b.top + 240);
+    const skyBottom = Math.max(GROUND_Z_MIN + 240, b.bottom + 240);
+    ctx.fillRect(b.left - 120, b.top - 120, b.width + 240, skyBottom - (b.top - 120));
 
     // Нежное золотисто-розовое утреннее сияние у горизонта!
     if (morning > 0.04) {
@@ -746,22 +759,25 @@ export class WorldRenderer {
       }
     }
 
+    const fs = this._farVerticalScale(viewport.zoom); // единый масштаб дальнего плана
     // 3. Солнце / восходящее утреннее солнышко / полумесяц.
     const celBaseX = viewport.isPortrait ? 510 : 250;
-    const celBaseY = (viewport.isPortrait ? Math.max(b.top + 195, 18) : 118) + morning * 46;
+    const baseTop = -viewport.offsetY / Math.max(0.001, viewport.scale);
+    const celBaseYRaw = (viewport.isPortrait ? Math.max(baseTop + 195, 18) : 118) + morning * 46;
+    const celBaseY = this._adjustFarY(celBaseYRaw, viewport.zoom);
     const celX = celBaseX - (camX - 4480) * 0.018 + morning * 90;
-    this._drawCelestial(ctx, celX, celBaseY, night, Math.max(sunset, morning * 0.62), elapsed);
+    this._drawCelestial(ctx, celX, celBaseY, night, Math.max(sunset, morning * 0.62), elapsed, viewport.zoom);
 
     // 4. Нежная пастельная радуга (особенно свежая утром и днём!).
     const rbAlpha = Math.max(0.06, 0.38 - night * 0.32 + sunset * 0.08 + morning * 0.14);
-    this._drawRainbow(ctx, 790 - (camX - 4480) * 0.032, 498, 465, rbAlpha);
+    this._drawRainbow(ctx, 790 - (camX - 4480) * 0.032, this._adjustFarY(498, viewport.zoom), 465, rbAlpha, viewport.zoom);
 
     // 5. Далёкие заснеженные горы и замок Кантерлот.
-    this._drawMountainsAndCanterlot(ctx, pal, night, camX * 0.024, b);
+    this._drawMountainsAndCanterlot(ctx, pal, night, camX * 0.024, b, viewport.zoom);
 
     // 5б. Высокие перистые облака и мягкая гряда облаков у горизонта — глубина неба.
-    this._drawHighClouds(ctx, b, camX, pal, elapsed);
-    this._drawDistantCloudBanks(ctx, b, camX, pal, elapsed);
+    this._drawHighClouds(ctx, b, camX, pal, elapsed, viewport.zoom);
+    this._drawDistantCloudBanks(ctx, b, camX, pal, elapsed, viewport.zoom);
 
     // 6. Плывущие облака-завитки (широкий цикл 2700 px под zoom = 0.54!).
     // При prefers-reduced-motion облака стоят на месте.
@@ -770,7 +786,7 @@ export class WorldRenderer {
       if (cl.y < b.top - 100) continue;
       const span = 2700;
       const cx = ((((cl.x + cloudElapsed * cl.speed - camX * 0.14 + 680) % span) + span) % span) - 680;
-      this._drawSwirlCloud(ctx, cx, cl.y, cl.s, pal.cloudFill, pal.cloudShade, night);
+      this._drawSwirlCloud(ctx, cx, this._adjustFarY(cl.y, viewport.zoom), cl.s * fs, pal.cloudFill, pal.cloudShade, night);
     }
 
     // 7. Дальние и средние холмы Понивилля (с лесной грядой и домиками).
@@ -794,15 +810,19 @@ export class WorldRenderer {
 
     ctx.restore();
 
-    // === Мировое пространство (камера смещена на -camX) ===
+    // === Мировое пространство (камера смещена на -camX, -camera.y) ===
     ctx.save();
-    ctx.translate(-camX, 0);
+    ctx.translate(-camX, -camera.y);
+
+    // Нижняя граница в мировых координатах (с учётом camera.y!) + запас 240 px,
+    // чтобы земля/трава всегда перекрывали нижний край экрана при любом зуме и панораме.
+    const bottomWorld = camera.y + b.bottom + 240;
 
     // 8. Глубокая 2.5D-полянка 9 биомов + дорожка + брусчатка Понивилля!
-    this._drawMeadowGround(ctx, pal, night, viewLeft, viewRight, b.bottom + 240);
+    this._drawMeadowGround(ctx, pal, night, viewLeft, viewRight, bottomWorld);
 
     // 9. Декорации всех 16 богатых зон (густой лес, огромный 2-рядный Понивилль, сакуры, звёздная опушка!).
-    renderSixteenZones(this, ctx, pal, night, elapsed, viewLeft, viewRight, b.bottom + 240);
+    renderSixteenZones(this, ctx, pal, night, elapsed, viewLeft, viewRight, bottomWorld);
 
     // 10. Интерактивные яблони!
     for (const tree of APPLE_TREES) {
@@ -889,13 +909,14 @@ export class WorldRenderer {
     ctx.restore();
   }
 
-  _drawCelestial(ctx, x, y, night, sunset, elapsed) {
-    const r = 42;
+  _drawCelestial(ctx, x, y, night, sunset, elapsed, zoom = 1) {
+    const fs = this._farVerticalScale(zoom);
+    const r = 42 * fs;
     const sunAlpha = Math.max(0, 1 - night * 1.45);
     if (sunAlpha > 0.02) {
       ctx.save();
       ctx.globalAlpha = sunAlpha;
-      const sunY = y + sunset * 78;
+      const sunY = y + sunset * 78 * fs;
       const glow = ctx.createRadialGradient(x, sunY, r * 0.4, x, sunY, r * 2.8);
       glow.addColorStop(0, sunset > 0.3 ? 'rgba(255, 198, 128, 0.72)' : 'rgba(255, 250, 200, 0.78)');
       glow.addColorStop(1, 'rgba(255, 240, 180, 0)');
@@ -913,17 +934,17 @@ export class WorldRenderer {
 
     if (night > 0.15) {
       const mAlpha = (night - 0.15) / 0.85;
-      const mx = x + 28;
-      const my = y + 4;
-      const R = 35;
+      const mx = x + 28 * fs;
+      const my = y + 4 * fs;
+      const R = 35 * fs;
       ctx.save();
       ctx.globalAlpha = mAlpha;
-      const glow = ctx.createRadialGradient(mx, my, 10, mx, my, 102 + Math.sin(elapsed * 2) * 5);
+      const glow = ctx.createRadialGradient(mx, my, 10 * fs, mx, my, (102 + Math.sin(elapsed * 2) * 5) * fs);
       glow.addColorStop(0, 'rgba(232, 238, 255, 0.56)');
       glow.addColorStop(1, 'rgba(180, 200, 255, 0)');
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(mx, my, 108, 0, Math.PI * 2);
+      ctx.arc(mx, my, 108 * fs, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = '#fff9d6';
@@ -936,36 +957,47 @@ export class WorldRenderer {
     }
   }
 
-  _drawRainbow(ctx, cx, cy, r, alpha) {
+  _drawRainbow(ctx, cx, cy, r, alpha, zoom = 1) {
+    const fs = this._farVerticalScale(zoom);
+    const R = r * fs;
+    const band = 9.2 * fs;
     const colors = ['#ff6b78', '#ffad52', '#fff066', '#6be07d', '#5ec8ff', '#a87dff'];
     // Мягкое свечение вокруг радуги.
     ctx.save();
     ctx.globalAlpha = alpha * 0.22;
-    ctx.lineWidth = 26;
+    ctx.lineWidth = 26 * fs;
     ctx.lineCap = 'round';
     for (let i = 0; i < colors.length; i++) {
       ctx.strokeStyle = colors[i];
       ctx.beginPath();
-      ctx.arc(cx, cy, r - i * 9.2, Math.PI * 1.07, Math.PI * 1.93);
+      ctx.arc(cx, cy, R - i * band, Math.PI * 1.07, Math.PI * 1.93);
       ctx.stroke();
     }
     ctx.restore();
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.lineWidth = 10;
+    ctx.lineWidth = 10 * fs;
     ctx.lineCap = 'round';
     for (let i = 0; i < colors.length; i++) {
       ctx.strokeStyle = colors[i];
       ctx.beginPath();
-      ctx.arc(cx, cy, r - i * 9.2, Math.PI * 1.07, Math.PI * 1.93);
+      ctx.arc(cx, cy, R - i * band, Math.PI * 1.07, Math.PI * 1.93);
       ctx.stroke();
     }
     ctx.restore();
   }
 
-  _drawMountainsAndCanterlot(ctx, pal, night, px, b) {
+  _drawMountainsAndCanterlot(ctx, pal, night, px, b, zoom = 1) {
     const cache = this._getMountainBackdropCache(pal, night);
-    ctx.drawImage(cache.canvas, -px, 0);
+    const fs = this._farVerticalScale(zoom); // единый коэффициент для X и Y
+    const MW = cache.canvas.width;
+    const MH = cache.canvas.height;
+    const width = MW * fs;
+    const height = MH * fs;
+    // Вертикальная привязка к горизонту: при zoom<1 сдвигаем весь блок вверх (трансляция),
+    // размер масштабируется равномерно по обеим осям (без растяжения).
+    const topY = 528 - 528 * fs;
+    ctx.drawImage(cache.canvas, -px, topY, width, height);
   }
 
   _getMountainBackdropCache(pal, night) {
@@ -1445,7 +1477,8 @@ export class WorldRenderer {
   }
 
   /** Высокие перистые облака — самый дальний небесный план (лёгкий параллакс и очень медленный дрейф). */
-  _drawHighClouds(ctx, b, camX, pal, elapsed = 0) {
+  _drawHighClouds(ctx, b, camX, pal, elapsed = 0, zoom = 1) {
+    const fs = this._farVerticalScale(zoom);
     const px = camX * 0.055;
     const span = 2600;
     const drift = reducedMotion() ? 0 : (elapsed * 1.5) % span;
@@ -1457,26 +1490,30 @@ export class WorldRenderer {
       [260, -128, 180, 12], [820, -84, 150, 10], [1320, -156, 200, 13], [1760, -102, 140, 10],
     ]) {
       const x = ((((wx - px + drift + 300) % span) + span) % span) - 300;
-      if (x + w < b.left - 60 || x - w > b.right + 60) continue;
+      if (x + w * fs < b.left - 60 || x - w * fs > b.right + 60) continue;
+      const y = this._adjustFarY(wy, zoom);
+      const W = w * fs;
+      const H = h * fs;
       ctx.beginPath();
-      ctx.ellipse(x, wy, w * 0.5, h * 0.5, 0, 0, Math.PI * 2);
-      ctx.ellipse(x - w * 0.26, wy + 3, w * 0.3, h * 0.38, 0, 0, Math.PI * 2);
-      ctx.ellipse(x + w * 0.3, wy + 2, w * 0.3, h * 0.4, 0, 0, Math.PI * 2);
+      ctx.ellipse(x, y, W * 0.5, H * 0.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(x - W * 0.26, y + 3 * fs, W * 0.3, H * 0.38, 0, 0, Math.PI * 2);
+      ctx.ellipse(x + W * 0.3, y + 2 * fs, W * 0.3, H * 0.4, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
   }
 
   /** Далёкая мягкая гряда облаков у горизонта (лёгкий параллакс и медленный дрейф). */
-  _drawDistantCloudBanks(ctx, b, camX, pal, elapsed = 0) {
+  _drawDistantCloudBanks(ctx, b, camX, pal, elapsed = 0, zoom = 1) {
+    const fs = this._farVerticalScale(zoom);
     const px = camX * 0.06;
     const period = 2100;
     const drift = reducedMotion() ? 0 : (elapsed * 1.1) % period;
     const banks = [
-      { x: 120, y: 420, w: 330, h: 34 },
-      { x: 760, y: 446, w: 400, h: 40 },
-      { x: 1420, y: 410, w: 300, h: 30 },
-      { x: 1880, y: 438, w: 280, h: 32 },
+      { x: 120, y: this._adjustFarY(420, zoom), w: 330, h: 34 },
+      { x: 760, y: this._adjustFarY(446, zoom), w: 400, h: 40 },
+      { x: 1420, y: this._adjustFarY(410, zoom), w: 300, h: 30 },
+      { x: 1880, y: this._adjustFarY(438, zoom), w: 280, h: 32 },
     ];
     const puffs = [
       [-0.28, -6, 0.44, 0.9], [0.06, -12, 0.5, 1.15], [0.34, -4, 0.34, 0.8], [-0.6, 2, 0.26, 0.6], [0.62, 2, 0.24, 0.58],
@@ -1488,19 +1525,21 @@ export class WorldRenderer {
       for (let i = 0; i < banks.length; i++) {
         const bank = banks[i];
         const x = tile * period + bank.x - px + drift;
-        if (x + bank.w < b.left - 100 || x - bank.w > b.right + 100) continue;
+        const W = bank.w * fs;
+        const H = bank.h * fs;
+        if (x + W < b.left - 100 || x - W > b.right + 100) continue;
         ctx.fillStyle = pal.cloudFill;
         ctx.globalAlpha = 0.5;
         ctx.beginPath();
-        ctx.ellipse(x, bank.y + 6, bank.w * 0.5, bank.h * 0.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(x, bank.y + 6 * fs, W * 0.5, H * 0.5, 0, 0, Math.PI * 2);
         for (const [dx, dy, ww, hh] of puffs) {
-          ctx.ellipse(x + bank.w * dx, bank.y + dy, bank.w * ww * 0.5, bank.h * hh * 0.55, 0, 0, Math.PI * 2);
+          ctx.ellipse(x + W * dx, bank.y + dy * fs, W * ww * 0.5, H * hh * 0.55, 0, 0, Math.PI * 2);
         }
         ctx.fill();
         ctx.fillStyle = pal.cloudShade;
         ctx.globalAlpha = 0.3;
         ctx.beginPath();
-        ctx.ellipse(x, bank.y + bank.h * 0.34, bank.w * 0.44, bank.h * 0.3, 0, 0, Math.PI * 2);
+        ctx.ellipse(x, bank.y + H * 0.34, W * 0.44, H * 0.3, 0, 0, Math.PI * 2);
         ctx.fill();
       }
     }

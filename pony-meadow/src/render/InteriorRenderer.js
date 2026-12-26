@@ -51,8 +51,8 @@ export class InteriorRenderer {
   }
 
   renderRoom(ctx, interior, viewport, camera, pal, night, elapsed) {
-    const bTop = viewport.worldVisTop - 80;
-    const bBot = viewport.worldVisBottom + 90;
+    const bTop = camera.y + viewport.worldVisTop - 80;
+    const bBot = camera.y + viewport.worldVisBottom + 90;
     const bLeft = camera.x + viewport.worldVisLeft - 80;
     const bRight = camera.x + viewport.worldVisRight + 80;
     const floorY = INTERIOR_Z_MIN - 14;

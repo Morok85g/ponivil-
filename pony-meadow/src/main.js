@@ -120,6 +120,19 @@ function bootstrap() {
   camera.setWorldWidth(WORLD_WIDTH);
   camera.snapTo(selectedPony, viewport);
 
+  window.__ponyFreeView = (v) => {
+    camera.free = !!v;
+    camera.freeTargetX = camera.x;
+    camera.freeTargetY = camera.y;
+    camera.clearZoomAnchor();
+  };
+  window.__deselectPony = () => {
+    camera.free = true;
+    camera.freeTargetX = camera.x;
+    camera.freeTargetY = camera.y;
+    camera.clearZoomAnchor();
+  };
+
   let isFullscreen = false;
   let stars = 0;
 
@@ -358,6 +371,7 @@ function bootstrap() {
   function selectPony(pony, fromUI = false) {
     if (!pony || !playablePonies.includes(pony) || transition.active) return;
     camera.stopFreePan();
+    camera.clearZoomAnchor();
     if (pony === selectedPony) {
       if (fromUI) triggerSignatureTrick(pony);
       return;
@@ -396,6 +410,16 @@ function bootstrap() {
    */
   function handleTapPony(hitPony) {
     if (!hitPony || hitPony.location !== activeLocation) return;
+    if (camera.free) {
+      if (playablePonies.includes(hitPony)) {
+        selectPony(hitPony, true);
+        return;
+      }
+      camera.free = false;
+      camera.freeTargetX = camera.x;
+      camera.freeTargetY = camera.y;
+      camera.clearZoomAnchor();
+    }
     // Если тапнули по пони (или её подруге), когда они сидят на качелях/балансире —
     // вместо срыва/зависания просто качаем их дальше!
     if (
@@ -1327,7 +1351,7 @@ function bootstrap() {
     isTransitioning: () => transition.active,
     isIndoors: () => activeLocation !== 'outdoor',
     getVisiblePonies: () => getVisiblePonies(activeLocation),
-    getSelectedPony: () => selectedPony,
+         getSelectedPony: () => (camera.free ? null : selectedPony),
     getBounds: () => getBoundsFor(activeLocation),
     getPlatforms: () => getPlatformsFor(activeLocation),
     getDoors: () => getCurrentDoors(),
@@ -1366,11 +1390,50 @@ function bootstrap() {
           triggerSignatureTrick(selectedPony);
         }
       } else if (btn.action === 'zoomIn') {
+        const rect = viewport.canvas.getBoundingClientRect();
+        if (camera.free) {
+          const screenX = rect.width * 0.5;
+          const screenY = rect.height * 0.5;
+          const worldX = camera.x + (screenX - viewport.worldOffsetX) / viewport.worldScale;
+          const worldY = camera.y + (screenY - viewport.worldOffsetY) / viewport.worldScale;
+          camera.setZoomAnchor(worldX, worldY, screenX, screenY);
+        } else if (selectedPony) {
+          const pScreenX = (selectedPony.x - camera.x) * viewport.worldScale + viewport.worldOffsetX;
+          const pScreenY = (selectedPony.z - camera.y) * viewport.worldScale + viewport.worldOffsetY;
+          camera.setZoomAnchor(selectedPony.x, selectedPony.z, pScreenX, pScreenY);
+        }
         viewport.adjustZoom(1.22);
         sound.playTap(720);
       } else if (btn.action === 'zoomOut') {
+        const rect = viewport.canvas.getBoundingClientRect();
+        if (camera.free) {
+          const screenX = rect.width * 0.5;
+          const screenY = rect.height * 0.5;
+          const worldX = camera.x + (screenX - viewport.worldOffsetX) / viewport.worldScale;
+          const worldY = camera.y + (screenY - viewport.worldOffsetY) / viewport.worldScale;
+          camera.setZoomAnchor(worldX, worldY, screenX, screenY);
+        } else if (selectedPony) {
+          const pScreenX = (selectedPony.x - camera.x) * viewport.worldScale + viewport.worldOffsetX;
+          const pScreenY = (selectedPony.z - camera.y) * viewport.worldScale + viewport.worldOffsetY;
+          camera.setZoomAnchor(selectedPony.x, selectedPony.z, pScreenX, pScreenY);
+        }
         viewport.adjustZoom(1 / 1.22);
         sound.playTap(480);
+      } else if (btn.action === 'freeView') {
+        if (camera.free) {
+          camera.free = false;
+          camera.freeTargetX = camera.x;
+          camera.freeTargetY = camera.y;
+          camera.clearZoomAnchor();
+          if (selectedPony) camera.snapTo(selectedPony, viewport);
+        } else {
+          camera.free = true;
+          camera.freeTargetX = camera.x;
+          camera.freeTargetY = camera.y;
+          camera.clearZoomAnchor();
+        }
+        sound.playTap(600);
+        return true;
       } else if (btn.action === 'callFriends') {
         if (activeLocation !== 'outdoor') return true;
         sound.playBell();
@@ -1433,14 +1496,7 @@ function bootstrap() {
     },
 
     onPinchZoom: () => {
-      if (selectedPony.location === activeLocation) {
-        const r = selectedPony.ride;
-        const camTarget =
-          r && (r.kind === 'swing' || r.kind === 'carousel' || r.kind === 'seesaw') && r.prop
-            ? { x: r.prop.x, vx: 0 }
-            : selectedPony;
-        camera.snapTo(camTarget, viewport);
-      }
+      // Зум обрабатывается в InputSystem/Camera через якорь; здесь ничего не переопределяем.
     },
 
     onCancelPendingMove: () => {
@@ -1656,7 +1712,7 @@ function bootstrap() {
     // Не тянем камеру к пони из другой комнаты, пока идёт затухание перед переключением.
     // А во время катания на качелях, карусели или балансире фиксируем камеру на центре аттракциона,
     // чтобы экран и задний фон/лес НЕ качались и НЕ дёргались туда-сюда!
-    if (selectedPony.location === activeLocation) {
+    if (selectedPony && selectedPony.location === activeLocation) {
       const r = selectedPony.ride;
       const camTarget =
         r && (r.kind === 'swing' || r.kind === 'carousel' || r.kind === 'seesaw') && r.prop
@@ -1671,6 +1727,9 @@ function bootstrap() {
 
   function onRender(elapsed) {
     if (dressUp.isOpen || beautyGame.opened || bakeryGame.opened || builderGame.opened) return;
+    // Полная очистка кадра в identity-трансформации: старые пиксели с прошлого кадра
+    // (например, после зума/панорамы) не остаются у нижнего края канваса.
+    viewport.beginFrame(activeLocation === 'outdoor' ? worldRenderer.getPalette().skyBottom : '#7edcf2');
     const viewLeft = camera.x + viewport.worldVisLeft - 220;
     const viewRight = camera.x + viewport.worldVisRight + 220;
     const night = worldRenderer.getNightFactor();
@@ -1700,7 +1759,7 @@ function bootstrap() {
 
       particles.render(ctx);
       ambient.renderForeground(ctx, elapsed, night, sunset, viewLeft, viewRight);
-      worldRenderer.renderForegroundGrass(ctx, elapsed, viewLeft, viewRight, viewport.worldVisBottom + 8);
+      worldRenderer.renderForegroundGrass(ctx, elapsed, viewLeft, viewRight, camera.y + viewport.worldVisBottom + 8);
     } else {
       // Внутри одного из 5 уютных домиков!
       const room = INTERIORS[activeLocation];
@@ -1731,7 +1790,7 @@ function bootstrap() {
       viewport,
       camera,
       ponies: playablePonies,
-      selectedId: selectedPony.id,
+             selectedId: (camera.free ? null : (selectedPony ? selectedPony.id : null)),
       activeLocation,
       timeMode: worldRenderer.getTimeMode(),
       muted: sound.muted,

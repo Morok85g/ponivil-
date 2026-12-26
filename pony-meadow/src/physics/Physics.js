@@ -21,9 +21,9 @@ import {
  */
 
 /** Вычисляет минимальный допустимый worldY копыт в небе (с мягким обходом панели портретов и учётом зума!). */
-export function getFlyMinScreenY(screenX, viewport) {
+export function getFlyMinScreenY(screenX, viewport, camera) {
   const zoom = viewport?.zoom || 1;
-  const visTop = viewport ? viewport.worldVisTop : 0;
+  const visTop = (camera ? camera.y : 0) + (viewport ? viewport.worldVisTop : 0);
   if (viewport?.isPortrait) {
     return Math.min(20, visTop + FLY_TOP_MARGIN_PORTRAIT / zoom);
   }
@@ -137,7 +137,7 @@ export function stepPonyPhysics(pony, platforms, dt, events, viewport, camera, b
   // Верхний потолок полёта — на улице под самый верх экрана, в домике под потолок!
   // При прыжке на батуте гарантируем достаточный запас высоты (до 3× обычного прыжка!).
   const screenX = pony.x - (camera ? camera.x : 0);
-  const minScreenY = getFlyMinScreenY(screenX, viewport);
+  const minScreenY = getFlyMinScreenY(screenX, viewport, camera);
   let skyMaxAlt = Math.max(220, pony.z - minScreenY);
   if (pony.trampolineChain > 0 && !bounds?.isIndoors) {
     skyMaxAlt = Math.max(skyMaxAlt, 560);

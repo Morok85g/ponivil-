@@ -1799,11 +1799,42 @@ class Viewport {
     this.worldVisBottom = (this.cssHeight - this.worldOffsetY) / this.worldScale;
   }
 
+  /**
+   * Начало кадра: сбрасывает трансформацию в identity, очищает весь backing-store
+   * (включая самые нижние строки) и заливает его базовым цветом неба.
+   * Заодно синхронизирует размер буфера с текущим CSS-размером и DPR
+   * (адресная строка, поворот, смена монитора), чтобы канвас не растягивался CSS-ом.
+   */
+  beginFrame(clearColor = '#7edcf2') {
+    const rect = this.canvas.getBoundingClientRect();
+    const cssW = Math.max(1, rect.width || window.innerWidth || DESIGN_WIDTH);
+    const cssH = Math.max(1, rect.height || window.innerHeight || DESIGN_HEIGHT);
+    const dpr = Math.min(MAX_DPR, window.devicePixelRatio || 1);
+    const pixelW = Math.max(1, Math.round(cssW * dpr));
+    const pixelH = Math.max(1, Math.round(cssH * dpr));
+    if (
+      this.canvas.width !== pixelW ||
+      this.canvas.height !== pixelH ||
+      this.cssWidth !== cssW ||
+      this.cssHeight !== cssH ||
+      this.dpr !== dpr
+    ) {
+      this.resize();
+    }
+    const ctx = this.ctx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    ctx.fillStyle = clearColor;
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+  }
+
   /** Пересчитывает размер буфера Canvas и матрицу масштабирования. */
   resize() {
     const rect = this.canvas.getBoundingClientRect();
-    const w = Math.max(1, Math.round(rect.width || window.innerWidth));
-    const h = Math.max(1, Math.round(rect.height || window.innerHeight));
+    const w = Math.max(1, rect.width || window.innerWidth);
+    const h = Math.max(1, rect.height || window.innerHeight);
     const dpr = Math.min(MAX_DPR, window.devicePixelRatio || 1);
 
     this.cssWidth = w;
@@ -1811,8 +1842,8 @@ class Viewport {
     this.dpr = dpr;
     this.isPortrait = h > w * 1.02;
 
-    const pixelW = Math.round(w * dpr);
-    const pixelH = Math.round(h * dpr);
+    const pixelW = Math.max(1, Math.round(w * dpr));
+    const pixelH = Math.max(1, Math.round(h * dpr));
     if (this.canvas.width !== pixelW || this.canvas.height !== pixelH) {
       this.canvas.width = pixelW;
       this.canvas.height = pixelH;
@@ -1881,11 +1912,9 @@ class Viewport {
 }
 
 // ===== src/core/Camera.js =====
-/**
- * Плавная камера следования по широкому Понивиллю (6400 px = 5 биомов) и внутри комнат (1280 px).
- * Корректно работает как в горизонтальной, так и в вертикальной ориентации (когда видимая
- * ширина экрана меньше DESIGN_WIDTH — visLeft > 0, visRight < DESIGN_WIDTH).
- */
+/** Мировые границы по вертикали (небо..земля) для клампинга камеры. */
+const WORLD_TOP = -260;
+const WORLD_BOTTOM = GROUND_Z_MAX + 40;
 
 class Camera {
   constructor() {
@@ -1894,33 +1923,73 @@ class Camera {
     this.worldWidth = WORLD_WIDTH;
     this.smoothness = 4.8;
     this._lookAhead = 0;
-    this.free = false; // Свободная прокрутка мира стрелками (камера не следует за пони)
+    this.free = false; // Свободная прокрутка мира (камера не следует за пони)
     this.freeTargetX = this.x;
-    this.minScroll = 0;
-    this.maxScroll = Math.max(0, WORLD_WIDTH - DESIGN_WIDTH);
+    this.freeTargetY = this.y;
+    this.zoomAnchor = null; // { worldX, worldY, screenX, screenY } для зума к точке
+    this.minScrollX = 0;
+    this.maxScrollX = Math.max(0, WORLD_WIDTH - DESIGN_WIDTH);
+    this.minScrollY = 0;
+    this.maxScrollY = 0;
   }
 
   setWorldWidth(width) {
     this.worldWidth = width;
   }
 
-  _computeLimits(viewport) {
+  _computeLimitsX(viewport) {
     const visLeft = viewport ? viewport.worldVisLeft : 0;
     const visRight = viewport ? viewport.worldVisRight : DESIGN_WIDTH;
     const minScroll = -visLeft;
     const maxScroll = this.worldWidth - visRight;
+    this.minScrollX = minScroll;
+    this.maxScrollX = maxScroll;
+    this.minScroll = minScroll;
+    this.maxScroll = maxScroll;
     return { visLeft, visRight, minScroll, maxScroll };
   }
 
+  _computeLimitsY(viewport) {
+    const visTop = viewport ? viewport.worldVisTop : 0;
+    const visBottom = viewport ? viewport.worldVisBottom : DESIGN_HEIGHT;
+    const minScroll = WORLD_TOP - visTop;
+    const maxScroll = WORLD_BOTTOM - visBottom;
+    this.minScrollY = minScroll;
+    this.maxScrollY = maxScroll;
+    return { visTop, visBottom, minScroll, maxScroll };
+  }
+
   _clampX(desiredX, viewport) {
-    const { minScroll, maxScroll } = this._computeLimits(viewport);
-    this.minScroll = minScroll;
-    this.maxScroll = maxScroll;
+    const { minScroll, maxScroll } = this._computeLimitsX(viewport);
     if (maxScroll <= minScroll + 0.5) {
-      // Комната целиком влезает в экран — аккуратно центрируем её!
       return this.worldWidth * 0.5 - DESIGN_WIDTH * 0.5;
     }
     return Math.max(minScroll, Math.min(maxScroll, desiredX));
+  }
+
+  _clampY(desiredY, viewport) {
+    const { visTop, visBottom, minScroll, maxScroll } = this._computeLimitsY(viewport);
+    if (maxScroll <= minScroll + 0.5) {
+      return (WORLD_TOP + WORLD_BOTTOM) * 0.5 - (visTop + visBottom) * 0.5;
+    }
+    return Math.max(minScroll, Math.min(maxScroll, desiredY));
+  }
+
+  /** Задаёт мировую точку, к которой привязан зум (2D). Поддерживает старый вызов (worldX, screenX). */
+  setZoomAnchor(worldX, worldYOrScreenX, screenX, screenY) {
+    if (screenY === undefined && screenX === undefined) {
+      // (worldX, screenX) legacy
+      this.zoomAnchor = { worldX, worldY: null, screenX: worldYOrScreenX, screenY: null };
+    } else if (screenY === undefined) {
+      // (worldX, worldY, screenX) — screenY не задан
+      this.zoomAnchor = { worldX, worldY, screenX: screenX, screenY: null };
+    } else {
+      this.zoomAnchor = { worldX, worldY: worldYOrScreenX, screenX, screenY };
+    }
+  }
+
+  clearZoomAnchor() {
+    this.zoomAnchor = null;
   }
 
   /** Мгновенно центрирует камеру на указанной пони или точке { x }. */
@@ -1931,35 +2000,115 @@ class Camera {
     const desiredX = target.x - DESIGN_WIDTH * 0.5;
     this.x = this._clampX(desiredX, viewport);
     this.y = 0;
+    this.freeTargetX = this.x;
+    this.freeTargetY = this.y;
   }
 
-  /** Прокручивает мир вбок, пока пони остаётся на месте. */
-  panBy(dx, viewport = null) {
-    const base = this.free ? this.freeTargetX : this.x;
+  /** Прокручивает мир, пока пони остаётся на месте. Поддерживает dx, dy. */
+  panBy(dx, dyOrViewport, viewport) {
+    let dy = 0;
+    let vp = viewport;
+    if (viewport === undefined && dyOrViewport && typeof dyOrViewport === 'object' && dyOrViewport.canvas) {
+      vp = dyOrViewport;
+      dy = 0;
+    } else if (typeof dyOrViewport === 'number') {
+      dy = dyOrViewport;
+    }
+    const baseX = this.free ? this.freeTargetX : this.x;
+    const baseY = this.free ? this.freeTargetY : this.y;
     this.free = true;
-    this.freeTargetX = this._clampX(base + dx, viewport);
+    this.freeTargetX = this._clampX(baseX + dx, vp);
+    this.freeTargetY = this._clampY(baseY + dy, vp);
     this._lookAhead = 0;
-    return this.freeTargetX - base;
+    return this.freeTargetX - baseX;
   }
 
   /** Возвращает камеру к слежению за выбранной пони. */
   stopFreePan() {
     this.free = false;
     this.freeTargetX = this.x;
+    this.freeTargetY = this.y;
   }
 
   /** Обновляет позицию камеры с плавным экспоненциальным сглаживанием. */
   update(dt, targetPony, viewport) {
     if (this.free) {
-      const clamped = this._clampX(this.freeTargetX, viewport);
-      this.freeTargetX = clamped;
-      this.x += (clamped - this.x) * (1 - Math.exp(-9 * dt));
-      this.y = 0;
+      // Зум к точке: во время анимации зума удерживаем мировую точку под якорем (2D).
+      if (this.zoomAnchor) {
+        const a = this.zoomAnchor;
+        if (a.worldX !== null && a.worldX !== undefined) {
+          const desiredX = a.worldX - (a.screenX - viewport.worldOffsetX) / viewport.worldScale;
+          this.freeTargetX = this._clampX(desiredX, viewport);
+        }
+        if (a.worldY !== null && a.worldY !== undefined && a.screenY !== null && a.screenY !== undefined) {
+          const desiredY = a.worldY - (a.screenY - viewport.worldOffsetY) / viewport.worldScale;
+          this.freeTargetY = this._clampY(desiredY, viewport);
+        }
+      }
+      const clampedX = this._clampX(this.freeTargetX, viewport);
+      const clampedY = this._clampY(this.freeTargetY, viewport);
+      this.freeTargetX = clampedX;
+      this.freeTargetY = clampedY;
+      const speed = this.zoomAnchor ? 14 : 9;
+      const t = 1 - Math.exp(-speed * dt);
+      this.x += (clampedX - this.x) * t;
+      this.y += (clampedY - this.y) * t;
+
+      if (this.zoomAnchor) {
+        const zoomSettled = Math.abs(viewport.zoom - viewport.targetZoom) < 0.0005;
+        const xSettled = Math.abs(clampedX - this.x) < 0.2;
+        const ySettled = Math.abs(clampedY - this.y) < 0.2;
+        if (zoomSettled && xSettled && ySettled) {
+          // Сбросить остаточный дрейф: зафиксировать камеру в расчётной точке,
+          // чтобы дальнейший возврат к базовой Y не накапливал смещение.
+          this.x = clampedX;
+          this.y = clampedY;
+          this.freeTargetX = clampedX;
+          this.freeTargetY = clampedY;
+          this.zoomAnchor = null;
+        }
+      }
       return;
     }
+
+    // Режим следования за пони.
+    const anchorActive = !!this.zoomAnchor;
+    if (this.zoomAnchor) {
+      // 2D-коррекция: пони остаётся на своей экранной позиции по X и Y при зуме.
+      const a = this.zoomAnchor;
+      if (a.worldX !== null && a.worldX !== undefined && a.screenX !== null && a.screenX !== undefined) {
+        const desiredXa = a.worldX - (a.screenX - viewport.worldOffsetX) / viewport.worldScale;
+        const clampedXa = this._clampX(desiredXa, viewport);
+        const t = 1 - Math.exp(-14 * dt);
+        this.x += (clampedXa - this.x) * t;
+      }
+      if (a.worldY !== null && a.worldY !== undefined && a.screenY !== null && a.screenY !== undefined) {
+        const desiredY = a.worldY - (a.screenY - viewport.worldOffsetY) / viewport.worldScale;
+        const clampedY = this._clampY(desiredY, viewport);
+        const t = 1 - Math.exp(-14 * dt);
+        this.y += (clampedY - this.y) * t;
+      }
+      const zoomSettled = Math.abs(viewport.zoom - viewport.targetZoom) < 0.0005;
+      const ax = (a.worldX !== null && a.worldX !== undefined && a.screenX !== null && a.screenX !== undefined)
+        ? a.worldX - (a.screenX - viewport.worldOffsetX) / viewport.worldScale : this.x;
+      const ay = (a.worldY !== null && a.worldY !== undefined && a.screenY !== null && a.screenY !== undefined)
+        ? a.worldY - (a.screenY - viewport.worldOffsetY) / viewport.worldScale : this.y;
+      const xSettled = Math.abs(ax - this.x) < 0.2;
+      const ySettled = Math.abs(ay - this.y) < 0.2;
+      if (zoomSettled && xSettled && ySettled) {
+        // Зафиксировать камеру в расчётной точке перед снятием якоря.
+        this.x = (a.worldX !== null && a.worldX !== undefined && a.screenX !== null && a.screenX !== undefined)
+          ? (a.worldX - (a.screenX - viewport.worldOffsetX) / viewport.worldScale) : this.x;
+        this.y = (a.worldY !== null && a.worldY !== undefined && a.screenY !== null && a.screenY !== undefined)
+          ? (a.worldY - (a.screenY - viewport.worldOffsetY) / viewport.worldScale) : this.y;
+        this.x = this._clampX(this.x, viewport);
+        this.y = this._clampY(this.y, viewport);
+        this.zoomAnchor = null;
+      }
+    }
+
     let desiredX = this.x;
-    if (targetPony) {
-      // В портрете опережение чуть мягче, чтобы пони всегда оставалась в центре внимания.
+    if (targetPony && !anchorActive) {
       const maxAhead = viewport?.isPortrait ? 58 : 130;
       const speedAhead = Math.max(-maxAhead, Math.min(maxAhead, (targetPony.vx || 0) * 0.34));
       const laK = 1 - Math.exp(-3.2 * dt);
@@ -1969,14 +2118,23 @@ class Camera {
 
     const clamped = this._clampX(desiredX, viewport);
     const dist = Math.abs(clamped - this.x);
-    // Во время стремительного рывка Радуги Дэш камера догоняет её быстрее, чтобы она не убегала за край.
     const spd = targetPony && targetPony.dashTimer > 0 ? 14 : dist > 620 ? 6.2 : this.smoothness;
     const t = 1 - Math.exp(-spd * dt);
     this.x += (clamped - this.x) * t;
-    this.y = 0;
+    // В режиме следования базовая вертикаль камеры = 0: после завершения зума
+    // (якорь снят) плавно возвращаем camera.y к 0, чтобы не накапливался дрейф
+    // дальнего фона/параллакса.
+    // Возврат camera.y к базовому 0 только когда зум полностью завершён
+    // (иначе сброс конфликтует с якорной коррекцией во время зума).
+    // Возврат camera.y к базовому 0 только при стандартном зуме (≈1): при приближении
+    // camera.y правомерно ненулевая, чтобы пони оставалась на экране.
+    if (!anchorActive && Math.abs(viewport.zoom - 1.0) < 0.0015) {
+      const yt = 1 - Math.exp(-this.smoothness * dt);
+      this.y += (0 - this.y) * yt;
+    }
   }
 
-  /** Проверяет, находится ли координата X за пределами текущего экрана (-1 слева, 1 справа, 0 видно). */
+  /** Проверяет, находится ли координата X за пределами текущего экрана. */
   offscreenSide(worldX, viewport) {
     const left = this.x + (viewport ? viewport.worldVisLeft : 0) + 26;
     const right = this.x + (viewport ? viewport.worldVisRight : DESIGN_WIDTH) - 26;
@@ -2478,9 +2636,9 @@ class SoundEngine {
  */
 
 /** Вычисляет минимальный допустимый worldY копыт в небе (с мягким обходом панели портретов и учётом зума!). */
-function getFlyMinScreenY(screenX, viewport) {
+function getFlyMinScreenY(screenX, viewport, camera) {
   const zoom = viewport?.zoom || 1;
-  const visTop = viewport ? viewport.worldVisTop : 0;
+  const visTop = (camera ? camera.y : 0) + (viewport ? viewport.worldVisTop : 0);
   if (viewport?.isPortrait) {
     return Math.min(20, visTop + FLY_TOP_MARGIN_PORTRAIT / zoom);
   }
@@ -2594,7 +2752,7 @@ function stepPonyPhysics(pony, platforms, dt, events, viewport, camera, bounds =
   // Верхний потолок полёта — на улице под самый верх экрана, в домике под потолок!
   // При прыжке на батуте гарантируем достаточный запас высоты (до 3× обычного прыжка!).
   const screenX = pony.x - (camera ? camera.x : 0);
-  const minScreenY = getFlyMinScreenY(screenX, viewport);
+  const minScreenY = getFlyMinScreenY(screenX, viewport, camera);
   let skyMaxAlt = Math.max(220, pony.z - minScreenY);
   if (pony.trampolineChain > 0 && !bounds?.isIndoors) {
     skyMaxAlt = Math.max(skyMaxAlt, 560);
@@ -10415,6 +10573,18 @@ class WorldRenderer {
     ctx.restore();
   }
 
+  /** Вертикальная привязка дальнего плана к линии горизонта (528) с ослабленным zoom < 1. */
+  _adjustFarY(y, zoom) {
+    const z = Math.max(0.001, zoom || 1);
+    const factor = Math.max(1, z) / z; // 1 при zoom>=1, 1/zoom при zoom<1
+    return 528 + (y - 528) * factor;
+  }
+
+  _farVerticalScale(zoom) {
+    const z = Math.max(0.001, zoom || 1);
+    return Math.max(1, z) / z;
+  }
+
   renderBackground(ctx, viewport, camera, elapsed) {
     const pal = this.getPalette();
     const morning = this.getMorningFactor();
@@ -10448,7 +10618,8 @@ class WorldRenderer {
       this._skyGradKey = skyKey;
     }
     ctx.fillStyle = this._skyGrad;
-    ctx.fillRect(b.left - 120, b.top - 120, b.width + 240, GROUND_Z_MIN - b.top + 240);
+    const skyBottom = Math.max(GROUND_Z_MIN + 240, b.bottom + 240);
+    ctx.fillRect(b.left - 120, b.top - 120, b.width + 240, skyBottom - (b.top - 120));
 
     // Нежное золотисто-розовое утреннее сияние у горизонта!
     if (morning > 0.04) {
@@ -10477,22 +10648,25 @@ class WorldRenderer {
       }
     }
 
+    const fs = this._farVerticalScale(viewport.zoom); // единый масштаб дальнего плана
     // 3. Солнце / восходящее утреннее солнышко / полумесяц.
     const celBaseX = viewport.isPortrait ? 510 : 250;
-    const celBaseY = (viewport.isPortrait ? Math.max(b.top + 195, 18) : 118) + morning * 46;
+    const baseTop = -viewport.offsetY / Math.max(0.001, viewport.scale);
+    const celBaseYRaw = (viewport.isPortrait ? Math.max(baseTop + 195, 18) : 118) + morning * 46;
+    const celBaseY = this._adjustFarY(celBaseYRaw, viewport.zoom);
     const celX = celBaseX - (camX - 4480) * 0.018 + morning * 90;
-    this._drawCelestial(ctx, celX, celBaseY, night, Math.max(sunset, morning * 0.62), elapsed);
+    this._drawCelestial(ctx, celX, celBaseY, night, Math.max(sunset, morning * 0.62), elapsed, viewport.zoom);
 
     // 4. Нежная пастельная радуга (особенно свежая утром и днём!).
     const rbAlpha = Math.max(0.06, 0.38 - night * 0.32 + sunset * 0.08 + morning * 0.14);
-    this._drawRainbow(ctx, 790 - (camX - 4480) * 0.032, 498, 465, rbAlpha);
+    this._drawRainbow(ctx, 790 - (camX - 4480) * 0.032, this._adjustFarY(498, viewport.zoom), 465, rbAlpha, viewport.zoom);
 
     // 5. Далёкие заснеженные горы и замок Кантерлот.
-    this._drawMountainsAndCanterlot(ctx, pal, night, camX * 0.024, b);
+    this._drawMountainsAndCanterlot(ctx, pal, night, camX * 0.024, b, viewport.zoom);
 
     // 5б. Высокие перистые облака и мягкая гряда облаков у горизонта — глубина неба.
-    this._drawHighClouds(ctx, b, camX, pal, elapsed);
-    this._drawDistantCloudBanks(ctx, b, camX, pal, elapsed);
+    this._drawHighClouds(ctx, b, camX, pal, elapsed, viewport.zoom);
+    this._drawDistantCloudBanks(ctx, b, camX, pal, elapsed, viewport.zoom);
 
     // 6. Плывущие облака-завитки (широкий цикл 2700 px под zoom = 0.54!).
     // При prefers-reduced-motion облака стоят на месте.
@@ -10501,7 +10675,7 @@ class WorldRenderer {
       if (cl.y < b.top - 100) continue;
       const span = 2700;
       const cx = ((((cl.x + cloudElapsed * cl.speed - camX * 0.14 + 680) % span) + span) % span) - 680;
-      this._drawSwirlCloud(ctx, cx, cl.y, cl.s, pal.cloudFill, pal.cloudShade, night);
+      this._drawSwirlCloud(ctx, cx, this._adjustFarY(cl.y, viewport.zoom), cl.s * fs, pal.cloudFill, pal.cloudShade, night);
     }
 
     // 7. Дальние и средние холмы Понивилля (с лесной грядой и домиками).
@@ -10525,15 +10699,19 @@ class WorldRenderer {
 
     ctx.restore();
 
-    // === Мировое пространство (камера смещена на -camX) ===
+    // === Мировое пространство (камера смещена на -camX, -camera.y) ===
     ctx.save();
-    ctx.translate(-camX, 0);
+    ctx.translate(-camX, -camera.y);
+
+    // Нижняя граница в мировых координатах (с учётом camera.y!) + запас 240 px,
+    // чтобы земля/трава всегда перекрывали нижний край экрана при любом зуме и панораме.
+    const bottomWorld = camera.y + b.bottom + 240;
 
     // 8. Глубокая 2.5D-полянка 9 биомов + дорожка + брусчатка Понивилля!
-    this._drawMeadowGround(ctx, pal, night, viewLeft, viewRight, b.bottom + 240);
+    this._drawMeadowGround(ctx, pal, night, viewLeft, viewRight, bottomWorld);
 
     // 9. Декорации всех 16 богатых зон (густой лес, огромный 2-рядный Понивилль, сакуры, звёздная опушка!).
-    renderSixteenZones(this, ctx, pal, night, elapsed, viewLeft, viewRight, b.bottom + 240);
+    renderSixteenZones(this, ctx, pal, night, elapsed, viewLeft, viewRight, bottomWorld);
 
     // 10. Интерактивные яблони!
     for (const tree of APPLE_TREES) {
@@ -10620,13 +10798,14 @@ class WorldRenderer {
     ctx.restore();
   }
 
-  _drawCelestial(ctx, x, y, night, sunset, elapsed) {
-    const r = 42;
+  _drawCelestial(ctx, x, y, night, sunset, elapsed, zoom = 1) {
+    const fs = this._farVerticalScale(zoom);
+    const r = 42 * fs;
     const sunAlpha = Math.max(0, 1 - night * 1.45);
     if (sunAlpha > 0.02) {
       ctx.save();
       ctx.globalAlpha = sunAlpha;
-      const sunY = y + sunset * 78;
+      const sunY = y + sunset * 78 * fs;
       const glow = ctx.createRadialGradient(x, sunY, r * 0.4, x, sunY, r * 2.8);
       glow.addColorStop(0, sunset > 0.3 ? 'rgba(255, 198, 128, 0.72)' : 'rgba(255, 250, 200, 0.78)');
       glow.addColorStop(1, 'rgba(255, 240, 180, 0)');
@@ -10644,17 +10823,17 @@ class WorldRenderer {
 
     if (night > 0.15) {
       const mAlpha = (night - 0.15) / 0.85;
-      const mx = x + 28;
-      const my = y + 4;
-      const R = 35;
+      const mx = x + 28 * fs;
+      const my = y + 4 * fs;
+      const R = 35 * fs;
       ctx.save();
       ctx.globalAlpha = mAlpha;
-      const glow = ctx.createRadialGradient(mx, my, 10, mx, my, 102 + Math.sin(elapsed * 2) * 5);
+      const glow = ctx.createRadialGradient(mx, my, 10 * fs, mx, my, (102 + Math.sin(elapsed * 2) * 5) * fs);
       glow.addColorStop(0, 'rgba(232, 238, 255, 0.56)');
       glow.addColorStop(1, 'rgba(180, 200, 255, 0)');
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.arc(mx, my, 108, 0, Math.PI * 2);
+      ctx.arc(mx, my, 108 * fs, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = '#fff9d6';
@@ -10667,36 +10846,47 @@ class WorldRenderer {
     }
   }
 
-  _drawRainbow(ctx, cx, cy, r, alpha) {
+  _drawRainbow(ctx, cx, cy, r, alpha, zoom = 1) {
+    const fs = this._farVerticalScale(zoom);
+    const R = r * fs;
+    const band = 9.2 * fs;
     const colors = ['#ff6b78', '#ffad52', '#fff066', '#6be07d', '#5ec8ff', '#a87dff'];
     // Мягкое свечение вокруг радуги.
     ctx.save();
     ctx.globalAlpha = alpha * 0.22;
-    ctx.lineWidth = 26;
+    ctx.lineWidth = 26 * fs;
     ctx.lineCap = 'round';
     for (let i = 0; i < colors.length; i++) {
       ctx.strokeStyle = colors[i];
       ctx.beginPath();
-      ctx.arc(cx, cy, r - i * 9.2, Math.PI * 1.07, Math.PI * 1.93);
+      ctx.arc(cx, cy, R - i * band, Math.PI * 1.07, Math.PI * 1.93);
       ctx.stroke();
     }
     ctx.restore();
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.lineWidth = 10;
+    ctx.lineWidth = 10 * fs;
     ctx.lineCap = 'round';
     for (let i = 0; i < colors.length; i++) {
       ctx.strokeStyle = colors[i];
       ctx.beginPath();
-      ctx.arc(cx, cy, r - i * 9.2, Math.PI * 1.07, Math.PI * 1.93);
+      ctx.arc(cx, cy, R - i * band, Math.PI * 1.07, Math.PI * 1.93);
       ctx.stroke();
     }
     ctx.restore();
   }
 
-  _drawMountainsAndCanterlot(ctx, pal, night, px, b) {
+  _drawMountainsAndCanterlot(ctx, pal, night, px, b, zoom = 1) {
     const cache = this._getMountainBackdropCache(pal, night);
-    ctx.drawImage(cache.canvas, -px, 0);
+    const fs = this._farVerticalScale(zoom); // единый коэффициент для X и Y
+    const MW = cache.canvas.width;
+    const MH = cache.canvas.height;
+    const width = MW * fs;
+    const height = MH * fs;
+    // Вертикальная привязка к горизонту: при zoom<1 сдвигаем весь блок вверх (трансляция),
+    // размер масштабируется равномерно по обеим осям (без растяжения).
+    const topY = 528 - 528 * fs;
+    ctx.drawImage(cache.canvas, -px, topY, width, height);
   }
 
   _getMountainBackdropCache(pal, night) {
@@ -11176,7 +11366,8 @@ class WorldRenderer {
   }
 
   /** Высокие перистые облака — самый дальний небесный план (лёгкий параллакс и очень медленный дрейф). */
-  _drawHighClouds(ctx, b, camX, pal, elapsed = 0) {
+  _drawHighClouds(ctx, b, camX, pal, elapsed = 0, zoom = 1) {
+    const fs = this._farVerticalScale(zoom);
     const px = camX * 0.055;
     const span = 2600;
     const drift = reducedMotion() ? 0 : (elapsed * 1.5) % span;
@@ -11188,26 +11379,30 @@ class WorldRenderer {
       [260, -128, 180, 12], [820, -84, 150, 10], [1320, -156, 200, 13], [1760, -102, 140, 10],
     ]) {
       const x = ((((wx - px + drift + 300) % span) + span) % span) - 300;
-      if (x + w < b.left - 60 || x - w > b.right + 60) continue;
+      if (x + w * fs < b.left - 60 || x - w * fs > b.right + 60) continue;
+      const y = this._adjustFarY(wy, zoom);
+      const W = w * fs;
+      const H = h * fs;
       ctx.beginPath();
-      ctx.ellipse(x, wy, w * 0.5, h * 0.5, 0, 0, Math.PI * 2);
-      ctx.ellipse(x - w * 0.26, wy + 3, w * 0.3, h * 0.38, 0, 0, Math.PI * 2);
-      ctx.ellipse(x + w * 0.3, wy + 2, w * 0.3, h * 0.4, 0, 0, Math.PI * 2);
+      ctx.ellipse(x, y, W * 0.5, H * 0.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(x - W * 0.26, y + 3 * fs, W * 0.3, H * 0.38, 0, 0, Math.PI * 2);
+      ctx.ellipse(x + W * 0.3, y + 2 * fs, W * 0.3, H * 0.4, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
   }
 
   /** Далёкая мягкая гряда облаков у горизонта (лёгкий параллакс и медленный дрейф). */
-  _drawDistantCloudBanks(ctx, b, camX, pal, elapsed = 0) {
+  _drawDistantCloudBanks(ctx, b, camX, pal, elapsed = 0, zoom = 1) {
+    const fs = this._farVerticalScale(zoom);
     const px = camX * 0.06;
     const period = 2100;
     const drift = reducedMotion() ? 0 : (elapsed * 1.1) % period;
     const banks = [
-      { x: 120, y: 420, w: 330, h: 34 },
-      { x: 760, y: 446, w: 400, h: 40 },
-      { x: 1420, y: 410, w: 300, h: 30 },
-      { x: 1880, y: 438, w: 280, h: 32 },
+      { x: 120, y: this._adjustFarY(420, zoom), w: 330, h: 34 },
+      { x: 760, y: this._adjustFarY(446, zoom), w: 400, h: 40 },
+      { x: 1420, y: this._adjustFarY(410, zoom), w: 300, h: 30 },
+      { x: 1880, y: this._adjustFarY(438, zoom), w: 280, h: 32 },
     ];
     const puffs = [
       [-0.28, -6, 0.44, 0.9], [0.06, -12, 0.5, 1.15], [0.34, -4, 0.34, 0.8], [-0.6, 2, 0.26, 0.6], [0.62, 2, 0.24, 0.58],
@@ -11219,19 +11414,21 @@ class WorldRenderer {
       for (let i = 0; i < banks.length; i++) {
         const bank = banks[i];
         const x = tile * period + bank.x - px + drift;
-        if (x + bank.w < b.left - 100 || x - bank.w > b.right + 100) continue;
+        const W = bank.w * fs;
+        const H = bank.h * fs;
+        if (x + W < b.left - 100 || x - W > b.right + 100) continue;
         ctx.fillStyle = pal.cloudFill;
         ctx.globalAlpha = 0.5;
         ctx.beginPath();
-        ctx.ellipse(x, bank.y + 6, bank.w * 0.5, bank.h * 0.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(x, bank.y + 6 * fs, W * 0.5, H * 0.5, 0, 0, Math.PI * 2);
         for (const [dx, dy, ww, hh] of puffs) {
-          ctx.ellipse(x + bank.w * dx, bank.y + dy, bank.w * ww * 0.5, bank.h * hh * 0.55, 0, 0, Math.PI * 2);
+          ctx.ellipse(x + W * dx, bank.y + dy * fs, W * ww * 0.5, H * hh * 0.55, 0, 0, Math.PI * 2);
         }
         ctx.fill();
         ctx.fillStyle = pal.cloudShade;
         ctx.globalAlpha = 0.3;
         ctx.beginPath();
-        ctx.ellipse(x, bank.y + bank.h * 0.34, bank.w * 0.44, bank.h * 0.3, 0, 0, Math.PI * 2);
+        ctx.ellipse(x, bank.y + H * 0.34, W * 0.44, H * 0.3, 0, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -13718,8 +13915,8 @@ class InteriorRenderer {
   }
 
   renderRoom(ctx, interior, viewport, camera, pal, night, elapsed) {
-    const bTop = viewport.worldVisTop - 80;
-    const bBot = viewport.worldVisBottom + 90;
+    const bTop = camera.y + viewport.worldVisTop - 80;
+    const bBot = camera.y + viewport.worldVisBottom + 90;
     const bLeft = camera.x + viewport.worldVisLeft - 80;
     const bRight = camera.x + viewport.worldVisRight + 80;
     const floorY = INTERIOR_Z_MIN - 14;
@@ -14907,6 +15104,9 @@ class UIRenderer {
     const zGap = isNarrow ? 46 : 50;
     const zOutY = my - magicR - zR - 14;
     const zInY = zOutY - zGap;
+    const fY = zInY - zGap;
+    this._drawCircleButton(ctx, mx, fY, zR, 'freeView', camera.free ? 'on' : 'off', '#e8f4ff');
+    this.buttons.push({ id: 'free_view', action: 'freeView', x: mx, y: fY, hitR: zR + 7 });
     this._drawCircleButton(ctx, mx, zInY, zR, 'zoomIn', 'on', '#e8fff4');
     this.buttons.push({ id: 'zoom_in', action: 'zoomIn', x: mx, y: zInY, hitR: zR + 7 });
     this._drawCircleButton(ctx, mx, zOutY, zR, 'zoomOut', 'on', '#fff4e8');
@@ -15188,6 +15388,24 @@ class UIRenderer {
         ctx.moveTo(d, -k); ctx.lineTo(d, -d); ctx.lineTo(k, -d);
         ctx.moveTo(-k, d); ctx.lineTo(-d, d); ctx.lineTo(-d, k);
         ctx.moveTo(d, k); ctx.lineTo(d, d); ctx.lineTo(k, d);
+        ctx.stroke();
+      }
+    } else if (type === 'freeView') {
+      ctx.strokeStyle = mode === 'on' ? '#1f9d6b' : '#6b7c93';
+      ctx.lineWidth = 2.6;
+      // глаз
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 11, 7, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = mode === 'on' ? '#1f9d6b' : '#6b7c93';
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      if (mode === 'on') {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, 1.4, 0, Math.PI * 2);
         ctx.stroke();
       }
     } else if (type === 'zoomIn' || type === 'zoomOut') {
@@ -29889,12 +30107,23 @@ class InputSystem {
     this._pendingEdgeHold = false; // Если в краю экрана попали на цветочек/проп, но палец держат — всё равно начинаем бег!
     this._activeTouchCount = 0;
 
+    // Панорамирование камеры в свободном просмотре (2D).
+    this._panningCamera = false;
+    this._panStartClientX = 0;
+    this._panStartClientY = 0;
+    this._panStartCamX = 0;
+    this._panStartCamY = 0;
+    this._lastPanTouchX = 0;
+    this._lastPanTouchY = 0;
+    this._touchPanningCamera = false;
+
     // Состояние щипка (pinch-to-zoom).
     this._pinchActive = false;
     this._touchPinchActive = false;
     this._gesturePinchActive = false;
     this._pinchDist = 0;
     this._pinchZoomStart = 1;
+    this._pinchCenter = null;
     this._pinchCooldownUntil = 0;
 
     this._lastTapTime = 0;
@@ -29971,8 +30200,38 @@ class InputSystem {
   _applyPinch(dist) {
     if (this._pinchDist <= 0) return;
     const ratio = Math.max(12, dist) / this._pinchDist;
+    const center = this._pinchCenter;
+    const pony = (!this.camera.free && this.cb.getSelectedPony) ? this.cb.getSelectedPony() : null;
+    let worldX = null, worldY = null, screenX = null, screenY = null, isFree = this.camera.free;
+    if (pony) {
+      isFree = false;
+      screenX = (pony.x - this.camera.x) * this.viewport.worldScale + this.viewport.worldOffsetX;
+      screenY = (pony.z - this.camera.y) * this.viewport.worldScale + this.viewport.worldOffsetY;
+      worldX = pony.x;
+      worldY = pony.z;
+    } else if (center) {
+      isFree = true;
+      const rect = this.canvas.getBoundingClientRect();
+      screenX = center.x - rect.left;
+      screenY = center.y - rect.top;
+      worldX = this.camera.x + (screenX - this.viewport.worldOffsetX) / this.viewport.worldScale;
+      worldY = this.camera.y + (screenY - this.viewport.worldOffsetY) / this.viewport.worldScale;
+    }
     // instant = true: зум следует точно за пальцами без ватной задержки!
     this.viewport.setZoom(this._pinchZoomStart * ratio, true);
+    if (worldX !== null) {
+      const newCamX = worldX - (screenX - this.viewport.worldOffsetX) / this.viewport.worldScale;
+      const newCamY = worldY - (screenY - this.viewport.worldOffsetY) / this.viewport.worldScale;
+      const clampedX = this.camera._clampX(newCamX, this.viewport);
+      const clampedY = this.camera._clampY(newCamY, this.viewport);
+      if (isFree) {
+        this.camera.freeTargetX = clampedX;
+        this.camera.freeTargetY = clampedY;
+      }
+      this.camera.x = clampedX;
+      this.camera.y = clampedY;
+      this.camera.setZoomAnchor(worldX, worldY, screenX, screenY);
+    }
     if (this.cb.onPinchZoom) this.cb.onPinchZoom(this.viewport.zoom);
   }
 
@@ -29997,9 +30256,17 @@ class InputSystem {
     if (e.touches.length === 1) {
       this._holdClientX = e.touches[0].clientX;
       this._holdClientY = e.touches[0].clientY;
+      const free = this.camera.free && !(this.cb.getSelectedPony ? this.cb.getSelectedPony() : null);
+      this._touchPanningCamera = free;
+      if (free) {
+        this._lastPanTouchX = e.touches[0].clientX;
+        this._lastPanTouchY = e.touches[0].clientY;
+      }
     } else if (e.touches.length >= 2) {
       e.preventDefault();
       e.stopPropagation();
+      const t0 = e.touches[0], t1 = e.touches[1];
+      this._pinchCenter = { x: (t0.clientX + t1.clientX) / 2, y: (t0.clientY + t1.clientY) / 2 };
       this._touchPinchActive = true;
       this._beginPinch(this._touchPairDist(e.touches));
       // Отменяем случайный бег, если 1-й палец успел коснуться чуть раньше 2-го.
@@ -30012,9 +30279,21 @@ class InputSystem {
     if (e.touches.length === 1) {
       this._holdClientX = e.touches[0].clientX;
       this._holdClientY = e.touches[0].clientY;
+      if (this._touchPanningCamera) {
+        e.preventDefault();
+        const dx = (this._lastPanTouchX - e.touches[0].clientX) / this.viewport.worldScale;
+        const dy = (this._lastPanTouchY - e.touches[0].clientY) / this.viewport.worldScale;
+        this.camera.freeTargetX = this.camera._clampX(this.camera.freeTargetX + dx, this.viewport);
+        this.camera.freeTargetY = this.camera._clampY(this.camera.freeTargetY + dy, this.viewport);
+        this._lastPanTouchX = e.touches[0].clientX;
+        this._lastPanTouchY = e.touches[0].clientY;
+        return;
+      }
     } else if (e.touches.length >= 2) {
       e.preventDefault();
       e.stopPropagation();
+      const t0 = e.touches[0], t1 = e.touches[1];
+      this._pinchCenter = { x: (t0.clientX + t1.clientX) / 2, y: (t0.clientY + t1.clientY) / 2 };
       const d = this._touchPairDist(e.touches);
       if (!this._touchPinchActive) {
         this._touchPinchActive = true;
@@ -30037,6 +30316,7 @@ class InputSystem {
         this._endPinch();
       }
     } else if (e.touches.length === 0) {
+      this._touchPanningCamera = false;
       this._releaseHold();
     }
   }
@@ -30046,6 +30326,7 @@ class InputSystem {
     this._gesturePinchActive = true;
     this._pinchActive = true;
     this._pinchZoomStart = this.viewport.zoom;
+    this._pinchCenter = { x: this._holdClientX, y: this._holdClientY };
     this._draggingWorld = false;
     this._holdingExploreDir = 0;
     this._pendingEdgeHold = false;
@@ -30056,7 +30337,32 @@ class InputSystem {
     e.preventDefault();
     if (!this._gesturePinchActive) return;
     if (typeof e.scale === 'number' && e.scale > 0) {
+      const center = this._pinchCenter;
+      const pony = (!this.camera.free && this.cb.getSelectedPony) ? this.cb.getSelectedPony() : null;
+      let worldX = null, worldY = null, screenX = null, screenY = null, isFree = this.camera.free;
+      if (pony) {
+        isFree = false;
+        screenX = (pony.x - this.camera.x) * this.viewport.worldScale + this.viewport.worldOffsetX;
+        screenY = (pony.z - this.camera.y) * this.viewport.worldScale + this.viewport.worldOffsetY;
+        worldX = pony.x; worldY = pony.z;
+      } else if (center) {
+        isFree = true;
+        const rect = this.canvas.getBoundingClientRect();
+        screenX = center.x - rect.left;
+        screenY = center.y - rect.top;
+        worldX = this.camera.x + (screenX - this.viewport.worldOffsetX) / this.viewport.worldScale;
+        worldY = this.camera.y + (screenY - this.viewport.worldOffsetY) / this.viewport.worldScale;
+      }
       this.viewport.setZoom(this._pinchZoomStart * e.scale, true);
+      if (worldX !== null) {
+        const newCamX = worldX - (screenX - this.viewport.worldOffsetX) / this.viewport.worldScale;
+        const newCamY = worldY - (screenY - this.viewport.worldOffsetY) / this.viewport.worldScale;
+        const clampedX = this.camera._clampX(newCamX, this.viewport);
+        const clampedY = this.camera._clampY(newCamY, this.viewport);
+        if (isFree) { this.camera.freeTargetX = clampedX; this.camera.freeTargetY = clampedY; }
+        this.camera.x = clampedX; this.camera.y = clampedY;
+        this.camera.setZoomAnchor(worldX, worldY, screenX, screenY);
+      }
       if (this.cb.onPinchZoom) this.cb.onPinchZoom(this.viewport.zoom);
     }
   }
@@ -30069,6 +30375,22 @@ class InputSystem {
 
   _onWheel(e) {
     e.preventDefault();
+    const rect = this.canvas.getBoundingClientRect();
+    const screenX = e.clientX - rect.left;
+    const screenY = e.clientY - rect.top;
+    if (this.camera.free) {
+      const worldX = this.camera.x + (screenX - this.viewport.worldOffsetX) / this.viewport.worldScale;
+      const worldY = this.camera.y + (screenY - this.viewport.worldOffsetY) / this.viewport.worldScale;
+      this.camera.setZoomAnchor(worldX, worldY, screenX, screenY);
+    } else if (this.cb.getSelectedPony) {
+      // follow mode: anchor zoom to pony screen position (full 2D)
+      const pony = this.cb.getSelectedPony();
+      if (pony) {
+        const pScreenX = (pony.x - this.camera.x) * this.viewport.worldScale + this.viewport.worldOffsetX;
+        const pScreenY = (pony.z - this.camera.y) * this.viewport.worldScale + this.viewport.worldOffsetY;
+        this.camera.setZoomAnchor(pony.x, pony.z, pScreenX, pScreenY);
+      }
+    }
     const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
     this.viewport.adjustZoom(factor);
   }
@@ -30091,6 +30413,7 @@ class InputSystem {
     // Резервный pinch через Pointer Events (если touchstart не пришёл, напр. Windows touch / эмулятор).
     if (this._pointers.size === 2) {
       const pts = [...this._pointers.values()];
+      this._pinchCenter = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
       this._beginPinch(Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
       if (this.cb.onCancelPendingMove) this.cb.onCancelPendingMove();
       return;
@@ -30227,6 +30550,25 @@ class InputSystem {
     this._lastTapX = worldPt.x;
     this._lastTapY = worldPt.y;
 
+    // Свободный просмотр: перетаскивание панорамирует камеру по X/Y, а не двигает пони.
+    if (this.camera.free && !(this.cb.getSelectedPony ? this.cb.getSelectedPony() : null)) {
+      if (isDouble) {
+        const cx = worldPt.x - (this.viewport.worldVisLeft + this.viewport.worldVisRight) * 0.5;
+        const cy = worldPt.y - (this.viewport.worldVisTop + this.viewport.worldVisBottom) * 0.5;
+        this.camera.freeTargetX = this.camera._clampX(cx, this.viewport);
+        this.camera.freeTargetY = this.camera._clampY(cy, this.viewport);
+        this._draggingWorld = false;
+        return;
+      }
+      this._panningCamera = true;
+      this._panStartClientX = e.clientX;
+      this._panStartClientY = e.clientY;
+      this._panStartCamX = this.camera.x;
+      this._panStartCamY = this.camera.y;
+      this._draggingWorld = false;
+      return;
+    }
+
     this._draggingWorld = true;
     this._lastDragEmit = now;
     this._dispatchMove(worldPt.x, worldPt.y, screenPt.x, isDouble, true);
@@ -30234,6 +30576,16 @@ class InputSystem {
 
   _onMove(e) {
     if (this._touchPinchActive || this._gesturePinchActive) return;
+
+    if (this._panningCamera && e.pointerId === this._activePointerId) {
+      const dx = (this._panStartClientX - e.clientX) / this.viewport.worldScale;
+      const dy = (this._panStartClientY - e.clientY) / this.viewport.worldScale;
+      const newX = this._panStartCamX + dx;
+      const newY = this._panStartCamY + dy;
+      this.camera.freeTargetX = this.camera._clampX(newX, this.viewport);
+      this.camera.freeTargetY = this.camera._clampY(newY, this.viewport);
+      return;
+    }
 
     if (this._pointers.has(e.pointerId)) {
       this._pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -30318,6 +30670,7 @@ class InputSystem {
   }
 
   _releaseHold() {
+    this._panningCamera = false;
     const wasDragging = this._draggingWorld;
     const wasExploreDir = this._holdingExploreDir;
     const heldLong = performance.now() - this._holdStartTime >= 180;
@@ -30414,7 +30767,7 @@ class InputSystem {
       }
     } else if (pony.def.canFly && isInAir) {
       const worldScreenX = wx - this.camera.x;
-      const minY = getFlyMinScreenY(worldScreenX, this.viewport);
+      const minY = getFlyMinScreenY(worldScreenX, this.viewport, this.camera);
       const clampedScreenY = Math.max(minY, Math.min(bounds.minZ - 10, wy + 28));
       targetZ = bounds.isIndoors ? bounds.minZ + 18 : 548;
       targetAlt = Math.max(36, targetZ - clampedScreenY);
@@ -30533,6 +30886,19 @@ function bootstrap() {
   // Стартовая позиция камеры по центру вокруг Искорки.
   camera.setWorldWidth(WORLD_WIDTH);
   camera.snapTo(selectedPony, viewport);
+
+  window.__ponyFreeView = (v) => {
+    camera.free = !!v;
+    camera.freeTargetX = camera.x;
+    camera.freeTargetY = camera.y;
+    camera.clearZoomAnchor();
+  };
+  window.__deselectPony = () => {
+    camera.free = true;
+    camera.freeTargetX = camera.x;
+    camera.freeTargetY = camera.y;
+    camera.clearZoomAnchor();
+  };
 
   let isFullscreen = false;
   let stars = 0;
@@ -30772,6 +31138,7 @@ function bootstrap() {
   function selectPony(pony, fromUI = false) {
     if (!pony || !playablePonies.includes(pony) || transition.active) return;
     camera.stopFreePan();
+    camera.clearZoomAnchor();
     if (pony === selectedPony) {
       if (fromUI) triggerSignatureTrick(pony);
       return;
@@ -30810,6 +31177,16 @@ function bootstrap() {
    */
   function handleTapPony(hitPony) {
     if (!hitPony || hitPony.location !== activeLocation) return;
+    if (camera.free) {
+      if (playablePonies.includes(hitPony)) {
+        selectPony(hitPony, true);
+        return;
+      }
+      camera.free = false;
+      camera.freeTargetX = camera.x;
+      camera.freeTargetY = camera.y;
+      camera.clearZoomAnchor();
+    }
     // Если тапнули по пони (или её подруге), когда они сидят на качелях/балансире —
     // вместо срыва/зависания просто качаем их дальше!
     if (
@@ -31741,7 +32118,7 @@ function bootstrap() {
     isTransitioning: () => transition.active,
     isIndoors: () => activeLocation !== 'outdoor',
     getVisiblePonies: () => getVisiblePonies(activeLocation),
-    getSelectedPony: () => selectedPony,
+         getSelectedPony: () => (camera.free ? null : selectedPony),
     getBounds: () => getBoundsFor(activeLocation),
     getPlatforms: () => getPlatformsFor(activeLocation),
     getDoors: () => getCurrentDoors(),
@@ -31780,11 +32157,50 @@ function bootstrap() {
           triggerSignatureTrick(selectedPony);
         }
       } else if (btn.action === 'zoomIn') {
+        const rect = viewport.canvas.getBoundingClientRect();
+        if (camera.free) {
+          const screenX = rect.width * 0.5;
+          const screenY = rect.height * 0.5;
+          const worldX = camera.x + (screenX - viewport.worldOffsetX) / viewport.worldScale;
+          const worldY = camera.y + (screenY - viewport.worldOffsetY) / viewport.worldScale;
+          camera.setZoomAnchor(worldX, worldY, screenX, screenY);
+        } else if (selectedPony) {
+          const pScreenX = (selectedPony.x - camera.x) * viewport.worldScale + viewport.worldOffsetX;
+          const pScreenY = (selectedPony.z - camera.y) * viewport.worldScale + viewport.worldOffsetY;
+          camera.setZoomAnchor(selectedPony.x, selectedPony.z, pScreenX, pScreenY);
+        }
         viewport.adjustZoom(1.22);
         sound.playTap(720);
       } else if (btn.action === 'zoomOut') {
+        const rect = viewport.canvas.getBoundingClientRect();
+        if (camera.free) {
+          const screenX = rect.width * 0.5;
+          const screenY = rect.height * 0.5;
+          const worldX = camera.x + (screenX - viewport.worldOffsetX) / viewport.worldScale;
+          const worldY = camera.y + (screenY - viewport.worldOffsetY) / viewport.worldScale;
+          camera.setZoomAnchor(worldX, worldY, screenX, screenY);
+        } else if (selectedPony) {
+          const pScreenX = (selectedPony.x - camera.x) * viewport.worldScale + viewport.worldOffsetX;
+          const pScreenY = (selectedPony.z - camera.y) * viewport.worldScale + viewport.worldOffsetY;
+          camera.setZoomAnchor(selectedPony.x, selectedPony.z, pScreenX, pScreenY);
+        }
         viewport.adjustZoom(1 / 1.22);
         sound.playTap(480);
+      } else if (btn.action === 'freeView') {
+        if (camera.free) {
+          camera.free = false;
+          camera.freeTargetX = camera.x;
+          camera.freeTargetY = camera.y;
+          camera.clearZoomAnchor();
+          if (selectedPony) camera.snapTo(selectedPony, viewport);
+        } else {
+          camera.free = true;
+          camera.freeTargetX = camera.x;
+          camera.freeTargetY = camera.y;
+          camera.clearZoomAnchor();
+        }
+        sound.playTap(600);
+        return true;
       } else if (btn.action === 'callFriends') {
         if (activeLocation !== 'outdoor') return true;
         sound.playBell();
@@ -31847,14 +32263,7 @@ function bootstrap() {
     },
 
     onPinchZoom: () => {
-      if (selectedPony.location === activeLocation) {
-        const r = selectedPony.ride;
-        const camTarget =
-          r && (r.kind === 'swing' || r.kind === 'carousel' || r.kind === 'seesaw') && r.prop
-            ? { x: r.prop.x, vx: 0 }
-            : selectedPony;
-        camera.snapTo(camTarget, viewport);
-      }
+      // Зум обрабатывается в InputSystem/Camera через якорь; здесь ничего не переопределяем.
     },
 
     onCancelPendingMove: () => {
@@ -32070,7 +32479,7 @@ function bootstrap() {
     // Не тянем камеру к пони из другой комнаты, пока идёт затухание перед переключением.
     // А во время катания на качелях, карусели или балансире фиксируем камеру на центре аттракциона,
     // чтобы экран и задний фон/лес НЕ качались и НЕ дёргались туда-сюда!
-    if (selectedPony.location === activeLocation) {
+    if (selectedPony && selectedPony.location === activeLocation) {
       const r = selectedPony.ride;
       const camTarget =
         r && (r.kind === 'swing' || r.kind === 'carousel' || r.kind === 'seesaw') && r.prop
@@ -32085,6 +32494,9 @@ function bootstrap() {
 
   function onRender(elapsed) {
     if (dressUp.isOpen || beautyGame.opened || bakeryGame.opened || builderGame.opened) return;
+    // Полная очистка кадра в identity-трансформации: старые пиксели с прошлого кадра
+    // (например, после зума/панорамы) не остаются у нижнего края канваса.
+    viewport.beginFrame(activeLocation === 'outdoor' ? worldRenderer.getPalette().skyBottom : '#7edcf2');
     const viewLeft = camera.x + viewport.worldVisLeft - 220;
     const viewRight = camera.x + viewport.worldVisRight + 220;
     const night = worldRenderer.getNightFactor();
@@ -32114,7 +32526,7 @@ function bootstrap() {
 
       particles.render(ctx);
       ambient.renderForeground(ctx, elapsed, night, sunset, viewLeft, viewRight);
-      worldRenderer.renderForegroundGrass(ctx, elapsed, viewLeft, viewRight, viewport.worldVisBottom + 8);
+      worldRenderer.renderForegroundGrass(ctx, elapsed, viewLeft, viewRight, camera.y + viewport.worldVisBottom + 8);
     } else {
       // Внутри одного из 5 уютных домиков!
       const room = INTERIORS[activeLocation];
@@ -32145,7 +32557,7 @@ function bootstrap() {
       viewport,
       camera,
       ponies: playablePonies,
-      selectedId: selectedPony.id,
+             selectedId: (camera.free ? null : (selectedPony ? selectedPony.id : null)),
       activeLocation,
       timeMode: worldRenderer.getTimeMode(),
       muted: sound.muted,

@@ -201,6 +201,9 @@ export class UIRenderer {
     const zGap = isNarrow ? 46 : 50;
     const zOutY = my - magicR - zR - 14;
     const zInY = zOutY - zGap;
+    const fY = zInY - zGap;
+    this._drawCircleButton(ctx, mx, fY, zR, 'freeView', camera.free ? 'on' : 'off', '#e8f4ff');
+    this.buttons.push({ id: 'free_view', action: 'freeView', x: mx, y: fY, hitR: zR + 7 });
     this._drawCircleButton(ctx, mx, zInY, zR, 'zoomIn', 'on', '#e8fff4');
     this.buttons.push({ id: 'zoom_in', action: 'zoomIn', x: mx, y: zInY, hitR: zR + 7 });
     this._drawCircleButton(ctx, mx, zOutY, zR, 'zoomOut', 'on', '#fff4e8');
@@ -482,6 +485,24 @@ export class UIRenderer {
         ctx.moveTo(d, -k); ctx.lineTo(d, -d); ctx.lineTo(k, -d);
         ctx.moveTo(-k, d); ctx.lineTo(-d, d); ctx.lineTo(-d, k);
         ctx.moveTo(d, k); ctx.lineTo(d, d); ctx.lineTo(k, d);
+        ctx.stroke();
+      }
+    } else if (type === 'freeView') {
+      ctx.strokeStyle = mode === 'on' ? '#1f9d6b' : '#6b7c93';
+      ctx.lineWidth = 2.6;
+      // глаз
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 11, 7, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = mode === 'on' ? '#1f9d6b' : '#6b7c93';
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      if (mode === 'on') {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(0, 0, 1.4, 0, Math.PI * 2);
         ctx.stroke();
       }
     } else if (type === 'zoomIn' || type === 'zoomOut') {

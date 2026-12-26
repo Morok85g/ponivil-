@@ -42,12 +42,23 @@ export class InputSystem {
     this._pendingEdgeHold = false; // Если в краю экрана попали на цветочек/проп, но палец держат — всё равно начинаем бег!
     this._activeTouchCount = 0;
 
+    // Панорамирование камеры в свободном просмотре (2D).
+    this._panningCamera = false;
+    this._panStartClientX = 0;
+    this._panStartClientY = 0;
+    this._panStartCamX = 0;
+    this._panStartCamY = 0;
+    this._lastPanTouchX = 0;
+    this._lastPanTouchY = 0;
+    this._touchPanningCamera = false;
+
     // Состояние щипка (pinch-to-zoom).
     this._pinchActive = false;
     this._touchPinchActive = false;
     this._gesturePinchActive = false;
     this._pinchDist = 0;
     this._pinchZoomStart = 1;
+    this._pinchCenter = null;
     this._pinchCooldownUntil = 0;
 
     this._lastTapTime = 0;
@@ -124,8 +135,38 @@ export class InputSystem {
   _applyPinch(dist) {
     if (this._pinchDist <= 0) return;
     const ratio = Math.max(12, dist) / this._pinchDist;
+    const center = this._pinchCenter;
+    const pony = (!this.camera.free && this.cb.getSelectedPony) ? this.cb.getSelectedPony() : null;
+    let worldX = null, worldY = null, screenX = null, screenY = null, isFree = this.camera.free;
+    if (pony) {
+      isFree = false;
+      screenX = (pony.x - this.camera.x) * this.viewport.worldScale + this.viewport.worldOffsetX;
+      screenY = (pony.z - this.camera.y) * this.viewport.worldScale + this.viewport.worldOffsetY;
+      worldX = pony.x;
+      worldY = pony.z;
+    } else if (center) {
+      isFree = true;
+      const rect = this.canvas.getBoundingClientRect();
+      screenX = center.x - rect.left;
+      screenY = center.y - rect.top;
+      worldX = this.camera.x + (screenX - this.viewport.worldOffsetX) / this.viewport.worldScale;
+      worldY = this.camera.y + (screenY - this.viewport.worldOffsetY) / this.viewport.worldScale;
+    }
     // instant = true: зум следует точно за пальцами без ватной задержки!
     this.viewport.setZoom(this._pinchZoomStart * ratio, true);
+    if (worldX !== null) {
+      const newCamX = worldX - (screenX - this.viewport.worldOffsetX) / this.viewport.worldScale;
+      const newCamY = worldY - (screenY - this.viewport.worldOffsetY) / this.viewport.worldScale;
+      const clampedX = this.camera._clampX(newCamX, this.viewport);
+      const clampedY = this.camera._clampY(newCamY, this.viewport);
+      if (isFree) {
+        this.camera.freeTargetX = clampedX;
+        this.camera.freeTargetY = clampedY;
+      }
+      this.camera.x = clampedX;
+      this.camera.y = clampedY;
+      this.camera.setZoomAnchor(worldX, worldY, screenX, screenY);
+    }
     if (this.cb.onPinchZoom) this.cb.onPinchZoom(this.viewport.zoom);
   }
 
@@ -150,9 +191,17 @@ export class InputSystem {
     if (e.touches.length === 1) {
       this._holdClientX = e.touches[0].clientX;
       this._holdClientY = e.touches[0].clientY;
+      const free = this.camera.free && !(this.cb.getSelectedPony ? this.cb.getSelectedPony() : null);
+      this._touchPanningCamera = free;
+      if (free) {
+        this._lastPanTouchX = e.touches[0].clientX;
+        this._lastPanTouchY = e.touches[0].clientY;
+      }
     } else if (e.touches.length >= 2) {
       e.preventDefault();
       e.stopPropagation();
+      const t0 = e.touches[0], t1 = e.touches[1];
+      this._pinchCenter = { x: (t0.clientX + t1.clientX) / 2, y: (t0.clientY + t1.clientY) / 2 };
       this._touchPinchActive = true;
       this._beginPinch(this._touchPairDist(e.touches));
       // Отменяем случайный бег, если 1-й палец успел коснуться чуть раньше 2-го.
@@ -165,9 +214,21 @@ export class InputSystem {
     if (e.touches.length === 1) {
       this._holdClientX = e.touches[0].clientX;
       this._holdClientY = e.touches[0].clientY;
+      if (this._touchPanningCamera) {
+        e.preventDefault();
+        const dx = (this._lastPanTouchX - e.touches[0].clientX) / this.viewport.worldScale;
+        const dy = (this._lastPanTouchY - e.touches[0].clientY) / this.viewport.worldScale;
+        this.camera.freeTargetX = this.camera._clampX(this.camera.freeTargetX + dx, this.viewport);
+        this.camera.freeTargetY = this.camera._clampY(this.camera.freeTargetY + dy, this.viewport);
+        this._lastPanTouchX = e.touches[0].clientX;
+        this._lastPanTouchY = e.touches[0].clientY;
+        return;
+      }
     } else if (e.touches.length >= 2) {
       e.preventDefault();
       e.stopPropagation();
+      const t0 = e.touches[0], t1 = e.touches[1];
+      this._pinchCenter = { x: (t0.clientX + t1.clientX) / 2, y: (t0.clientY + t1.clientY) / 2 };
       const d = this._touchPairDist(e.touches);
       if (!this._touchPinchActive) {
         this._touchPinchActive = true;
@@ -190,6 +251,7 @@ export class InputSystem {
         this._endPinch();
       }
     } else if (e.touches.length === 0) {
+      this._touchPanningCamera = false;
       this._releaseHold();
     }
   }
@@ -199,6 +261,7 @@ export class InputSystem {
     this._gesturePinchActive = true;
     this._pinchActive = true;
     this._pinchZoomStart = this.viewport.zoom;
+    this._pinchCenter = { x: this._holdClientX, y: this._holdClientY };
     this._draggingWorld = false;
     this._holdingExploreDir = 0;
     this._pendingEdgeHold = false;
@@ -209,7 +272,32 @@ export class InputSystem {
     e.preventDefault();
     if (!this._gesturePinchActive) return;
     if (typeof e.scale === 'number' && e.scale > 0) {
+      const center = this._pinchCenter;
+      const pony = (!this.camera.free && this.cb.getSelectedPony) ? this.cb.getSelectedPony() : null;
+      let worldX = null, worldY = null, screenX = null, screenY = null, isFree = this.camera.free;
+      if (pony) {
+        isFree = false;
+        screenX = (pony.x - this.camera.x) * this.viewport.worldScale + this.viewport.worldOffsetX;
+        screenY = (pony.z - this.camera.y) * this.viewport.worldScale + this.viewport.worldOffsetY;
+        worldX = pony.x; worldY = pony.z;
+      } else if (center) {
+        isFree = true;
+        const rect = this.canvas.getBoundingClientRect();
+        screenX = center.x - rect.left;
+        screenY = center.y - rect.top;
+        worldX = this.camera.x + (screenX - this.viewport.worldOffsetX) / this.viewport.worldScale;
+        worldY = this.camera.y + (screenY - this.viewport.worldOffsetY) / this.viewport.worldScale;
+      }
       this.viewport.setZoom(this._pinchZoomStart * e.scale, true);
+      if (worldX !== null) {
+        const newCamX = worldX - (screenX - this.viewport.worldOffsetX) / this.viewport.worldScale;
+        const newCamY = worldY - (screenY - this.viewport.worldOffsetY) / this.viewport.worldScale;
+        const clampedX = this.camera._clampX(newCamX, this.viewport);
+        const clampedY = this.camera._clampY(newCamY, this.viewport);
+        if (isFree) { this.camera.freeTargetX = clampedX; this.camera.freeTargetY = clampedY; }
+        this.camera.x = clampedX; this.camera.y = clampedY;
+        this.camera.setZoomAnchor(worldX, worldY, screenX, screenY);
+      }
       if (this.cb.onPinchZoom) this.cb.onPinchZoom(this.viewport.zoom);
     }
   }
@@ -222,6 +310,22 @@ export class InputSystem {
 
   _onWheel(e) {
     e.preventDefault();
+    const rect = this.canvas.getBoundingClientRect();
+    const screenX = e.clientX - rect.left;
+    const screenY = e.clientY - rect.top;
+    if (this.camera.free) {
+      const worldX = this.camera.x + (screenX - this.viewport.worldOffsetX) / this.viewport.worldScale;
+      const worldY = this.camera.y + (screenY - this.viewport.worldOffsetY) / this.viewport.worldScale;
+      this.camera.setZoomAnchor(worldX, worldY, screenX, screenY);
+    } else if (this.cb.getSelectedPony) {
+      // follow mode: anchor zoom to pony screen position (full 2D)
+      const pony = this.cb.getSelectedPony();
+      if (pony) {
+        const pScreenX = (pony.x - this.camera.x) * this.viewport.worldScale + this.viewport.worldOffsetX;
+        const pScreenY = (pony.z - this.camera.y) * this.viewport.worldScale + this.viewport.worldOffsetY;
+        this.camera.setZoomAnchor(pony.x, pony.z, pScreenX, pScreenY);
+      }
+    }
     const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
     this.viewport.adjustZoom(factor);
   }
@@ -244,6 +348,7 @@ export class InputSystem {
     // Резервный pinch через Pointer Events (если touchstart не пришёл, напр. Windows touch / эмулятор).
     if (this._pointers.size === 2) {
       const pts = [...this._pointers.values()];
+      this._pinchCenter = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
       this._beginPinch(Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
       if (this.cb.onCancelPendingMove) this.cb.onCancelPendingMove();
       return;
@@ -380,6 +485,25 @@ export class InputSystem {
     this._lastTapX = worldPt.x;
     this._lastTapY = worldPt.y;
 
+    // Свободный просмотр: перетаскивание панорамирует камеру по X/Y, а не двигает пони.
+    if (this.camera.free && !(this.cb.getSelectedPony ? this.cb.getSelectedPony() : null)) {
+      if (isDouble) {
+        const cx = worldPt.x - (this.viewport.worldVisLeft + this.viewport.worldVisRight) * 0.5;
+        const cy = worldPt.y - (this.viewport.worldVisTop + this.viewport.worldVisBottom) * 0.5;
+        this.camera.freeTargetX = this.camera._clampX(cx, this.viewport);
+        this.camera.freeTargetY = this.camera._clampY(cy, this.viewport);
+        this._draggingWorld = false;
+        return;
+      }
+      this._panningCamera = true;
+      this._panStartClientX = e.clientX;
+      this._panStartClientY = e.clientY;
+      this._panStartCamX = this.camera.x;
+      this._panStartCamY = this.camera.y;
+      this._draggingWorld = false;
+      return;
+    }
+
     this._draggingWorld = true;
     this._lastDragEmit = now;
     this._dispatchMove(worldPt.x, worldPt.y, screenPt.x, isDouble, true);
@@ -387,6 +511,16 @@ export class InputSystem {
 
   _onMove(e) {
     if (this._touchPinchActive || this._gesturePinchActive) return;
+
+    if (this._panningCamera && e.pointerId === this._activePointerId) {
+      const dx = (this._panStartClientX - e.clientX) / this.viewport.worldScale;
+      const dy = (this._panStartClientY - e.clientY) / this.viewport.worldScale;
+      const newX = this._panStartCamX + dx;
+      const newY = this._panStartCamY + dy;
+      this.camera.freeTargetX = this.camera._clampX(newX, this.viewport);
+      this.camera.freeTargetY = this.camera._clampY(newY, this.viewport);
+      return;
+    }
 
     if (this._pointers.has(e.pointerId)) {
       this._pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -471,6 +605,7 @@ export class InputSystem {
   }
 
   _releaseHold() {
+    this._panningCamera = false;
     const wasDragging = this._draggingWorld;
     const wasExploreDir = this._holdingExploreDir;
     const heldLong = performance.now() - this._holdStartTime >= 180;
@@ -567,7 +702,7 @@ export class InputSystem {
       }
     } else if (pony.def.canFly && isInAir) {
       const worldScreenX = wx - this.camera.x;
-      const minY = getFlyMinScreenY(worldScreenX, this.viewport);
+      const minY = getFlyMinScreenY(worldScreenX, this.viewport, this.camera);
       const clampedScreenY = Math.max(minY, Math.min(bounds.minZ - 10, wy + 28));
       targetZ = bounds.isIndoors ? bounds.minZ + 18 : 548;
       targetAlt = Math.max(36, targetZ - clampedScreenY);
