@@ -2454,6 +2454,19 @@ class SoundEngine {
       this._tone({ type: 'sine', freq: f * 0.5, duration: 0.35, gain: 0.06, delay: i * 0.065 });
     });
   }
+
+  /** Мягкий «хлопок» фейерверка: шумовой всплеск + низкий бум + хвост. */
+  playFirework(tier = 2, volume = 0.7) {
+    if (!this._ready()) return;
+    const v = volume;
+    const toneVar = 0.85 + Math.random() * 0.3;
+    const boomFreq = tier === 3 ? 85 : (tier === 2 ? 105 : 125);
+    const boomDur = tier === 3 ? 0.32 : (tier === 2 ? 0.26 : 0.22);
+    const boomGain = (tier === 3 ? 0.17 : (tier === 2 ? 0.15 : 0.13)) * v;
+    this._tone({ type: 'sine', freq: boomFreq * toneVar, endFreq: Math.max(40, boomFreq * 0.45), duration: boomDur, gain: boomGain });
+    this._noise({ filterType: 'lowpass', freq: tier === 3 ? 1100 : (tier === 2 ? 850 : 650), q: 0.8, duration: tier === 3 ? 0.2 : (tier === 2 ? 0.16 : 0.13), gain: 0.11 * v });
+    this._noise({ filterType: 'bandpass', freq: tier === 3 ? 2200 : (tier === 2 ? 1700 : 1300), q: 1.4, duration: 0.1, gain: 0.05 * v, delay: 0.02 });
+  }
 }
 
 // ===== src/physics/Physics.js =====
@@ -9838,7 +9851,8 @@ function drawDoorSparkle(ctx, x, y, r, color = '#fff08a') {
 }
 
 class WorldRenderer {
-  constructor() {
+  constructor(sound = null) {
+    this.sound = sound;
     this.timeOfDay = 1; // 0 = утро, 1 = день (старт!), 2 = вечер/закат, 3 = ночь
     this.targetTimeOfDay = 1;
     this.treeShake = new Map();
@@ -9882,6 +9896,8 @@ class WorldRenderer {
       flashes: [],
       pressCount: 0,
       pressWindow: 0,
+      soundQueue: [],
+      activeSounds: 0,
     };
   }
 
@@ -10080,6 +10096,29 @@ class WorldRenderer {
     this._autoFirework(night);
   }
 
+  // Отложенный звук взрыва (по ярусам, с лимитом).
+  _scheduleFireworkSound(tier) {
+    const fw = this._fw;
+    if (!this.sound) return;
+    const t = tier || 1;
+    // Лимит одновременных хлопков.
+    if (fw.activeSounds >= 4) return;
+    // Лимит очереди; при переполнении — вытесняем самый низкий ярус.
+    if (fw.soundQueue.length >= 6) {
+      let minIdx = -1, minTier = 99;
+      for (let i = 0; i < fw.soundQueue.length; i++) {
+        if (fw.soundQueue[i].tier < minTier) { minTier = fw.soundQueue[i].tier; minIdx = i; }
+      }
+      if (minIdx >= 0 && t > minTier) fw.soundQueue.splice(minIdx, 1);
+      else return;
+    }
+    const delay = t === 1 ? (0.06 + Math.random() * 0.04)
+      : (t === 2 ? (0.12 + Math.random() * 0.06)
+        : (0.20 + Math.random() * 0.06));
+    const volume = t === 1 ? 0.5 : (t === 2 ? 0.7 : 0.9);
+    fw.soundQueue.push({ delay, tier: t, volume });
+  }
+
   _makeRocket(q) {
     // vy зависит от яруса: выше ярус — сильнее бросок.
     const vyBase = q.tier === 1 ? 300 : (q.tier === 2 ? 360 : 420);
@@ -10148,6 +10187,7 @@ class WorldRenderer {
     // Вспышка (размер зависит от яруса).
     const fr = r.flashR || 60;
     fw.flashes.push({ x: r.x, y: r.y, age: 0, life: 1.0 + Math.random() * 0.5, color: r.color, radius: fr + Math.random() * (fr * 0.35) });
+    this._scheduleFireworkSound(r.tier || 1);
     // Дымка после взрыва (больше для высоких ярусов).
     const smokeN = r.tier === 3 ? 16 : (r.tier === 2 ? 13 : 10);
     for (let k = 0; k < smokeN; k++) {
@@ -10177,6 +10217,8 @@ class WorldRenderer {
       fw.particles.length = 0;
       fw.smoke.length = 0;
       fw.flashes.length = 0;
+      fw.soundQueue.length = 0;
+      fw.activeSounds = 0;
       return;
     }
     // Запуск по таймеру (днём чуть реже).
@@ -10251,6 +10293,21 @@ class WorldRenderer {
       if (fl.age >= fl.life) {
         fw.flashes[i] = fw.flashes[fw.flashes.length - 1];
         fw.flashes.pop();
+      }
+    }
+    // Отложенные звуки взрывов.
+    for (let i = fw.soundQueue.length - 1; i >= 0; i--) {
+      const s = fw.soundQueue[i];
+      s.delay -= dt;
+      if (s.delay <= 0) {
+        if (fw.activeSounds < 4 && this.sound) {
+          this.sound.playFirework(s.tier, s.volume);
+          fw.activeSounds++;
+          const fwRef = fw;
+          setTimeout(() => { fwRef.activeSounds = Math.max(0, fwRef.activeSounds - 1); }, 420);
+        }
+        fw.soundQueue[i] = fw.soundQueue[fw.soundQueue.length - 1];
+        fw.soundQueue.pop();
       }
     }
     // Ограничения.
@@ -29927,7 +29984,7 @@ function bootstrap() {
 
   const ponyRenderer = new PonyRenderer(assets);
   const bubbleRenderer = new BubbleRenderer();
-  const worldRenderer = new WorldRenderer();
+  const worldRenderer = new WorldRenderer(sound);
   const interiorRenderer = new InteriorRenderer();
   const dressUp = new DressUpGame({
     sound,

@@ -69,7 +69,7 @@ function bootstrap() {
 
   const ponyRenderer = new PonyRenderer(assets);
   const bubbleRenderer = new BubbleRenderer();
-  const worldRenderer = new WorldRenderer();
+  const worldRenderer = new WorldRenderer(sound);
   const interiorRenderer = new InteriorRenderer();
   const dressUp = new DressUpGame({
     sound,

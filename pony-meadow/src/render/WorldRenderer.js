@@ -120,7 +120,8 @@ function drawDoorSparkle(ctx, x, y, r, color = '#fff08a') {
 }
 
 export class WorldRenderer {
-  constructor() {
+  constructor(sound = null) {
+    this.sound = sound;
     this.timeOfDay = 1; // 0 = утро, 1 = день (старт!), 2 = вечер/закат, 3 = ночь
     this.targetTimeOfDay = 1;
     this.treeShake = new Map();
@@ -164,6 +165,8 @@ export class WorldRenderer {
       flashes: [],
       pressCount: 0,
       pressWindow: 0,
+      soundQueue: [],
+      activeSounds: 0,
     };
   }
 
@@ -362,6 +365,29 @@ export class WorldRenderer {
     this._autoFirework(night);
   }
 
+  // Отложенный звук взрыва (по ярусам, с лимитом).
+  _scheduleFireworkSound(tier) {
+    const fw = this._fw;
+    if (!this.sound) return;
+    const t = tier || 1;
+    // Лимит одновременных хлопков.
+    if (fw.activeSounds >= 4) return;
+    // Лимит очереди; при переполнении — вытесняем самый низкий ярус.
+    if (fw.soundQueue.length >= 6) {
+      let minIdx = -1, minTier = 99;
+      for (let i = 0; i < fw.soundQueue.length; i++) {
+        if (fw.soundQueue[i].tier < minTier) { minTier = fw.soundQueue[i].tier; minIdx = i; }
+      }
+      if (minIdx >= 0 && t > minTier) fw.soundQueue.splice(minIdx, 1);
+      else return;
+    }
+    const delay = t === 1 ? (0.06 + Math.random() * 0.04)
+      : (t === 2 ? (0.12 + Math.random() * 0.06)
+        : (0.20 + Math.random() * 0.06));
+    const volume = t === 1 ? 0.5 : (t === 2 ? 0.7 : 0.9);
+    fw.soundQueue.push({ delay, tier: t, volume });
+  }
+
   _makeRocket(q) {
     // vy зависит от яруса: выше ярус — сильнее бросок.
     const vyBase = q.tier === 1 ? 300 : (q.tier === 2 ? 360 : 420);
@@ -430,6 +456,7 @@ export class WorldRenderer {
     // Вспышка (размер зависит от яруса).
     const fr = r.flashR || 60;
     fw.flashes.push({ x: r.x, y: r.y, age: 0, life: 1.0 + Math.random() * 0.5, color: r.color, radius: fr + Math.random() * (fr * 0.35) });
+    this._scheduleFireworkSound(r.tier || 1);
     // Дымка после взрыва (больше для высоких ярусов).
     const smokeN = r.tier === 3 ? 16 : (r.tier === 2 ? 13 : 10);
     for (let k = 0; k < smokeN; k++) {
@@ -459,6 +486,8 @@ export class WorldRenderer {
       fw.particles.length = 0;
       fw.smoke.length = 0;
       fw.flashes.length = 0;
+      fw.soundQueue.length = 0;
+      fw.activeSounds = 0;
       return;
     }
     // Запуск по таймеру (днём чуть реже).
@@ -533,6 +562,21 @@ export class WorldRenderer {
       if (fl.age >= fl.life) {
         fw.flashes[i] = fw.flashes[fw.flashes.length - 1];
         fw.flashes.pop();
+      }
+    }
+    // Отложенные звуки взрывов.
+    for (let i = fw.soundQueue.length - 1; i >= 0; i--) {
+      const s = fw.soundQueue[i];
+      s.delay -= dt;
+      if (s.delay <= 0) {
+        if (fw.activeSounds < 4 && this.sound) {
+          this.sound.playFirework(s.tier, s.volume);
+          fw.activeSounds++;
+          const fwRef = fw;
+          setTimeout(() => { fwRef.activeSounds = Math.max(0, fwRef.activeSounds - 1); }, 420);
+        }
+        fw.soundQueue[i] = fw.soundQueue[fw.soundQueue.length - 1];
+        fw.soundQueue.pop();
       }
     }
     // Ограничения.

@@ -351,4 +351,17 @@ export class SoundEngine {
       this._tone({ type: 'sine', freq: f * 0.5, duration: 0.35, gain: 0.06, delay: i * 0.065 });
     });
   }
+
+  /** Мягкий «хлопок» фейерверка: шумовой всплеск + низкий бум + хвост. */
+  playFirework(tier = 2, volume = 0.7) {
+    if (!this._ready()) return;
+    const v = volume;
+    const toneVar = 0.85 + Math.random() * 0.3;
+    const boomFreq = tier === 3 ? 85 : (tier === 2 ? 105 : 125);
+    const boomDur = tier === 3 ? 0.32 : (tier === 2 ? 0.26 : 0.22);
+    const boomGain = (tier === 3 ? 0.17 : (tier === 2 ? 0.15 : 0.13)) * v;
+    this._tone({ type: 'sine', freq: boomFreq * toneVar, endFreq: Math.max(40, boomFreq * 0.45), duration: boomDur, gain: boomGain });
+    this._noise({ filterType: 'lowpass', freq: tier === 3 ? 1100 : (tier === 2 ? 850 : 650), q: 0.8, duration: tier === 3 ? 0.2 : (tier === 2 ? 0.16 : 0.13), gain: 0.11 * v });
+    this._noise({ filterType: 'bandpass', freq: tier === 3 ? 2200 : (tier === 2 ? 1700 : 1300), q: 1.4, duration: 0.1, gain: 0.05 * v, delay: 0.02 });
+  }
 }
