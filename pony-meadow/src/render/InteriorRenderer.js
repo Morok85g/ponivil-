@@ -1,5 +1,5 @@
 import { INTERIOR_Z_MIN } from '../config/constants.js';
-import { lerpColor } from './colorUtils.js';
+import { lerpColor, colorAlpha } from './colorUtils.js';
 
 /**
  * Рендерер 5 уютных интерьеров домиков Понивилля (Бета 3).
@@ -30,9 +30,27 @@ function drawInteriorSparkle(ctx, x, y, r, color = '#fff08a') {
   ctx.restore();
 }
 
+// Геометрия окна замка: topY/w/h — внешняя арка; кэш рисуется в прямоугольнике CASTLE_WIN_RECT.
+const CASTLE_WIN = Object.freeze({ topY: 174, w: 104, h: 222 });
+const CASTLE_WIN_RECT = Object.freeze({ dx: -74, dy: -20, w: 148, h: 282 });
+
+/** Готическая стрельчатая арка: боковины до bottomY, две дуги к вершине apexY. */
+function castleArchPath(c, x0, x1, springY, apexY, bottomY) {
+  const span = x1 - x0;
+  const mid = (x0 + x1) * 0.5;
+  c.beginPath();
+  c.moveTo(x0, bottomY);
+  c.lineTo(x0, springY);
+  c.quadraticCurveTo(x0 + span * 0.19, apexY, mid, apexY);
+  c.quadraticCurveTo(x1 - span * 0.19, apexY, x1, springY);
+  c.lineTo(x1, bottomY);
+  c.closePath();
+}
+
 export class InteriorRenderer {
   constructor() {
     this.propPulse = new Map();
+    this._castleWinCache = new Map();
     this.mannequinColors = { primary: '#2f80ed', secondary: '#ffffff', accent: '#ffe066' };
   }
 
@@ -91,7 +109,7 @@ export class InteriorRenderer {
     }
     // Замок (реестр CASTLE_ROOMS): рисователь по данным комнаты, не по фиксированному id.
     if (interior.castle) {
-      this._drawCastleWalls(ctx, interior, floorY, pal, night, elapsed, bTop);
+      this._drawCastleWalls(ctx, interior, floorY, pal, night, elapsed, bTop, viewport);
     }
 
     // 4. Аккуратные боковые наличники комнаты.
@@ -482,92 +500,330 @@ export class InteriorRenderer {
     for (const x of [300, 500, 780, 980]) drawInteriorSparkle(ctx, x, 430 + Math.sin(elapsed * 1.7 + x) * 2, 5.5, '#fff0ab');
   }
 
-  _drawCastleWindow(ctx, cx, topY, w, h, pal, night, elapsed, trim, accent = '#ffe28a') {
-    const hw = w * 0.5;
-    const frame = lerpColor(trim, '#332c4d', night * 0.5);
+  // ---------------------------------------------------------------------------
+  // Замок: готические витражи (только окна). Геометрия окна — одна на кэш и небо.
+  // ---------------------------------------------------------------------------
+
+  /** Динамическая часть окна: небо/светило/звёзды/холмы по времени суток Понивилля. */
+  _drawCastleWindowSky(ctx, cx, pal, night, elapsed) {
+    const topY = CASTLE_WIN.topY;
+    const hw = CASTLE_WIN.w * 0.5 - 8;
+    const apexY = topY + 8;
+    const sillY = topY + CASTLE_WIN.h;
+    const x0 = cx - hw - 8;
+    const x1 = cx + hw + 8;
     ctx.save();
-    // Рама-арка.
-    ctx.fillStyle = lerpColor('#fff7ff', '#503d66', night * 0.5);
-    ctx.strokeStyle = frame;
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(cx - hw - 8, topY + h + 8);
-    ctx.lineTo(cx - hw - 8, topY + hw + 8);
-    ctx.quadraticCurveTo(cx, topY - 14, cx + hw + 8, topY + hw + 8);
-    ctx.lineTo(cx + hw + 8, topY + h + 8);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    // Небо по времени суток внутри стекла.
-    ctx.save();
-    ctx.beginPath();
-    ctx.moveTo(cx - hw, topY + h);
-    ctx.lineTo(cx - hw, topY + hw);
-    ctx.quadraticCurveTo(cx, topY, cx + hw, topY + hw);
-    ctx.lineTo(cx + hw, topY + h);
-    ctx.closePath();
+    // Небо рисуем строго внутри проёма стекла: углы арки остаются камнем кэша.
+    castleArchPath(ctx, cx - hw, cx + hw, topY + 56, apexY, sillY);
     ctx.clip();
-    const g = ctx.createLinearGradient(cx, topY, cx, topY + h);
+    const g = ctx.createLinearGradient(0, apexY, 0, sillY);
     g.addColorStop(0, pal.skyTop);
-    g.addColorStop(0.65, pal.skyMid);
+    g.addColorStop(0.55, pal.skyMid);
     g.addColorStop(1, pal.skyBottom);
     ctx.fillStyle = g;
-    ctx.fillRect(cx - hw, topY - 6, w, h + 12);
-    if (night > 0.35) {
-      ctx.fillStyle = `rgba(255, 252, 224, ${(night * 0.9).toFixed(2)})`;
-      for (const [sx, sy, sr] of [[-hw * 0.4, 34, 2.6], [hw * 0.3, 52, 3.0], [0, 76, 2.2], [hw * 0.45, 24, 2.0]]) {
-        const tw = 0.7 + 0.3 * Math.sin(elapsed * 3 + sx);
-        ctx.beginPath();
-        ctx.arc(cx + sx, topY + sy, sr * tw, 0, Math.PI * 2);
-        ctx.fill();
-      }
+    ctx.fillRect(x0, apexY - 10, x1 - x0, sillY - apexY + 12);
+
+    // Светило: днём солнце, ночью луна с ореолом.
+    const orbX = cx - 6;
+    const orbY = apexY + 92;
+    const isNight = night > 0.42;
+    const halo = ctx.createRadialGradient(orbX, orbY, 2, orbX, orbY, 34);
+    if (isNight) {
+      halo.addColorStop(0, 'rgba(255, 248, 214, 0.7)');
+      halo.addColorStop(1, 'rgba(255, 248, 214, 0)');
     } else {
-      ctx.fillStyle = 'rgba(255,255,255,0.85)';
-      ctx.beginPath();
-      ctx.arc(cx - hw * 0.25, topY + 86, w * 0.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(cx + hw * 0.12, topY + 80, w * 0.24, 0, Math.PI * 2);
-      ctx.fill();
+      halo.addColorStop(0, 'rgba(255, 240, 170, 0.7)');
+      halo.addColorStop(1, 'rgba(255, 240, 170, 0)');
     }
-    // Холмы внизу окна.
-    ctx.fillStyle = pal.hillMid;
+    ctx.fillStyle = halo;
+    ctx.fillRect(orbX - 34, orbY - 34, 68, 68);
+    if (isNight) {
+      ctx.fillStyle = '#fbf6e0';
+      ctx.beginPath(); ctx.arc(orbX, orbY, 13, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(190, 184, 160, 0.8)';
+      ctx.beginPath();
+      ctx.arc(orbX - 4, orbY - 3, 2.6, 0, Math.PI * 2);
+      ctx.arc(orbX + 4, orbY + 3, 2, 0, Math.PI * 2);
+      ctx.arc(orbX + 2, orbY - 5, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      // Мерцающие звёзды.
+      ctx.fillStyle = '#fff6c8';
+      for (const [sx, sy, sr] of [[-20, 24, 2.1], [14, 36, 1.7], [-6, 54, 2.3], [22, 16, 1.5], [-24, 48, 1.4], [-12, 16, 1.3]]) {
+        ctx.globalAlpha = 0.5 + 0.5 * Math.sin(elapsed * 2.6 + sx * 0.7);
+        ctx.beginPath(); ctx.arc(cx + sx, apexY + sy, sr, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.fillStyle = lerpColor('#fff4b8', '#ffb44d', Math.min(1, night * 1.8));
+      ctx.beginPath(); ctx.arc(orbX, orbY, 11.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+      const cloud = (ox, oy, s) => {
+        ctx.beginPath();
+        ctx.arc(cx + ox, apexY + oy, 7 * s, 0, Math.PI * 2);
+        ctx.arc(cx + ox + 9 * s, apexY + oy + 2, 8.5 * s, 0, Math.PI * 2);
+        ctx.arc(cx + ox + 19 * s, apexY + oy + 1, 6 * s, 0, Math.PI * 2);
+        ctx.fill();
+      };
+      cloud(-26, 44, 1);
+      cloud(2, 72 + Math.sin(elapsed * 0.5) * 1.5, 0.8);
+    }
+
+    // Холмы и дальние башни Кантерлота внизу окна.
+    ctx.fillStyle = lerpColor(pal.hillMid || '#7fbf5a', '#26364a', night * 0.6);
     ctx.beginPath();
-    ctx.moveTo(cx - hw, topY + h);
-    ctx.quadraticCurveTo(cx, topY + h - 46, cx + hw, topY + h);
+    ctx.moveTo(x0, sillY + 2);
+    ctx.quadraticCurveTo(cx - 12, sillY - 42, x1, sillY + 2);
     ctx.closePath();
     ctx.fill();
-    // Цветные витражные сектора.
-    ctx.globalAlpha = 0.28;
-    const paneCols = ['#f6a7d2', '#a7d2f6', accent, '#b7e6c3'];
-    for (let i = 0; i < 4; i++) {
-      ctx.fillStyle = paneCols[i];
-      const px0 = cx - hw + (w * i) / 4;
-      ctx.fillRect(px0, topY + (i === 0 || i === 3 ? hw : 0), w / 4, h);
-    }
-    ctx.globalAlpha = 1;
-    ctx.restore();
-    // Переплёт и золотые дуги витража.
-    ctx.strokeStyle = frame;
-    ctx.lineWidth = 3;
+    ctx.fillStyle = lerpColor('#6a94b8', '#22304a', night * 0.6);
     ctx.beginPath();
-    ctx.moveTo(cx, topY + 4);
-    ctx.lineTo(cx, topY + h);
-    ctx.moveTo(cx - hw, topY + hw + 34);
-    ctx.lineTo(cx + hw, topY + hw + 34);
-    ctx.moveTo(cx - hw, topY + hw + 92);
-    ctx.lineTo(cx + hw, topY + hw + 92);
-    ctx.stroke();
-    ctx.strokeStyle = lerpColor('#e6bd68', '#806146', night * 0.42);
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.arc(cx, topY + hw + 34, hw * 0.55, Math.PI, 0);
-    ctx.stroke();
+    ctx.moveTo(cx + 8, sillY + 2); ctx.lineTo(cx + 8, sillY - 44);
+    ctx.lineTo(cx + 12, sillY - 52); ctx.lineTo(cx + 16, sillY - 44); ctx.lineTo(cx + 16, sillY - 38);
+    ctx.lineTo(cx + 21, sillY - 38); ctx.lineTo(cx + 21, sillY - 62); ctx.lineTo(cx + 25, sillY - 72);
+    ctx.lineTo(cx + 29, sillY - 62); ctx.lineTo(cx + 29, sillY - 32); ctx.lineTo(cx + 34, sillY - 32);
+    ctx.lineTo(cx + 34, sillY - 44); ctx.lineTo(cx + 37, sillY - 50); ctx.lineTo(cx + 40, sillY - 44);
+    ctx.lineTo(cx + 40, sillY - 24); ctx.closePath();
+    ctx.fill();
     ctx.restore();
   }
 
+  /** Кэш статичной части окна (наличник, витраж, переплёт). Map ограничен 16 записями. */
+  _getCastleWindowCache(room, wx, night, ps) {
+    if (!this._castleWinCache) this._castleWinCache = new Map();
+    const nb = Math.round(night * 20);
+    const key = `${room.id}|${wx}|${nb}|${ps}`;
+    const cached = this._castleWinCache.get(key);
+    if (cached) return cached;
+    const R = CASTLE_WIN_RECT;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(R.w * ps));
+    canvas.height = Math.max(1, Math.round(R.h * ps));
+    const c = canvas.getContext('2d');
+    const ox0 = wx + R.dx;
+    const oy0 = CASTLE_WIN.topY + R.dy;
+    c.setTransform(ps, 0, 0, ps, -ox0 * ps, -oy0 * ps);
+    c.lineJoin = 'round';
+    c.lineCap = 'round';
+    this._drawCastleWindowStatic(c, wx, nb / 20);
+    const entry = { canvas, x: ox0, y: oy0, w: R.w, h: R.h };
+    if (this._castleWinCache.size >= 16) this._castleWinCache.clear();
+    this._castleWinCache.set(key, entry);
+    return entry;
+  }
+
+  /** Статичная часть окна: каменный наличник, витражная кайма, роза, импост, подоконник. */
+  _drawCastleWindowStatic(c, cx, night) {
+    const topY = CASTLE_WIN.topY;
+    const w = CASTLE_WIN.w;
+    const h = CASTLE_WIN.h;
+    const hw = w * 0.5;
+    const ox = hw + 10;
+    const oA = topY - 6;
+    const oS = topY + 58;
+    const oSill = topY + h + 12;
+    const gx = hw - 8;
+    const gA = topY + 8;
+    const gS = topY + 56;
+    const gSill = topY + h;
+    const N = (col, k = 0.45) => lerpColor(col, '#3a3556', night * k);
+    const NJ = (col) => N(col, 0.22);
+    const gold = N('#e6bb56', 0.3);
+
+    // 1. Каменный наличник с тенью на стене.
+    c.save();
+    c.shadowColor = 'rgba(30, 24, 50, 0.35)';
+    c.shadowBlur = 10;
+    c.shadowOffsetY = 4;
+    castleArchPath(c, cx - ox, cx + ox, oS, oA, oSill);
+    const fg = c.createLinearGradient(cx - ox, 0, cx + ox, 0);
+    fg.addColorStop(0, N('#8d867c'));
+    fg.addColorStop(0.28, N('#dad3c4'));
+    fg.addColorStop(0.62, N('#b3ab9c'));
+    fg.addColorStop(1, N('#7a746d'));
+    c.fillStyle = fg;
+    c.fill();
+    c.restore();
+    c.strokeStyle = N('#3d3944');
+    c.lineWidth = 3;
+    castleArchPath(c, cx - ox, cx + ox, oS, oA, oSill);
+    c.stroke();
+    // Золотой кант по наличнику.
+    c.strokeStyle = colorAlpha(gold, 0.9);
+    c.lineWidth = 2;
+    castleArchPath(c, cx - ox + 6, cx + ox - 6, oS, oA + 6, oSill - 3);
+    c.stroke();
+    // Глубокий откос проёма.
+    castleArchPath(c, cx - gx, cx + gx, gS, gA, gSill);
+    c.strokeStyle = N('#5c5752');
+    c.lineWidth = 24;
+    c.stroke();
+    c.strokeStyle = N('#8f887e');
+    c.lineWidth = 8;
+    c.stroke();
+
+    // 2. Вырезаем проём под динамическое небо (прозрачная дырка в кэше окна).
+    c.save();
+    c.globalCompositeOperation = 'destination-out';
+    castleArchPath(c, cx - gx, cx + gx, gS, gA, gSill);
+    c.fillStyle = '#000';
+    c.fill();
+    c.restore();
+
+    // 3. Витраж: всё непрозрачное рисуется поверх выреза.
+    c.save();
+    castleArchPath(c, cx - gx, cx + gx, gS, gA, gSill);
+    c.clip();
+    const jewel = ['#a52439', '#b8862c', '#2c5aa0', '#2b7f57', '#6a3fa0', '#b8862c'];
+    // Синяя кайма по краю проёма (включая арку).
+    castleArchPath(c, cx - gx, cx + gx, gS, gA, gSill);
+    c.strokeStyle = NJ('#34447f');
+    c.lineWidth = 26;
+    c.stroke();
+    // Цветные стёкла в боковых полосах каймы.
+    let ji = 0;
+    for (let y = gS + 8; y < gSill - 24; y += 24) {
+      c.fillStyle = NJ(jewel[ji % jewel.length]);
+      c.fillRect(cx - gx, y, 12, 22);
+      c.fillStyle = NJ(jewel[(ji + 2) % jewel.length]);
+      c.fillRect(cx + gx - 12, y, 12, 22);
+      ji++;
+    }
+    // Свинцовые перемычки каймы.
+    c.strokeStyle = NJ('#15141d');
+    c.lineWidth = 2.2;
+    for (let y = gS + 8 + 24; y < gSill - 24; y += 24) {
+      c.beginPath();
+      c.moveTo(cx - gx, y); c.lineTo(cx - gx + 12, y);
+      c.moveTo(cx + gx - 12, y); c.lineTo(cx + gx, y);
+      c.stroke();
+    }
+    c.beginPath();
+    c.moveTo(cx - gx + 12, gS - 26); c.lineTo(cx - gx + 12, gSill - 24);
+    c.moveTo(cx + gx - 12, gS - 26); c.lineTo(cx + gx - 12, gSill - 24);
+    c.stroke();
+    // Нижний цоколь витража.
+    const baseY = gSill - 22;
+    const segW = (2 * gx) / 6;
+    for (let i = 0; i < 6; i++) {
+      c.fillStyle = NJ(jewel[(i + 1) % jewel.length]);
+      c.fillRect(cx - gx + i * segW, baseY, segW, 22);
+    }
+    c.strokeStyle = NJ('#15141d');
+    c.lineWidth = 2;
+    for (let i = 1; i < 6; i++) {
+      const px = cx - gx + i * segW;
+      c.beginPath(); c.moveTo(px, baseY); c.lineTo(px, gSill); c.stroke();
+    }
+    c.beginPath(); c.moveTo(cx - gx, baseY); c.lineTo(cx + gx, baseY); c.stroke();
+    // Ромбовая свинцовая решётка в светлых стёклах (под розой).
+    const roseY = gA + 46;
+    const roseR = 23;
+    const latTop = roseY + roseR + 10;
+    const latBot = baseY;
+    c.save();
+    c.beginPath();
+    c.rect(cx - gx + 12, latTop, 2 * gx - 24, latBot - latTop);
+    c.clip();
+    c.strokeStyle = colorAlpha(NJ('#15141d'), 0.55);
+    c.lineWidth = 1.8;
+    for (let k = -10; k <= 10; k++) {
+      const d = k * 26;
+      c.beginPath();
+      c.moveTo(cx - gx + 12 + d, latTop);
+      c.lineTo(cx - gx + 12 + d + (latBot - latTop), latBot);
+      c.stroke();
+      c.beginPath();
+      c.moveTo(cx - gx + 12 + d, latTop);
+      c.lineTo(cx - gx + 12 + d - (latBot - latTop), latBot);
+      c.stroke();
+    }
+    c.restore();
+    // Импост: центральная стойка и перекладина.
+    c.fillStyle = N('#3a3740');
+    c.fillRect(cx - 5.5, roseY + roseR - 2, 11, baseY - (roseY + roseR - 2));
+    c.fillStyle = N('#c4bcae');
+    c.fillRect(cx - 3.5, roseY + roseR - 1, 7, baseY - (roseY + roseR - 1) - 2);
+    const ty = gS + 88;
+    c.fillStyle = N('#3a3740');
+    c.fillRect(cx - gx + 10, ty - 4.5, 2 * gx - 20, 9);
+    c.fillStyle = N('#c4bcae');
+    c.fillRect(cx - gx + 11, ty - 2.8, 2 * gx - 22, 5.6);
+    // Готическая роза в вершине арки.
+    c.fillStyle = N('#15141d');
+    c.beginPath(); c.arc(cx, roseY, roseR + 3.5, 0, Math.PI * 2); c.fill();
+    for (let p = 0; p < 8; p++) {
+      const a0 = (p * Math.PI) / 4 + 0.2;
+      const a1 = a0 + Math.PI / 4 - 0.07;
+      c.fillStyle = NJ(['#a52439', '#b8862c', '#2c5aa0', '#2b7f57'][p % 4]);
+      c.beginPath();
+      c.moveTo(cx, roseY);
+      c.arc(cx, roseY, roseR, a0, a1);
+      c.closePath();
+      c.fill();
+    }
+    c.strokeStyle = colorAlpha(NJ('#15141d'), 0.9);
+    c.lineWidth = 1.6;
+    for (let p = 0; p < 8; p++) {
+      const a = (p * Math.PI) / 4 + 0.2;
+      c.beginPath();
+      c.moveTo(cx, roseY);
+      c.lineTo(cx + Math.cos(a) * roseR, roseY + Math.sin(a) * roseR);
+      c.stroke();
+    }
+    c.fillStyle = gold;
+    c.strokeStyle = NJ('#15141d');
+    c.lineWidth = 2.2;
+    c.beginPath(); c.arc(cx, roseY, 7.5, 0, Math.PI * 2); c.fill(); c.stroke();
+    // Блики: только по нарисованным стёклам и переплёту, не по небу.
+    c.globalCompositeOperation = 'source-atop';
+    const hl = c.createLinearGradient(cx - gx, gA, cx + gx, gSill);
+    hl.addColorStop(0, 'rgba(255, 255, 255, 0.24)');
+    hl.addColorStop(0.32, 'rgba(255, 255, 255, 0)');
+    hl.addColorStop(0.68, 'rgba(255, 255, 255, 0)');
+    hl.addColorStop(1, 'rgba(255, 255, 255, 0.13)');
+    c.fillStyle = hl;
+    c.fillRect(cx - gx, gA - 30, 2 * gx, gSill - gA + 34);
+    c.restore();
+
+    // 4. Подоконник и замковый камень.
+    c.fillStyle = N('#c9c1b2');
+    c.strokeStyle = N('#3d3944');
+    c.lineWidth = 2.6;
+    c.beginPath(); c.roundRect(cx - ox - 8, gSill, ox * 2 + 16, 15, 4); c.fill(); c.stroke();
+    c.fillStyle = 'rgba(255, 250, 238, 0.35)';
+    c.fillRect(cx - ox - 6, gSill + 2.5, ox * 2 + 12, 3);
+    const sg = c.createLinearGradient(0, gSill + 15, 0, gSill + 34);
+    sg.addColorStop(0, 'rgba(40, 30, 60, 0.34)');
+    sg.addColorStop(1, 'rgba(40, 30, 60, 0)');
+    c.fillStyle = sg;
+    c.fillRect(cx - ox - 2, gSill + 15, ox * 2 + 4, 19);
+    c.fillStyle = N('#d0c8b8');
+    c.strokeStyle = N('#3d3944');
+    c.lineWidth = 2.2;
+    c.beginPath();
+    c.moveTo(cx - 9, oA + 3); c.lineTo(cx - 6, oA - 10); c.lineTo(cx + 6, oA - 10); c.lineTo(cx + 9, oA + 3);
+    c.closePath(); c.fill(); c.stroke();
+  }
+
+  /** Окно замка: динамическое небо + кэш статичной части + мягкое ночное свечение. */
+  _drawCastleWindow(ctx, room, cx, night, viewport) {
+    const ws = viewport.worldScale * viewport.dpr;
+    const ps = ws >= 1.5 ? 2 : ws >= 1.05 ? 1.5 : 1;
+    const entry = this._getCastleWindowCache(room, cx, night, ps);
+    ctx.drawImage(entry.canvas, entry.x, entry.y, entry.w, entry.h);
+    if (night > 0.25) {
+      const gx = cx;
+      const gy = CASTLE_WIN.topY + 96;
+      const gr = ctx.createRadialGradient(gx, gy, 34, gx, gy, 150);
+      gr.addColorStop(0, `rgba(255, 238, 176, ${(night * 0.16).toFixed(3)})`);
+      gr.addColorStop(1, 'rgba(255, 238, 176, 0)');
+      ctx.fillStyle = gr;
+      ctx.fillRect(gx - 150, gy - 150, 300, 300);
+    }
+  }
+
   /** Рисователь комнат замка по данным комнаты (стены/потолок/окна/люстра). */
-  _drawCastleWalls(ctx, room, floorY, pal, night, elapsed, bTop) {
+  _drawCastleWalls(ctx, room, floorY, pal, night, elapsed, bTop, viewport) {
     const ceilY = Math.min(128, bTop + 230);
     const trim = lerpColor(room.trimColor || '#b88a54', '#2b2440', night * 0.55);
     const gold = lerpColor(room.trimColor || '#b88a54', '#fff1be', night * 0.25);
@@ -647,7 +903,8 @@ export class InteriorRenderer {
     // 3. Высокие витражные окна с небом по времени суток.
     const winXs = Array.isArray(room.windowXs) ? room.windowXs : [420, 735];
     for (const wx of winXs) {
-      this._drawCastleWindow(ctx, wx, 170, 104, 220, pal, night, elapsed, trim, room.trimColor || '#ffe28a');
+      this._drawCastleWindowSky(ctx, wx, pal, night, elapsed);
+      this._drawCastleWindow(ctx, room, wx, night, viewport);
     }
 
     // 4. Люстра под сводом.
