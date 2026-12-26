@@ -40,7 +40,7 @@ export const START_CAMERA_X = 6400;
 
 /** Глубина прогулочной полянки (ось Z — куда пони могут ходить вверх/вниз по траве!). */
 export const GROUND_Z_MIN = 528;
-export const GROUND_Z_MAX = 694;
+export const GROUND_Z_MAX = 930;
 
 /** Опорная глубина для обратной совместимости (середина полянки). */
 export const GROUND_Y = 612;
