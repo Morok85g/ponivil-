@@ -1860,6 +1860,72 @@ export class WorldRenderer {
           ctx.drawImage(tile, x, y, cityTileW, cityTileH);
         }
       }
+      // Узорная структура городской брусчатки: бордюр, дорожки, крупные вставки.
+      // Рисуется поверх тайлов, под люками; детерминированно, без швов.
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(cx0, topY + 2, cx1 - cx0, (bottomY + 24) - (topY + 2), 38);
+      ctx.clip();
+
+      // 1. Бордюрный камень: аккуратная полоса по краям мощёной зоны.
+      {
+        // Бордюрный камень: ряд округлых камней по краям мощёной зоны.
+        const stoneR = 10;
+        const step = 24;
+        const borderCol = lerpColor('#eaf0f8', '#7a8298', night * 0.12);
+        const shadowCol = lerpColor('#7a8498', '#2a2f44', night * 0.12);
+        ctx.save();
+        // Верхняя и нижняя границы.
+        for (const by of [topY + 2 + stoneR + 2, bottomY + 24 - stoneR - 2]) {
+          for (let bx = cx0 + stoneR + 4; bx <= cx1 - stoneR - 4; bx += step) {
+            // Тень.
+            ctx.globalAlpha = 0.5;
+            ctx.fillStyle = shadowCol;
+            ctx.beginPath();
+            ctx.ellipse(bx + 1, by + 2, stoneR + 1, stoneR * 0.7, 0, 0, Math.PI * 2);
+            ctx.fill();
+            // Камень.
+            ctx.globalAlpha = 0.92;
+            ctx.fillStyle = borderCol;
+            ctx.beginPath();
+            ctx.ellipse(bx, by, stoneR, stoneR * 0.75, 0, 0, Math.PI * 2);
+            ctx.fill();
+            // Блик.
+            ctx.globalAlpha = 0.55;
+            ctx.fillStyle = lerpColor('#ffffff', '#b0b8cc', night * 0.12);
+            ctx.beginPath();
+            ctx.ellipse(bx - 2, by - 2, stoneR * 0.4, stoneR * 0.25, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        // Левая и правая границы.
+        for (const bx of [cx0 + stoneR + 4, cx1 - stoneR - 4]) {
+          for (let by = topY + 2 + stoneR + 4 + step; by <= bottomY + 24 - stoneR - 4 - step; by += step) {
+            ctx.globalAlpha = 0.35;
+            ctx.fillStyle = shadowCol;
+            ctx.beginPath();
+            ctx.ellipse(bx + 1, by + 2, stoneR + 1, stoneR * 0.7, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 0.85;
+            ctx.fillStyle = borderCol;
+            ctx.beginPath();
+            ctx.ellipse(bx, by, stoneR, stoneR * 0.75, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 0.4;
+            ctx.fillStyle = lerpColor('#ffffff', '#b0b8cc', night * 0.12);
+            ctx.beginPath();
+            ctx.ellipse(bx - 2, by - 2, stoneR * 0.4, stoneR * 0.25, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
+      // Дорожки/крупные вставки убраны: светлые полосы и ромбы выглядели
+      // чужеродными наклейками. Оставлены только бордюр + редкие акценты.
+
+      ctx.restore();
+
       // Редкие люки/решётки водостока: разреженное случайное размещение,
       // не привязанное к сетке тайлов (без рядов и скоплений).
       const manholeCellW = 220;
@@ -2266,9 +2332,9 @@ export class WorldRenderer {
     if (variant === 2) {
       // Потёртости.
       c.save();
-      c.globalAlpha = 0.18;
+      c.globalAlpha = 0.16;
       c.fillStyle = hi;
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 2; i++) {
         const px = 18 + hash2(i, 201) * (W - 36);
         const py = 20 + hash2(i, 202) * (H - 40);
         c.beginPath();
@@ -2278,7 +2344,7 @@ export class WorldRenderer {
       c.restore();
       // Опавшие листики.
       c.save();
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 3; i++) {
         const lx = 14 + hash2(i, 211) * (W - 28);
         const ly = 16 + hash2(i, 212) * (H - 32);
         const col = lerpColor(['#d9a066', '#c88a5a', '#e6b87a', '#b87a4a'][i % 4], '#5a4a3a', night * 0.12);
@@ -2298,7 +2364,7 @@ export class WorldRenderer {
       c.restore();
       // Маленькие цветочки.
       c.save();
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < 1; i++) {
         const fx = 20 + hash2(i, 221) * (W - 40);
         const fy = 24 + hash2(i, 222) * (H - 48);
         const petal = lerpColor(FLOWER_PALETTE[(i + 1) % FLOWER_PALETTE.length], '#3a4460', night * 0.10);
@@ -2318,8 +2384,8 @@ export class WorldRenderer {
       c.restore();
       // Маленькие камешки.
       c.save();
-      c.globalAlpha = 0.7;
-      for (let i = 0; i < 3; i++) {
+      c.globalAlpha = 0.6;
+      for (let i = 0; i < 2; i++) {
         const sx = 12 + hash2(i, 231) * (W - 24);
         const sy = 14 + hash2(i, 232) * (H - 28);
         c.fillStyle = stoneTones[i % 3];
