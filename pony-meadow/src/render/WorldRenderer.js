@@ -523,9 +523,22 @@ export class WorldRenderer {
 
   _drawRainbow(ctx, cx, cy, r, alpha) {
     const colors = ['#ff6b78', '#ffad52', '#fff066', '#6be07d', '#5ec8ff', '#a87dff'];
+    // Мягкое свечение вокруг радуги.
+    ctx.save();
+    ctx.globalAlpha = alpha * 0.22;
+    ctx.lineWidth = 26;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < colors.length; i++) {
+      ctx.strokeStyle = colors[i];
+      ctx.beginPath();
+      ctx.arc(cx, cy, r - i * 9.2, Math.PI * 1.07, Math.PI * 1.93);
+      ctx.stroke();
+    }
+    ctx.restore();
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.lineWidth = 10;
+    ctx.lineCap = 'round';
     for (let i = 0; i < colors.length; i++) {
       ctx.strokeStyle = colors[i];
       ctx.beginPath();
@@ -536,73 +549,179 @@ export class WorldRenderer {
   }
 
   _drawMountainsAndCanterlot(ctx, pal, night, px, b) {
-    // Самый дальний, полупрозрачный горный хребет — воздушная перспектива.
-    const farOff = -(px * 0.45 - 180);
-    ctx.save();
-    ctx.globalAlpha = 0.42;
-    ctx.fillStyle = pal.mountainFar;
-    ctx.beginPath();
-    ctx.moveTo(b.left - 100, 512);
-    for (let x = b.left - 100; x <= b.right + 140; x += 70) {
-      const y = 372 + Math.sin((x + farOff) * 0.0026) * 44 + Math.cos((x + farOff) * 0.0013 + 1.2) * 20;
-      ctx.lineTo(x, y);
+    const cache = this._getMountainBackdropCache(pal, night);
+    ctx.drawImage(cache.canvas, -px, 0);
+  }
+
+  _getMountainBackdropCache(pal, night) {
+    const MW = 3200;
+    const MH = 560;
+    // Грубый фиксированный бакет (0..3 = утро/день/вечер/ночь) — кэш не пересобирается во время плавного перехода.
+    const bucket = ((Math.round(this.timeOfDay) % 4) + 4) % 4;
+    const key = `mb|${bucket}|${MW}x${MH}`;
+    if (this._mountainBackdropCache && this._mountainBackdropCache.key === key) {
+      return this._mountainBackdropCache;
     }
-    ctx.lineTo(b.right + 140, 512);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
+    const c = document.createElement('canvas');
+    c.width = MW;
+    c.height = MH;
+    const cc = c.getContext('2d');
+    cc.save();
+    cc.setTransform(1, 0, 0, 1, 0, 0);
+    cc.clearRect(0, 0, MW, MH);
+    cc.restore();
 
-    const drawMountain = (x, baseY, w, h, color, snow) => {
-      const trace = () => {
-        ctx.beginPath();
-        ctx.moveTo(x - w * 0.5, baseY);
-        ctx.quadraticCurveTo(x - w * 0.17, baseY - h * 0.96, x, baseY - h);
-        ctx.quadraticCurveTo(x + w * 0.17, baseY - h * 0.96, x + w * 0.5, baseY);
-        ctx.closePath();
-      };
-      ctx.fillStyle = color;
-      trace();
-      ctx.fill();
-
-      if (snow) {
-        ctx.save();
-        trace();
-        ctx.clip();
-        ctx.fillStyle = pal.mountainSnow;
-        ctx.globalAlpha = 0.88;
-        const sw = w * 0.48;
-        const topY = baseY - h - 10;
-        const capY = baseY - h + h * 0.25;
-        ctx.beginPath();
-        ctx.moveTo(x - sw, topY);
-        ctx.lineTo(x + sw, topY);
-        ctx.lineTo(x + sw, capY + 28);
-        ctx.quadraticCurveTo(x + 95, capY - 2, x + 56, capY + 20);
-        ctx.quadraticCurveTo(x + 28, capY + 34, x, capY + 4);
-        ctx.quadraticCurveTo(x - 28, capY + 34, x - 56, capY + 20);
-        ctx.quadraticCurveTo(x - 95, capY - 2, x - sw, capY + 28);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
+    const drawPeak = (x, baseY, w, h, color, snowColor) => {
+      cc.save();
+      cc.fillStyle = colorAlpha('#1a1230', 0.12 + night * 0.08);
+      cc.beginPath();
+      cc.ellipse(x, baseY + 4, w * 0.46, 8, 0, 0, Math.PI * 2);
+      cc.fill();
+      cc.fillStyle = color;
+      cc.beginPath();
+      cc.moveTo(x - w * 0.5, baseY);
+      cc.quadraticCurveTo(x - w * 0.17, baseY - h * 0.96, x, baseY - h);
+      cc.quadraticCurveTo(x + w * 0.17, baseY - h * 0.96, x + w * 0.5, baseY);
+      cc.closePath();
+      cc.fill();
+      cc.save();
+      cc.clip();
+      cc.strokeStyle = colorAlpha('#000000', 0.12 + night * 0.06);
+      cc.lineWidth = 1.4;
+      for (let i = 0; i < 5; i++) {
+        const t = (i + 1) / 6;
+        cc.beginPath();
+        cc.moveTo(x - w * (0.42 - t * 0.35), baseY - h * t * 0.85);
+        cc.lineTo(x - w * (0.05 + t * 0.12), baseY - h * (t * 0.85 + 0.08));
+        cc.stroke();
       }
+      cc.strokeStyle = colorAlpha('#ffffff', 0.16 - night * 0.08);
+      cc.lineWidth = 1.2;
+      for (let i = 0; i < 4; i++) {
+        const t = (i + 1) / 5;
+        cc.beginPath();
+        cc.moveTo(x + w * (0.08 + t * 0.1), baseY - h * t * 0.7);
+        cc.lineTo(x + w * (0.28 + t * 0.08), baseY - h * (t * 0.7 + 0.1));
+        cc.stroke();
+      }
+      cc.restore();
+      if (snowColor) {
+        cc.save();
+        cc.beginPath();
+        cc.moveTo(x - w * 0.5, baseY);
+        cc.quadraticCurveTo(x - w * 0.17, baseY - h * 0.96, x, baseY - h);
+        cc.quadraticCurveTo(x + w * 0.17, baseY - h * 0.96, x + w * 0.5, baseY);
+        cc.closePath();
+        cc.clip();
+        cc.fillStyle = snowColor;
+        cc.globalAlpha = 0.9;
+        const sw = w * 0.46;
+        const capY = baseY - h + h * 0.22;
+        cc.beginPath();
+        cc.moveTo(x - sw, baseY - h - 6);
+        cc.lineTo(x + sw, baseY - h - 6);
+        cc.lineTo(x + sw, capY + 24);
+        cc.quadraticCurveTo(x + 70, capY - 2, x + 40, capY + 16);
+        cc.quadraticCurveTo(x + 18, capY + 28, x, capY + 4);
+        cc.quadraticCurveTo(x - 18, capY + 28, x - 40, capY + 16);
+        cc.quadraticCurveTo(x - 70, capY - 2, x - sw, capY + 24);
+        cc.closePath();
+        cc.fill();
+        cc.fillStyle = colorAlpha('#ffffff', 0.55 - night * 0.3);
+        cc.beginPath();
+        cc.ellipse(x - w * 0.08, baseY - h + 12, w * 0.16, 6, -0.4, 0, Math.PI * 2);
+        cc.fill();
+        cc.restore();
+      }
+      cc.restore();
     };
 
-    const off = -(px - 280);
-    for (const [mx, my, mw, mh] of [
-      [-620, 505, 620, 290], [-140, 505, 580, 295], [280, 500, 620, 325],
-      [760, 498, 680, 345], [1240, 504, 620, 315], [1680, 504, 590, 300], [2160, 505, 640, 295],
-    ]) {
-      drawMountain(mx + off, my, mw, mh, pal.mountainFar, true);
+    cc.save();
+    cc.globalAlpha = 0.42 - night * 0.08;
+    cc.fillStyle = pal.mountainFar;
+    cc.beginPath();
+    cc.moveTo(0, MH);
+    for (let x = 0; x <= MW; x += 60) {
+      const y = 386 + Math.sin(x * 0.0026 + 0.7) * 46 + Math.cos(x * 0.0013 + 1.2) * 20;
+      cc.lineTo(x, y);
+    }
+    cc.lineTo(MW, MH);
+    cc.closePath();
+    cc.fill();
+    cc.restore();
+
+    const haze1 = cc.createLinearGradient(0, 360, 0, 470);
+    haze1.addColorStop(0, colorAlpha(pal.mountainFar, 0));
+    haze1.addColorStop(0.5, colorAlpha(pal.mountainFar, 0.16 * (1 - night * 0.5)));
+    haze1.addColorStop(1, colorAlpha(pal.mountainFar, 0));
+    cc.fillStyle = haze1;
+    cc.fillRect(0, 360, MW, 110);
+
+    const farPeaks = [
+      [300, 508, 520, 250],
+      [760, 504, 560, 285],
+      [1220, 508, 500, 240],
+      [1700, 510, 580, 300],
+      [2200, 506, 540, 265],
+    ];
+    for (const [x, base, w, h] of farPeaks) {
+      cc.globalAlpha = 0.72;
+      drawPeak(x, base, w, h, pal.mountainFar, pal.mountainSnow);
+      cc.globalAlpha = 1;
     }
 
-    this._drawCanterlotCastle(ctx, 758 + off, 198, pal, night);
-
-    for (const [mx, my, mw, mh] of [
-      [-660, 515, 560, 220], [-200, 515, 520, 235], [180, 515, 480, 205],
-      [580, 520, 560, 225], [1040, 520, 540, 230], [1480, 520, 560, 225], [1980, 520, 580, 220],
-    ]) {
-      drawMountain(mx + off * 1.15, my, mw, mh, pal.mountainMid, false);
+    const midPeaks = [
+      [260, 518, 500, 200],
+      [680, 520, 540, 225],
+      [1120, 518, 480, 210],
+      [1560, 522, 560, 230],
+      [2040, 518, 520, 220],
+    ];
+    for (const [x, base, w, h] of midPeaks) {
+      drawPeak(x, base, w, h, pal.mountainMid, null);
     }
+
+    cc.save();
+    cc.translate(1038, 198);
+    cc.scale(0.88, 0.88);
+    cc.globalAlpha = 0.94;
+    cc.lineJoin = 'round';
+    cc.lineWidth = 1.6;
+    this._drawCanterlotCastleDetail(cc, pal, night);
+    cc.restore();
+
+    cc.save();
+    cc.fillStyle = colorAlpha('#9fd6f5', 0.35 - night * 0.15);
+    cc.beginPath();
+    cc.ellipse(1040, 524, 130, 18, 0, 0, Math.PI * 2);
+    cc.fill();
+    cc.fillStyle = colorAlpha('#ffffff', 0.25 - night * 0.12);
+    cc.beginPath();
+    cc.ellipse(1010, 522, 46, 5, 0, 0, Math.PI * 2);
+    cc.fill();
+    cc.restore();
+
+    cc.save();
+    cc.fillStyle = pal.cloudFill;
+    cc.globalAlpha = 0.45;
+    for (const [cx, cy, w, h] of [[900, 150, 150, 24], [1180, 120, 180, 26], [1420, 170, 140, 20]]) {
+      cc.beginPath();
+      cc.ellipse(cx, cy, w * 0.5, h * 0.5, 0, 0, Math.PI * 2);
+      cc.ellipse(cx - w * 0.25, cy + 3, w * 0.3, h * 0.4, 0, 0, Math.PI * 2);
+      cc.ellipse(cx + w * 0.25, cy + 2, w * 0.3, h * 0.4, 0, 0, Math.PI * 2);
+      cc.fill();
+    }
+    cc.restore();
+
+    const baseHaze = cc.createLinearGradient(0, 490, 0, MH);
+    baseHaze.addColorStop(0, colorAlpha(pal.skyBottom, 0));
+    baseHaze.addColorStop(0.5, colorAlpha(pal.skyBottom, 0.18 * (1 - night * 0.5)));
+    baseHaze.addColorStop(1, colorAlpha(pal.skyBottom, 0.35 * (1 - night * 0.4)));
+    cc.fillStyle = baseHaze;
+    cc.fillRect(0, 490, MW, MH - 490);
+
+    this._mountainBackdropCache = { key, canvas: c };
+    return this._mountainBackdropCache;
   }
 
   _drawCanterlotCastle(ctx, cx, cy, pal, night) {
@@ -613,17 +732,25 @@ export class WorldRenderer {
     ctx.lineJoin = 'round';
     ctx.lineWidth = 1.6;
 
-    const key = `${Math.round(night * 10)}|${pal.castle}|${pal.castleRoof}`;
+    // Грубый фиксированный бакет (0..3) — кэш не пересобирается во время плавного перехода.
+    const bucket = ((Math.round(this.timeOfDay) % 4) + 4) % 4;
+    const key = `castle|${bucket}|400x320`;
     if (!this._castleCache || this._castleCache.key !== key) {
       const c = document.createElement('canvas');
-      c.width = 260;
-      c.height = 200;
+      c.width = 400;
+      c.height = 320;
       const cctx = c.getContext('2d');
-      cctx.translate(130, 172);
+      cctx.save();
+      cctx.setTransform(1, 0, 0, 1, 0, 0);
+      cctx.clearRect(0, 0, c.width, c.height);
+      cctx.restore();
+      cctx.save();
+      cctx.translate(200, 270);
       this._drawCanterlotCastleDetail(cctx, pal, night);
+      cctx.restore();
       this._castleCache = { key, canvas: c };
     }
-    ctx.drawImage(this._castleCache.canvas, -130, -172);
+    ctx.drawImage(this._castleCache.canvas, -200, -270);
     ctx.restore();
   }
 
@@ -641,11 +768,14 @@ export class WorldRenderer {
     ctx.lineWidth = 1.6;
     ctx.strokeStyle = stroke;
 
-    // Мягкая тень под замком.
+    // Мягкая тень под замком (радиальный градиент, без чёрного прямоугольника).
     ctx.save();
-    ctx.fillStyle = colorAlpha('#2a1f3d', 0.18 + night * 0.06);
+    const cShadow = ctx.createRadialGradient(0, 26, 4, 0, 26, 92);
+    cShadow.addColorStop(0, colorAlpha('#2a1f3d', 0.07 + night * 0.03));
+    cShadow.addColorStop(1, colorAlpha('#2a1f3d', 0));
+    ctx.fillStyle = cShadow;
     ctx.beginPath();
-    ctx.ellipse(0, 26, 86, 12, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 26, 90, 14, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
@@ -668,10 +798,6 @@ export class WorldRenderer {
       ctx.rect(x, y, w, h);
       ctx.fill();
       ctx.stroke();
-      ctx.save();
-      ctx.fillStyle = colorAlpha('#000000', 0.08 + night * 0.05);
-      ctx.fillRect(x + w * 0.62, y, w * 0.38, h);
-      ctx.restore();
     };
 
     const coneRoof = (x, y, w, h, flag = true) => {
@@ -730,8 +856,6 @@ export class WorldRenderer {
       for (let i = 0; i < w; i += step) {
         ctx.fillRect(x + i, y - 6, step * 0.55, 6);
       }
-      ctx.strokeStyle = stroke;
-      ctx.strokeRect(x, y - 6, w, 6);
     };
 
     const windowArch = (x, y, w = 6, h = 10, glow = false) => {
@@ -751,12 +875,12 @@ export class WorldRenderer {
       ctx.stroke();
     };
 
-    // Основание.
-    tower(-78, 18, 156, 16, wallShade);
+    // Основание — в цвет стен, без тёмного цоколя.
+    tower(-78, 18, 156, 16, wall);
 
-    // Боковые башни.
-    tower(-74, -52, 26, 70, wallShade);
-    tower(48, -58, 26, 76, wallShade);
+    // Боковые башни (не затемнённые, чтобы не было чёрных силуэтов).
+    tower(-74, -52, 26, 70, wall);
+    tower(48, -58, 26, 76, wall);
 
     // Средние башни.
     tower(-46, -72, 22, 90, wall);
@@ -768,13 +892,8 @@ export class WorldRenderer {
     // Передняя стена-галерея.
     tower(-44, -16, 88, 34, wall);
 
-    // Галереи между башнями.
-    ctx.save();
-    ctx.fillStyle = wallHi;
-    ctx.globalAlpha = 0.55;
-    ctx.fillRect(-78, -34, 156, 6);
-    ctx.fillRect(-52, -58, 104, 5);
-    ctx.restore();
+    // Галереи между башнями убраны: полупрозрачные горизонтальные полосы давали дублирование при пересборке кэша.
+    // (базовые стены и зубцы сохраняют силуэт замка)
 
     // Зубцы.
     battlements(-78, -52, 26);
@@ -790,10 +909,10 @@ export class WorldRenderer {
     coneRoof(35, -76, 14, 26);
     coneRoof(0, -108, 28, 40);
 
-    // Главный шпиль.
+    // Главный шпиль — цвет крыши, без затемнения, чтобы не чернел при пересборке кэша.
     ctx.save();
-    ctx.strokeStyle = stroke;
-    ctx.fillStyle = roofDark;
+    ctx.strokeStyle = lerpColor(stroke, '#ffffff', 0.35);
+    ctx.fillStyle = roof;
     ctx.beginPath();
     ctx.moveTo(-6, -148);
     ctx.lineTo(0, -170);
@@ -835,15 +954,18 @@ export class WorldRenderer {
     ctx.fill();
     ctx.strokeStyle = stroke;
     ctx.stroke();
-    ctx.fillStyle = wallShade;
-    ctx.fillRect(-20, 22, 40, 4);
-    ctx.fillRect(-24, 26, 48, 4);
+    // Ступени убраны: горизонтальные полосы дублировались при пересборке кэша.
     ctx.restore();
 
-    // Лёгкая дымка расстояния.
+    // Лёгкая дымка расстояния (мягкая, без прямоугольного края).
     ctx.save();
-    ctx.fillStyle = haze;
-    ctx.fillRect(-90, -180, 180, 210);
+    const hazeGrad = ctx.createRadialGradient(0, -70, 10, 0, -70, 150);
+    hazeGrad.addColorStop(0, haze);
+    hazeGrad.addColorStop(1, colorAlpha('#ffffff', 0));
+    ctx.fillStyle = hazeGrad;
+    ctx.beginPath();
+    ctx.ellipse(0, -70, 120, 150, 0, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 
@@ -960,11 +1082,15 @@ export class WorldRenderer {
     // Лесная гряда на дальних холмах: две тональности силуэтов для глубины.
     const farTreeDark = darkenColor(pal.hillFar, 0.84 - night * 0.28);
     const farTreeMid = darkenColor(pal.hillFar, 0.93 - night * 0.28);
-    for (let x = Math.floor((b.left - 80) / 44) * 44; x <= b.right + 160; x += 44) {
-      const wx = x + px;
-      const id = Math.round(wx / 44);
+    const farStep = 44;
+    const farFirst = Math.floor((b.left + px) / farStep) - 1;
+    const farLast = Math.ceil((b.right + px) / farStep) + 1;
+    for (let k = farFirst; k <= farLast; k++) {
+      const x = k * farStep - px;
+      const id = k;
       const r = hash2(id, 71);
       if (r < 0.3) continue;
+      const wx = k * farStep;
       const y = 446 + Math.sin(wx * 0.0038) * 38 + Math.cos(wx * 0.0019) * 20 + 3;
       const h = 15 + hash2(id, 72) * 17;
       if (r > 0.68) {
@@ -1005,11 +1131,16 @@ export class WorldRenderer {
     // Купы деревьев и живые изгороди на среднем холме.
     const midTreeDark = darkenColor(pal.hillMid, 0.84 - night * 0.28);
     const midTreeMid = darkenColor(pal.hillMid, 0.93 - night * 0.28);
-    for (let x = Math.floor((b.left - 80) / 38) * 38; x <= b.right + 160; x += 38) {
-      const wx = x + midPx + 220;
-      const id = Math.round(wx / 38);
+    const midStep = 38;
+    const midOffset = midPx + 220;
+    const midFirst = Math.floor((b.left + midOffset) / midStep) - 1;
+    const midLast = Math.ceil((b.right + midOffset) / midStep) + 1;
+    for (let k = midFirst; k <= midLast; k++) {
+      const x = k * midStep - midOffset;
+      const id = k;
       const r = hash2(id, 83);
       if (r < 0.5) continue;
+      const wx = k * midStep;
       const y = 482 + Math.sin(wx * 0.0052) * 24 + 3;
       const h = 11 + hash2(id, 84) * 12;
       if (r > 0.82) {
