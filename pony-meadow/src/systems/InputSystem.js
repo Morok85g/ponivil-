@@ -347,6 +347,17 @@ export class InputSystem {
         }
       }
 
+      // 6б. Декор нижней части улицы (кустики, цветочки, листики, лужицы, камешки, светлячки).
+      const cityDecor = this.cb.getCityDecor ? this.cb.getCityDecor() : [];
+      for (const d of cityDecor) {
+        if (Math.hypot(worldPt.x - d.x, worldPt.y - d.y) <= (d.r || 8) + 6) {
+          if (this.cb.onTapCityDecor) this.cb.onTapCityDecor(d);
+          this._draggingWorld = false;
+          this._pendingEdgeHold = isNearEdge;
+          return;
+        }
+      }
+
       // 7. Колодец желаний.
       if (Math.hypot(worldPt.x - WISHING_WELL.x, worldPt.y - (WISHING_WELL.z - 42)) < WISHING_WELL.radius) {
         this.cb.onTapWishingWell();

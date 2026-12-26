@@ -151,6 +151,7 @@ export class WorldRenderer {
     this._biomeTintGrad = null;
     this._groundTiles = [null, null, null, null];
     this._cityTiles = [[null, null, null], [null, null, null], [null, null, null], [null, null, null]];
+    this._cityDecor = null;
     this._groundPatterns = [null, null, null, null];
     this._groundDepthGrad = null;
     this._groundDepthGradKey = '';
@@ -1947,6 +1948,9 @@ export class WorldRenderer {
         }
       }
       ctx.restore();
+
+      // Декор нижней части улицы: кустики, камешки, цветочки, листики, лужицы, светлячки.
+      this._drawCityDecor(ctx, pal, night, viewLeft, viewRight, topY, bottomY, cx0, cx1);
     }
     ctx.restore();
 
@@ -2460,6 +2464,158 @@ export class WorldRenderer {
     ctx.beginPath();
     ctx.arc(cx - r * 0.18, cy - r * 0.18, 4, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.restore();
+  }
+
+  getCityDecor() {
+    return this._cityDecor || [];
+  }
+
+  _getCityDecor(topY, bottomY, cx0, cx1) {
+    if (this._cityDecor) return this._cityDecor;
+    const items = [];
+    const types = ['pebble', 'pebble', 'flower', 'leaf', 'puddle', 'bush', 'firefly', 'firefly'];
+    const cellW = 170;
+    const cellH = 1;
+    const firstCell = Math.floor(cx0 / cellW);
+    const lastCell = Math.floor(cx1 / cellW);
+    for (let ci = firstCell; ci <= lastCell; ci++) {
+      const seed = ci * 131;
+      if (hash2(seed, 1) >= 0.42) continue; // редко
+      const x = ci * cellW + 30 + hash2(seed, 2) * (cellW - 60);
+      const y = bottomY - 18 - hash2(seed, 3) * 74;
+      if (x < cx0 + 20 || x > cx1 - 20) continue;
+      if (y < topY + 40 || y > bottomY + 10) continue;
+      const tIdx = Math.floor(hash2(seed, 4) * types.length);
+      const type = types[tIdx];
+      // Светлячки — только в нижней зоне (ниже середины мощёной зоны).
+      if (type === 'firefly' && y < (bottomY + topY) * 0.5) continue;
+      items.push({ x, y, type, phase: hash2(seed, 6) * Math.PI * 2, tapUntil: 0, r: 6 + hash2(seed, 7) * 4 });
+    }
+    // Пара скамеек у краёв мощёной зоны (на траве у края).
+    for (let i = 0; i < 2; i++) {
+      const x = i === 0 ? cx0 - 30 : cx1 + 30;
+      const y = bottomY - 26;
+      items.push({ x, y, type: 'bench', phase: i, tapUntil: 0, r: 18 });
+    }
+    this._cityDecor = items;
+    return items;
+  }
+
+  _drawCityDecor(ctx, pal, night, viewLeft, viewRight, topY, bottomY, cx0, cx1) {
+    const items = this._getCityDecor(topY, bottomY, cx0, cx1);
+    const now = (typeof performance !== 'undefined') ? performance.now() : Date.now();
+    ctx.save();
+    for (const it of items) {
+      if (it.x < viewLeft - 40 || it.x > viewRight + 40) continue;
+      const anim = it.tapUntil > now ? (it.tapUntil - now) / 500 : 0;
+      const s = 1 + anim * 0.25;
+      ctx.save();
+      ctx.translate(it.x, it.y);
+      ctx.scale(s, s);
+      if (it.type === 'pebble') {
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = lerpColor('#b8c2d4', '#4a5268', night * 0.12);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, it.r, it.r * 0.62, it.phase, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.35;
+        ctx.fillStyle = lerpColor('#ffffff', '#6a7288', night * 0.12);
+        ctx.beginPath();
+        ctx.ellipse(-1, -1, it.r * 0.35, it.r * 0.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (it.type === 'flower') {
+        ctx.globalAlpha = 0.95;
+        const petal = lerpColor('#ff9ec7', '#3a4460', night * 0.10);
+        ctx.fillStyle = petal;
+        for (let p = 0; p < 5; p++) {
+          const a = (p * Math.PI * 2) / 5 + it.phase;
+          ctx.beginPath();
+          ctx.arc(Math.cos(a) * 4.2, Math.sin(a) * 3.2, 2.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = lerpColor('#ffe066', '#6f6247', night * 0.10);
+        ctx.beginPath();
+        ctx.arc(0, 0, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (it.type === 'leaf') {
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = lerpColor('#d9a066', '#5a4a3a', night * 0.12);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 6, 3, it.phase, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.4;
+        ctx.strokeStyle = lerpColor('#8a5a30', '#3a2a1c', night * 0.12);
+        ctx.lineWidth = 0.6;
+        ctx.beginPath();
+        ctx.moveTo(-4, 0);
+        ctx.lineTo(4, 0);
+        ctx.stroke();
+      } else if (it.type === 'puddle') {
+        ctx.globalAlpha = 0.55;
+        ctx.fillStyle = lerpColor('#9fd6f5', '#2a3a55', night * 0.12);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 12, 5, it.phase, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.35;
+        ctx.fillStyle = lerpColor('#ffffff', '#6a7288', night * 0.12);
+        ctx.beginPath();
+        ctx.ellipse(-3, -1, 4, 1.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // ripple при тапе
+        if (anim > 0) {
+          ctx.globalAlpha = anim * 0.6;
+          ctx.strokeStyle = lerpColor('#ffffff', '#9fd6f5', night * 0.12);
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 12 + (1 - anim) * 16, 5 + (1 - anim) * 7, it.phase, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      } else if (it.type === 'bush') {
+        ctx.globalAlpha = 0.92;
+        ctx.fillStyle = lerpColor('#6bbf7a', '#2a4a32', night * 0.12);
+        ctx.beginPath();
+        ctx.arc(0, 0, 9, 0, Math.PI * 2);
+        ctx.arc(-6, 2, 7, 0, Math.PI * 2);
+        ctx.arc(6, 2, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.4;
+        ctx.fillStyle = lerpColor('#9ae6a8', '#3a5a42', night * 0.12);
+        ctx.beginPath();
+        ctx.arc(-2, -3, 3, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (it.type === 'firefly') {
+        const glow = night * 0.9 + 0.08;
+        ctx.globalAlpha = glow;
+        const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 10);
+        g.addColorStop(0, lerpColor('#fff7a0', '#ffe066', 0));
+        g.addColorStop(1, 'rgba(255,230,120,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = glow;
+        ctx.fillStyle = lerpColor('#fff7a0', '#ffe066', night * 0.1);
+        ctx.beginPath();
+        ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        if (anim > 0) {
+          ctx.globalAlpha = anim;
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(0, 0, 4 + (1 - anim) * 6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (it.type === 'bench') {
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = lerpColor('#8a6a4a', '#3a2a1c', night * 0.12);
+        ctx.fillRect(-14, -4, 28, 8);
+        ctx.fillRect(-12, 4, 4, 6);
+        ctx.fillRect(8, 4, 4, 6);
+      }
+      // лёгкое покачивание при тапе для куста/цветка/листа
+      ctx.restore();
+    }
     ctx.restore();
   }
 

@@ -25,7 +25,7 @@ import { stepPonyPhysics, updatePlatforms } from './physics/Physics.js';
 import { Pony } from './entities/Pony.js?v=motion-2';
 import { PonyRenderer } from './render/PonyRenderer.js?v=motion-2';
 import { BubbleRenderer } from './render/BubbleRenderer.js';
-import { WorldRenderer } from './render/WorldRenderer.js?v=motion-2';
+import { WorldRenderer } from './render/WorldRenderer.js?v=motion-3';
 import { InteriorRenderer } from './render/InteriorRenderer.js';
 import { UIRenderer } from './render/UIRenderer.js';
 import { DressUpGame } from './minigames/DressUpGame.js?v=pony-5-80-curlnatural';
@@ -36,7 +36,7 @@ import { ParticleSystem } from './systems/ParticleSystem.js';
 import { AmbientSystem } from './systems/AmbientSystem.js';
 import { AISystem } from './systems/AISystem.js';
 import { InteractionSystem } from './systems/InteractionSystem.js';
-import { InputSystem } from './systems/InputSystem.js?v=camera-pan-1';
+import { InputSystem } from './systems/InputSystem.js?v=camera-pan-2';
 
 /**
  * Главный файл сборки игры «Понивилль — Полянка Дружбы» (Бета 3).
@@ -444,6 +444,30 @@ function bootstrap() {
     selectedPony.expression = 'happy';
     selectedPony.mouth = 'smile';
     selectedPony.setBubble('heart', 1.2, 'thought');
+  }
+
+  function handleTapCityDecor(d) {
+    if (!d || activeLocation !== 'outdoor') return;
+    d.tapUntil = performance.now() + 520;
+    const x = d.x;
+    const y = d.y;
+    if (d.type === 'puddle') {
+      particles.spawnTapRipple(x, y, '#9fd6f5', false);
+      particles.spawnBubbles(x, y, 5);
+      sound.playTap(420);
+    } else if (d.type === 'firefly') {
+      particles.spawnSparkles(x, y, 8, '#fff7a0', 70);
+      sound.playTap(760);
+    } else if (d.type === 'leaf') {
+      particles.spawnSparkles(x, y, 6, '#d9a066', 60);
+      sound.playTap(520);
+    } else if (d.type === 'flower') {
+      particles.spawnSparkles(x, y, 6, '#ff9ec7', 60);
+      sound.playTap(620);
+    } else {
+      particles.spawnTapRipple(x, y, '#c8d2e0', false);
+      sound.playTap(500);
+    }
   }
 
   function handleTapDoor(door) {
@@ -1441,6 +1465,8 @@ function bootstrap() {
     onTapDoor: (door) => handleTapDoor(door),
     onTapInteriorProp: (prop) => triggerPropEffect(prop, true),
     onTapWorldProp: (prop) => triggerPropEffect(prop, false),
+    getCityDecor: () => (worldRenderer && worldRenderer.getCityDecor ? worldRenderer.getCityDecor() : []),
+    onTapCityDecor: (d) => handleTapCityDecor(d),
 
     onHitButterfly: (wx, wy) => {
       if (activeLocation !== 'outdoor') return false;
