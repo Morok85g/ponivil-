@@ -229,27 +229,12 @@ export class WorldRenderer {
     this.wellGlow = 1.0;
   }
 
-  // Ручной запуск салюта (кнопка). Дополнительно к авто-таймеру.
+  // Ручной запуск салюта (кнопка). Использует тот же улучшенный салют, две волны.
   launchFirework() {
-    const fw = this._fw;
-    if (!fw || reducedMotion()) return;
+    if (reducedMotion()) return;
     const night = this.getNightFactor();
-    const colors = this._fwColors();
-    // Залпы с обеих сторон от центра.
-    for (const side of [-1, 1]) {
-      const baseX = side < 0 ? 200 + Math.random() * 140 : 940 + Math.random() * 140;
-      const peakY = 130 + Math.random() * 90;
-      const nShells = night > 0.55 ? 2 : 1;
-      for (let i = 0; i < nShells; i++) {
-        fw.queue.push({
-          delay: i * (0.32 + Math.random() * 0.26),
-          x: baseX + (Math.random() - 0.5) * 40,
-          peakY: peakY + (Math.random() - 0.5) * 30,
-          color: colors[Math.floor(Math.random() * colors.length)],
-          count: night > 0.55 ? 44 + Math.floor(Math.random() * 10) : 30 + Math.floor(Math.random() * 8),
-        });
-      }
-    }
+    this._scheduleFirework(night);
+    this._scheduleFirework(night);
   }
 
   _phaseDist(target) {
@@ -306,87 +291,122 @@ export class WorldRenderer {
     this._updateFireworks(dt);
   }
 
-  // ---- Салют ----
+  // ---- Салют (переработанный: выше, ярче, три направления) ----
   _fwColors() {
-    return ['#ff5e7e', '#ffd166', '#7bf1a8', '#6ec6ff', '#c792ea', '#ff9f68', '#ffffff', '#ff85c2'];
+    return ['#ff3b6b', '#ffd23f', '#3cffa6', '#4fd8ff', '#b388ff', '#ff8a3d', '#ffffff', '#ff6fb5', '#7dff7a', '#ffe066'];
   }
 
   _scheduleFirework(night) {
     const fw = this._fw;
     if (reducedMotion()) return;
     const colors = this._fwColors();
-    const nShells = night > 0.55 ? 3 + (Math.random() < 0.5 ? 1 : 0) : (night > 0.2 ? 2 : 1);
-    // Запуски по бокам неба, чтобы не перекрывать замок по центру.
-    const side = Math.random() < 0.5 ? -1 : 1;
-    const baseX = side < 0 ? 200 + Math.random() * 140 : 940 + Math.random() * 140;
-    const peakY = 130 + Math.random() * 90;
-    for (let i = 0; i < nShells; i++) {
-      fw.queue.push({
-        delay: i * (0.42 + Math.random() * 0.32),
-        x: baseX + (Math.random() - 0.5) * 40,
-        peakY: peakY + (Math.random() - 0.5) * 30,
-        color: colors[Math.floor(Math.random() * colors.length)],
-        count: night > 0.55 ? 48 + Math.floor(Math.random() * 12) : 32 + Math.floor(Math.random() * 8),
-      });
+    // Больше залпов ночью, чуть меньше днём, но не исчезает.
+    const shellsPerZoneNight = night > 0.55 ? 2 : 1;
+    const zones = [
+      { x0: 170, x1: 260, vx0: 6, vx1: 26 },   // слева снизу-сбоку, дрейф к центру
+      { x0: 590, x1: 690, vx0: -10, vx1: 10 }, // центр снизу
+      { x0: 1020, x1: 1110, vx0: -26, vx1: -6 }, // справа снизу-сбоку, дрейф к центру
+    ];
+    const peakBase = night > 0.55 ? 55 : 70;
+    const peakVar = 55;
+    const countBase = night > 0.55 ? 60 : (night > 0.2 ? 46 : 38);
+    let delayCursor = 0;
+    for (const z of zones) {
+      const n = shellsPerZoneNight;
+      for (let i = 0; i < n; i++) {
+        const pattern = Math.floor(Math.random() * 4); // 0 sphere,1 ring,2 streaks,3 double ring
+        fw.queue.push({
+          delay: delayCursor + i * (0.34 + Math.random() * 0.26),
+          x: z.x0 + Math.random() * (z.x1 - z.x0),
+          peakY: peakBase + Math.random() * peakVar,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          count: countBase + Math.floor(Math.random() * 12),
+          vx: z.vx0 + Math.random() * (z.vx1 - z.vx0),
+          pattern,
+          twinkle: Math.random() < 0.45,
+        });
+      }
+      delayCursor += 0.18 + Math.random() * 0.22;
     }
   }
 
   _makeRocket(q) {
     return {
       x: q.x,
-      y: 520 + Math.random() * 10,
+      y: 532 + Math.random() * 12,
       px: q.x,
-      py: 520 + Math.random() * 10,
-      vx: (Math.random() - 0.5) * 16,
-      vy: -300 - Math.random() * 70,
+      py: 532 + Math.random() * 12,
+      vx: q.vx,
+      vy: -380 - Math.random() * 70,
       age: 0,
-      life: 1.6,
+      life: 1.9,
       color: q.color,
       peakY: q.peakY,
       count: q.count,
+      pattern: q.pattern,
+      twinkle: q.twinkle,
     };
   }
 
   _explodeRocket(r, night) {
     const fw = this._fw;
     const count = r.count;
+    const col2 = this._fwColors()[Math.floor(Math.random() * this._fwColors().length)];
     for (let k = 0; k < count; k++) {
-      const a = (k / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
-      const sp = 120 + Math.random() * 180;
+      let a;
+      let sp;
+      if (r.pattern === 1) { // кольцо
+        a = (k / count) * Math.PI * 2;
+        sp = 190 + Math.random() * 30;
+      } else if (r.pattern === 2) { // искры-штрихи
+        a = (k / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
+        sp = 230 + Math.random() * 120;
+      } else if (r.pattern === 3) { // двойное кольцо
+        const ring = k % 2;
+        a = (Math.floor(k / 2) / (count / 2)) * Math.PI * 2;
+        sp = ring === 0 ? 150 + Math.random() * 20 : 250 + Math.random() * 30;
+      } else { // сфера
+        a = (k / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
+        sp = 130 + Math.random() * 200;
+      }
+      const useWhite = Math.random() < 0.18;
+      const useAlt = !useWhite && Math.random() < 0.22;
       fw.particles.push({
         x: r.x,
         y: r.y,
         px: r.x,
         py: r.y,
         vx: Math.cos(a) * sp,
-        vy: Math.sin(a) * sp - 40,
+        vy: Math.sin(a) * sp - 30,
         age: 0,
-        life: 1.6 + Math.random() * 0.9,
-        color: r.color,
-        size: 2.0 + Math.random() * 1.6,
+        life: 1.5 + Math.random() * 1.0,
+        color: useWhite ? '#ffffff' : (useAlt ? col2 : r.color),
+        size: r.pattern === 2 ? (1.4 + Math.random() * 1.2) : (1.8 + Math.random() * 1.4),
+        twinkle: r.twinkle && Math.random() < 0.5,
+        twinklePhase: Math.random() * Math.PI * 2,
+        streak: r.pattern === 2,
       });
     }
-    // Дымка после взрыва.
-    for (let k = 0; k < 8; k++) {
+    // Дымка после взрыва (крупнее).
+    for (let k = 0; k < 12; k++) {
       fw.smoke.push({
         x: r.x,
         y: r.y,
-        vx: (Math.random() - 0.5) * 50,
-        vy: (Math.random() - 0.5) * 50,
+        vx: (Math.random() - 0.5) * 60,
+        vy: (Math.random() - 0.5) * 60,
         age: 0,
-        life: 1.3 + Math.random() * 0.8,
-        size: 12 + Math.random() * 10,
+        life: 1.6 + Math.random() * 1.0,
+        size: 16 + Math.random() * 14,
       });
     }
-    // Вспышка.
-    fw.flashes.push({ x: r.x, y: r.y, age: 0, life: 1.0 + Math.random() * 0.4, color: r.color, radius: 52 + Math.random() * 20 });
+    // Вспышка (ярче и крупнее).
+    fw.flashes.push({ x: r.x, y: r.y, age: 0, life: 1.0 + Math.random() * 0.5, color: r.color, radius: 68 + Math.random() * 26 });
   }
 
   _updateFireworks(dt) {
     const fw = this._fw;
     const night = this.getNightFactor();
     if (reducedMotion()) {
-      // Не запускаем и не обновляем, но очищаем.
       fw.queue.length = 0;
       fw.rockets.length = 0;
       fw.particles.length = 0;
@@ -394,12 +414,12 @@ export class WorldRenderer {
       fw.flashes.length = 0;
       return;
     }
-    // Запуск по таймеру.
+    // Запуск по таймеру (днём чуть реже).
     fw.next -= dt;
     if (fw.next <= 0) {
       this._scheduleFirework(night);
-      const scale = 1.0 + (1 - night) * 0.6;
-      fw.next = (8 + Math.random() * 7) * scale;
+      const scale = night > 0.55 ? 1.0 : (night > 0.2 ? 1.25 : 1.5);
+      fw.next = (7 + Math.random() * 5) * scale;
     }
     // Очередь.
     for (let i = fw.queue.length - 1; i >= 0; i--) {
@@ -407,13 +427,12 @@ export class WorldRenderer {
       q.delay -= dt;
       if (q.delay <= 0) {
         fw.rockets.push(this._makeRocket(q));
-        // swap-pop
         fw.queue[i] = fw.queue[fw.queue.length - 1];
         fw.queue.pop();
       }
     }
-    // Ракеты.
-    const g = 180;
+    // Ракеты (гравитация меньше — выше поднимаются).
+    const g = 150;
     for (let i = fw.rockets.length - 1; i >= 0; i--) {
       const r = fw.rockets[i];
       r.px = r.x; r.py = r.y;
@@ -421,8 +440,10 @@ export class WorldRenderer {
       r.y += r.vy * dt;
       r.vy += g * dt;
       r.age += dt;
-      // дымный след
-      fw.smoke.push({ x: r.x, y: r.y, vx: (Math.random() - 0.5) * 8, vy: 10 + Math.random() * 8, age: 0, life: 0.7 + Math.random() * 0.4, size: 2.5 + Math.random() * 2 });
+      // дымный след у ракеты
+      if (Math.random() < 0.75) {
+        fw.smoke.push({ x: r.x, y: r.y, vx: (Math.random() - 0.5) * 6, vy: 8 + Math.random() * 6, age: 0, life: 0.55 + Math.random() * 0.3, size: 2.0 + Math.random() * 1.6 });
+      }
       if (r.vy >= 0 || r.y <= r.peakY || r.age >= r.life) {
         this._explodeRocket(r, night);
         fw.rockets[i] = fw.rockets[fw.rockets.length - 1];
@@ -430,15 +451,16 @@ export class WorldRenderer {
       }
     }
     // Частицы.
-    const drag = Math.pow(0.95, dt * 60);
+    const drag = Math.pow(0.96, dt * 60);
     for (let i = fw.particles.length - 1; i >= 0; i--) {
       const p = fw.particles[i];
       p.px = p.x; p.py = p.y;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.vx *= drag;
-      p.vy = p.vy * drag + 40 * dt;
+      p.vy = p.vy * drag + 32 * dt;
       p.age += dt;
+      if (p.twinkle) p.twinklePhase += dt * 9;
       if (p.age >= p.life) {
         fw.particles[i] = fw.particles[fw.particles.length - 1];
         fw.particles.pop();
@@ -449,8 +471,8 @@ export class WorldRenderer {
       const s = fw.smoke[i];
       s.x += s.vx * dt;
       s.y += s.vy * dt;
-      s.vx *= 0.98;
-      s.vy *= 0.98;
+      s.vx *= 0.985;
+      s.vy *= 0.985;
       s.age += dt;
       if (s.age >= s.life) {
         fw.smoke[i] = fw.smoke[fw.smoke.length - 1];
@@ -466,10 +488,11 @@ export class WorldRenderer {
         fw.flashes.pop();
       }
     }
-    // Ограничения, чтобы не разрасталось.
-    if (fw.smoke.length > 400) fw.smoke.length = 400;
-    if (fw.particles.length > 600) fw.particles.length = 600;
-    if (fw.flashes.length > 20) fw.flashes.length = 20;
+    // Ограничения.
+    if (fw.smoke.length > 500) fw.smoke.length = 500;
+    if (fw.particles.length > 800) fw.particles.length = 800;
+    if (fw.flashes.length > 25) fw.flashes.length = 25;
+    if (fw.rockets.length > 24) fw.rockets.length = 24;
   }
 
   _drawFireworks(ctx, night) {
@@ -480,24 +503,25 @@ export class WorldRenderer {
     for (let i = 0; i < fw.smoke.length; i++) {
       const s = fw.smoke[i];
       const t = s.age / s.life;
-      const a = (1 - t) * 0.35;
+      const a = (1 - t) * 0.42;
       if (a <= 0) continue;
       ctx.globalAlpha = a;
-      ctx.fillStyle = 'rgba(200, 205, 220, 1)';
+      ctx.fillStyle = 'rgba(210, 215, 230, 1)';
       ctx.beginPath();
-      ctx.arc(s.x, s.y, s.size * (1 + t * 0.9), 0, Math.PI * 2);
+      ctx.arc(s.x, s.y, s.size * (1 + t * 1.0), 0, Math.PI * 2);
       ctx.fill();
     }
     // Вспышки.
     for (let i = 0; i < fw.flashes.length; i++) {
       const fl = fw.flashes[i];
       const t = fl.age / fl.life;
-      const a = (1 - t) * (0.95 + night * 0.05);
+      const a = (1 - t) * (0.98 + night * 0.02);
       if (a <= 0) continue;
-      const rad = fl.radius * (1 + t * 1.6);
+      const rad = fl.radius * (1 + t * 1.8);
       const grad = ctx.createRadialGradient(fl.x, fl.y, 0, fl.x, fl.y, rad);
       grad.addColorStop(0, colorAlpha('#ffffff', a));
-      grad.addColorStop(0.35, colorAlpha(fl.color, a * 0.8));
+      grad.addColorStop(0.25, colorAlpha(fl.color, a * 0.9));
+      grad.addColorStop(0.6, colorAlpha(fl.color, a * 0.35));
       grad.addColorStop(1, colorAlpha(fl.color, 0));
       ctx.globalAlpha = 1;
       ctx.fillStyle = grad;
@@ -510,12 +534,12 @@ export class WorldRenderer {
     for (let i = 0; i < fw.rockets.length; i++) {
       const r = fw.rockets[i];
       const t = r.age / r.life;
-      const a = 1 - t * 0.4;
-      ctx.globalAlpha = a * (0.7 + night * 0.3);
+      const a = 1 - t * 0.35;
+      ctx.globalAlpha = a * (0.75 + night * 0.25);
       ctx.strokeStyle = r.color;
-      ctx.lineWidth = 2.6;
+      ctx.lineWidth = 2.8;
       ctx.shadowColor = r.color;
-      ctx.shadowBlur = 8;
+      ctx.shadowBlur = 10;
       ctx.beginPath();
       ctx.moveTo(r.px, r.py);
       ctx.lineTo(r.x, r.y);
@@ -523,28 +547,40 @@ export class WorldRenderer {
       ctx.shadowBlur = 0;
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.arc(r.x, r.y, 2.2, 0, Math.PI * 2);
+      ctx.arc(r.x, r.y, 2.6, 0, Math.PI * 2);
       ctx.fill();
     }
-    // Частицы (свечение).
-    const baseAlpha = 0.75 + night * 0.2;
+    // Частицы.
+    const baseAlpha = 0.82 + night * 0.18;
     for (let i = 0; i < fw.particles.length; i++) {
       const p = fw.particles[i];
       const t = p.age / p.life;
-      const a = Math.pow(1 - t, 1.4) * baseAlpha;
+      let a = Math.pow(1 - t, 1.3) * baseAlpha;
+      if (p.twinkle) {
+        const flick = 0.65 + 0.35 * Math.sin(p.twinklePhase);
+        a *= flick;
+      }
       if (a <= 0.02) continue;
       ctx.globalAlpha = a;
       ctx.shadowColor = p.color;
-      ctx.shadowBlur = 10;
+      ctx.shadowBlur = p.streak ? 6 : 9;
       ctx.fillStyle = p.color;
+      if (p.streak) {
+        ctx.lineWidth = p.size * 1.3;
+        ctx.strokeStyle = p.color;
+        ctx.beginPath();
+        ctx.moveTo(p.px, p.py);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+      }
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size * 2.2, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, p.size * 2.0, 0, Math.PI * 2);
       ctx.fill();
-      // штрих-след
+      // хвост-штрих
       ctx.shadowBlur = 0;
-      ctx.globalAlpha = a * 0.7;
+      ctx.globalAlpha = a * 0.55;
       ctx.strokeStyle = p.color;
-      ctx.lineWidth = p.size * 1.1;
+      ctx.lineWidth = p.size * 0.9;
       ctx.beginPath();
       ctx.moveTo(p.px, p.py);
       ctx.lineTo(p.x, p.y);
