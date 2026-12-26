@@ -11556,8 +11556,8 @@ class WorldRenderer {
     if (viewRight > 9020 && viewLeft < 16640) {
       const cx0 = 9080;
       const cx1 = 16580;
-      ctx.fillStyle = lerpColor('#c8d2e0', '#5a637d', night * 0.56);
-      ctx.strokeStyle = lerpColor('#98a5ba', '#3e455c', night * 0.56);
+      ctx.fillStyle = lerpColor('#c8d2e0', '#5a637d', night * 0.12);
+      ctx.strokeStyle = lerpColor('#98a5ba', '#3e455c', night * 0.12);
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.roundRect(cx0, topY + 2, cx1 - cx0, h, 38);
@@ -11589,10 +11589,26 @@ class WorldRenderer {
           else v = 2;
           const tile = this._getCityTileCanvas(modeIdx, v);
           ctx.drawImage(tile, x, y, cityTileW, cityTileH);
-          // Редкий люк/решётка водостока.
-          if (hash2(col * 13 + row * 71, 999) < 0.07) {
-            this._drawCityManhole(ctx, x + cityTileW / 2, y + cityTileH / 2, modeIdx === 3 ? 1 : 0);
-          }
+        }
+      }
+      // Редкие люки/решётки водостока: разреженное случайное размещение,
+      // не привязанное к сетке тайлов (без рядов и скоплений).
+      const manholeCellW = 220;
+      const manholeCellH = 190;
+      const mFirstCol = Math.floor(cx0 / manholeCellW);
+      const mLastCol = Math.ceil(cx1 / manholeCellW);
+      const mFirstRow = Math.floor((topY + 2) / manholeCellH);
+      const mLastRow = Math.ceil((bottomY + 24) / manholeCellH);
+      for (let mc = mFirstCol; mc <= mLastCol; mc++) {
+        for (let mr = mFirstRow; mr <= mLastRow; mr++) {
+          if (hash2(mc * 7919 + mr * 104729, 424242) >= 0.15) continue;
+          const ox = 40 + hash2(mc * 13 + mr * 31, 1001) * (manholeCellW - 80);
+          const oy = 40 + hash2(mc * 17 + mr * 43, 1002) * (manholeCellH - 80);
+          const mx = mc * manholeCellW + ox;
+          const my = mr * manholeCellH + oy;
+          if (mx < cx0 + 30 || mx > cx1 - 30) continue;
+          if (my < topY + 2 + 30 || my > bottomY + 24 - 30) continue;
+          this._drawCityManhole(ctx, mx, my, modeIdx === 3 ? 1 : 0);
         }
       }
       ctx.restore();
@@ -11888,14 +11904,15 @@ class WorldRenderer {
     const c = cv.getContext('2d');
     c.scale(RES, RES);
     const night = modeIdx === 3 ? 1 : 0;
+    const dark = night * 0.14;
     const stoneTones = [
-      lerpColor('#b8c2d4', '#4a5268', night * 0.55),
-      lerpColor('#c2ccdc', '#525a72', night * 0.55),
-      lerpColor('#aeb8cc', '#424a62', night * 0.55),
+      lerpColor('#b8c2d4', '#4a5268', dark),
+      lerpColor('#c2ccdc', '#525a72', dark),
+      lerpColor('#aeb8cc', '#424a62', dark),
     ];
-    const mortar = lerpColor('#c6ceda', '#3a4055', night * 0.55);
-    const hi = lerpColor('#eaf0f8', '#7a8298', night * 0.5);
-    const sh = lerpColor('#7a8498', '#2a2f44', night * 0.55);
+    const mortar = lerpColor('#c6ceda', '#3a4055', dark);
+    const hi = lerpColor('#eaf0f8', '#7a8298', night * 0.10);
+    const sh = lerpColor('#7a8498', '#2a2f44', dark);
 
     // Фон (раствор между камнями).
     c.fillStyle = mortar;
@@ -11937,7 +11954,7 @@ class WorldRenderer {
       // Тонкий светлый контур.
       c.save();
       c.globalAlpha = 0.35;
-      c.strokeStyle = lerpColor('#ffffff', '#6a7288', night * 0.5);
+      c.strokeStyle = lerpColor('#ffffff', '#6a7288', night * 0.15);
       c.lineWidth = 0.6;
       c.beginPath();
       c.roundRect(x, y, stoneW, stoneH, radius);
@@ -11995,14 +12012,14 @@ class WorldRenderer {
       for (let i = 0; i < 4; i++) {
         const lx = 14 + hash2(i, 211) * (W - 28);
         const ly = 16 + hash2(i, 212) * (H - 32);
-        const col = lerpColor(['#d9a066', '#c88a5a', '#e6b87a', '#b87a4a'][i % 4], '#5a4a3a', night * 0.5);
+        const col = lerpColor(['#d9a066', '#c88a5a', '#e6b87a', '#b87a4a'][i % 4], '#5a4a3a', night * 0.12);
         c.fillStyle = col;
         c.globalAlpha = 0.85;
         c.beginPath();
         c.ellipse(lx, ly, 5.2, 2.6, hash2(i, 213) * Math.PI, 0, Math.PI * 2);
         c.fill();
         c.globalAlpha = 0.4;
-        c.strokeStyle = lerpColor('#8a5a30', '#3a2a1c', night * 0.5);
+        c.strokeStyle = lerpColor('#8a5a30', '#3a2a1c', night * 0.12);
         c.lineWidth = 0.6;
         c.beginPath();
         c.moveTo(lx - 3, ly);
@@ -12015,7 +12032,7 @@ class WorldRenderer {
       for (let i = 0; i < 2; i++) {
         const fx = 20 + hash2(i, 221) * (W - 40);
         const fy = 24 + hash2(i, 222) * (H - 48);
-        const petal = lerpColor(FLOWER_PALETTE[(i + 1) % FLOWER_PALETTE.length], '#3a4460', night * 0.45);
+        const petal = lerpColor(FLOWER_PALETTE[(i + 1) % FLOWER_PALETTE.length], '#3a4460', night * 0.10);
         c.fillStyle = petal;
         c.globalAlpha = 0.9;
         for (let p = 0; p < 5; p++) {
@@ -12024,7 +12041,7 @@ class WorldRenderer {
           c.arc(fx + Math.cos(a) * 3.4, fy + Math.sin(a) * 2.8, 1.9, 0, Math.PI * 2);
           c.fill();
         }
-        c.fillStyle = lerpColor('#ffe066', '#6f6247', night * 0.45);
+        c.fillStyle = lerpColor('#ffe066', '#6f6247', night * 0.10);
         c.beginPath();
         c.arc(fx, fy, 1.2, 0, Math.PI * 2);
         c.fill();
@@ -12049,41 +12066,64 @@ class WorldRenderer {
   }
 
   _drawCityManhole(ctx, cx, cy, night) {
-    const r = 13;
+    const n = night ? 1 : 0;
+    const r = 22;
     ctx.save();
-    ctx.globalAlpha = 0.3;
-    ctx.fillStyle = lerpColor('#5a6278', '#1a1f30', night * 0.5);
+    // Мягкая тень под крышкой.
+    ctx.globalAlpha = 0.34;
+    ctx.fillStyle = lerpColor('#3a4055', '#0f1320', n * 0.12);
     ctx.beginPath();
-    ctx.ellipse(cx, cy + r * 0.6, r * 1.1, r * 0.35, 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, cy + r * 0.75, r * 1.2, r * 0.42, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
-    const g = ctx.createRadialGradient(cx - 3, cy - 3, 2, cx, cy, r);
-    g.addColorStop(0, lerpColor('#7a8298', '#3a4055', night * 0.5));
-    g.addColorStop(1, lerpColor('#4a5268', '#1f2438', night * 0.5));
+    // Внешний ободок (рамка люка).
+    ctx.fillStyle = lerpColor('#9aa2b4', '#5a6278', n * 0.12);
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = lerpColor('#c0c8d8', '#6a7288', n * 0.12);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 4, 0, Math.PI * 2);
+    ctx.stroke();
+    // Крышка с объёмом (светлый верх -> тёмный низ).
+    const g = ctx.createRadialGradient(cx - 5, cy - 5, 2, cx, cy, r);
+    g.addColorStop(0, lerpColor('#8a92a8', '#4a5068', n * 0.08));
+    g.addColorStop(0.6, lerpColor('#6a7288', '#2f3448', n * 0.12));
+    g.addColorStop(1, lerpColor('#4a5268', '#1f2438', n * 0.12));
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = lerpColor('#9aa2b4', '#5a6278', night * 0.5);
-    ctx.lineWidth = 1.2;
+    // Внутренний ободок.
+    ctx.strokeStyle = lerpColor('#5a6278', '#2a3044', n * 0.12);
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.arc(cx, cy, r - 1, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.strokeStyle = lerpColor('#3a4055', '#12161f', night * 0.5);
-    ctx.lineWidth = 0.8;
+    // Фактура крышки: концентрические кольца + болты (как люк).
+    ctx.strokeStyle = lerpColor('#3a4055', '#12161f', n * 0.12);
+    ctx.lineWidth = 1.4;
     ctx.globalAlpha = 0.7;
-    for (let i = 0; i < 6; i++) {
-      const a = (i * Math.PI) / 3;
+    for (const rr of [r * 0.78, r * 0.52, r * 0.26]) {
       ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * 3, cy + Math.sin(a) * 3);
-      ctx.lineTo(cx + Math.cos(a) * (r - 2), cy + Math.sin(a) * (r - 2));
+      ctx.arc(cx, cy, rr, 0, Math.PI * 2);
       ctx.stroke();
     }
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = lerpColor('#5a6278', '#2a3044', n * 0.12);
+    for (let i = 0; i < 4; i++) {
+      const a = (i * Math.PI) / 2 + Math.PI / 4;
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a) * (r - 4), cy + Math.sin(a) * (r - 4), 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.globalAlpha = 1;
-    ctx.strokeStyle = lerpColor('#c0c8d8', '#6a7288', night * 0.5);
-    ctx.lineWidth = 1.4;
+    // Блик-ручка сверху.
+    ctx.strokeStyle = lerpColor('#d8e0f0', '#8a92a8', n * 0.12);
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(cx, cy - r * 0.15, 3, 0, Math.PI * 2);
+    ctx.arc(cx - r * 0.18, cy - r * 0.18, 4, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
