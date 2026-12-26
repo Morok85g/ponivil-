@@ -162,6 +162,8 @@ export class WorldRenderer {
       particles: [],
       smoke: [],
       flashes: [],
+      pressCount: 0,
+      pressWindow: 0,
     };
   }
 
@@ -229,12 +231,19 @@ export class WorldRenderer {
     this.wellGlow = 1.0;
   }
 
-  // Ручной запуск салюта (кнопка). Использует тот же улучшенный салют, две волны.
+  // Ручной запуск салюта (кнопка): накопление ярусов за 7.5 с.
   launchFirework() {
     if (reducedMotion()) return;
+    const fw = this._fw;
     const night = this.getNightFactor();
-    this._scheduleFirework(night);
-    this._scheduleFirework(night);
+    if (fw.pressWindow <= 0) fw.pressCount = 0;
+    fw.pressCount++;
+    fw.pressWindow = 7.5;
+    let maxTier = 1;
+    if (fw.pressCount >= 4) maxTier = 3;
+    else if (fw.pressCount >= 2) maxTier = 2;
+    // Каждое нажатие запускает залпы всех ярусов до текущего уровня.
+    for (let t = 1; t <= maxTier; t++) this._launchVolley(night, t);
   }
 
   _phaseDist(target) {
@@ -291,53 +300,78 @@ export class WorldRenderer {
     this._updateFireworks(dt);
   }
 
-  // ---- Салют (переработанный: выше, ярче, три направления) ----
+  // ---- Салют (ярусы: нижний/средний/верхний, накопление за окно) ----
   _fwColors() {
     return ['#ff3b6b', '#ffd23f', '#3cffa6', '#4fd8ff', '#b388ff', '#ff8a3d', '#ffffff', '#ff6fb5', '#7dff7a', '#ffe066'];
   }
 
-  _scheduleFirework(night) {
+  // Параметры яруса: высота, размер взрыва, вспышка, разлёт.
+  _tierParams(tier, night) {
+    if (tier === 1) return { peakBase: 295, peakVar: 40, countBase: night > 0.55 ? 38 : (night > 0.2 ? 30 : 24), flashR: 42, spMin: 110, spMax: 195 };
+    if (tier === 2) return { peakBase: 175, peakVar: 35, countBase: night > 0.55 ? 54 : (night > 0.2 ? 44 : 36), flashR: 64, spMin: 160, spMax: 265 };
+    return { peakBase: 78, peakVar: 30, countBase: night > 0.55 ? 72 : (night > 0.2 ? 58 : 48), flashR: 90, spMin: 210, spMax: 345 };
+  }
+
+  // Запуск одного залпа (3 направления) выбранного яруса.
+  _launchVolley(night, tier) {
     const fw = this._fw;
     if (reducedMotion()) return;
     const colors = this._fwColors();
-    // Больше залпов ночью, чуть меньше днём, но не исчезает.
-    const shellsPerZoneNight = night > 0.55 ? 2 : 1;
+    const t = this._tierParams(tier, night);
+    const dayScale = night > 0.55 ? 1.0 : (night > 0.2 ? 0.85 : 0.72);
     const zones = [
-      { x0: 170, x1: 260, vx0: 6, vx1: 26 },   // слева снизу-сбоку, дрейф к центру
-      { x0: 590, x1: 690, vx0: -10, vx1: 10 }, // центр снизу
-      { x0: 1020, x1: 1110, vx0: -26, vx1: -6 }, // справа снизу-сбоку, дрейф к центру
+      { x0: 170, x1: 260, vx0: 6, vx1: 26 },
+      { x0: 590, x1: 690, vx0: -10, vx1: 10 },
+      { x0: 1020, x1: 1110, vx0: -26, vx1: -6 },
     ];
-    const peakBase = night > 0.55 ? 55 : 70;
-    const peakVar = 55;
-    const countBase = night > 0.55 ? 60 : (night > 0.2 ? 46 : 38);
     let delayCursor = 0;
     for (const z of zones) {
-      const n = shellsPerZoneNight;
-      for (let i = 0; i < n; i++) {
-        const pattern = Math.floor(Math.random() * 4); // 0 sphere,1 ring,2 streaks,3 double ring
-        fw.queue.push({
-          delay: delayCursor + i * (0.34 + Math.random() * 0.26),
-          x: z.x0 + Math.random() * (z.x1 - z.x0),
-          peakY: peakBase + Math.random() * peakVar,
-          color: colors[Math.floor(Math.random() * colors.length)],
-          count: countBase + Math.floor(Math.random() * 12),
-          vx: z.vx0 + Math.random() * (z.vx1 - z.vx0),
-          pattern,
-          twinkle: Math.random() < 0.45,
-        });
-      }
-      delayCursor += 0.18 + Math.random() * 0.22;
+      const pattern = Math.floor(Math.random() * 4);
+      fw.queue.push({
+        delay: delayCursor + Math.random() * 0.16,
+        x: z.x0 + Math.random() * (z.x1 - z.x0),
+        peakY: t.peakBase + Math.random() * t.peakVar,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        count: Math.round(t.countBase * dayScale) + Math.floor(Math.random() * 10),
+        vx: z.vx0 + Math.random() * (z.vx1 - z.vx0),
+        pattern,
+        twinkle: Math.random() < 0.45,
+        tier,
+        flashR: t.flashR,
+        spMin: t.spMin,
+        spMax: t.spMax,
+      });
+      delayCursor += 0.14 + Math.random() * 0.18;
     }
   }
 
+  // Авто-салют: случайный ярус или комбинация.
+  _autoFirework(night) {
+    const combos = [
+      [1], [2], [3],
+      [1, 2], [2, 3], [1, 3],
+      [1, 2, 2], [2, 2, 1], [1, 2, 3],
+      [1, 3, 2],
+    ];
+    const combo = combos[Math.floor(Math.random() * combos.length)];
+    for (const tier of combo) this._launchVolley(night, tier);
+  }
+
+  // Совместимость: авто-таймер вызывает этот метод.
+  _scheduleFirework(night) {
+    this._autoFirework(night);
+  }
+
   _makeRocket(q) {
+    // vy зависит от яруса: выше ярус — сильнее бросок.
+    const vyBase = q.tier === 1 ? 300 : (q.tier === 2 ? 360 : 420);
     return {
       x: q.x,
       y: 532 + Math.random() * 12,
       px: q.x,
       py: 532 + Math.random() * 12,
       vx: q.vx,
-      vy: -380 - Math.random() * 70,
+      vy: -(vyBase + Math.random() * 60),
       age: 0,
       life: 1.9,
       color: q.color,
@@ -345,6 +379,10 @@ export class WorldRenderer {
       count: q.count,
       pattern: q.pattern,
       twinkle: q.twinkle,
+      tier: q.tier,
+      flashR: q.flashR,
+      spMin: q.spMin,
+      spMax: q.spMax,
     };
   }
 
@@ -352,22 +390,24 @@ export class WorldRenderer {
     const fw = this._fw;
     const count = r.count;
     const col2 = this._fwColors()[Math.floor(Math.random() * this._fwColors().length)];
+    const spMin = r.spMin || 120;
+    const spMax = r.spMax || 220;
     for (let k = 0; k < count; k++) {
       let a;
       let sp;
       if (r.pattern === 1) { // кольцо
         a = (k / count) * Math.PI * 2;
-        sp = 190 + Math.random() * 30;
+        sp = spMin + Math.random() * (spMax - spMin) * 0.5;
       } else if (r.pattern === 2) { // искры-штрихи
         a = (k / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
-        sp = 230 + Math.random() * 120;
+        sp = spMin + Math.random() * (spMax - spMin);
       } else if (r.pattern === 3) { // двойное кольцо
         const ring = k % 2;
         a = (Math.floor(k / 2) / (count / 2)) * Math.PI * 2;
-        sp = ring === 0 ? 150 + Math.random() * 20 : 250 + Math.random() * 30;
+        sp = ring === 0 ? spMin + Math.random() * 20 : spMax - 30 + Math.random() * 30;
       } else { // сфера
         a = (k / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.5;
-        sp = 130 + Math.random() * 200;
+        sp = spMin + Math.random() * (spMax - spMin);
       }
       const useWhite = Math.random() < 0.18;
       const useAlt = !useWhite && Math.random() < 0.22;
@@ -387,8 +427,12 @@ export class WorldRenderer {
         streak: r.pattern === 2,
       });
     }
-    // Дымка после взрыва (крупнее).
-    for (let k = 0; k < 12; k++) {
+    // Вспышка (размер зависит от яруса).
+    const fr = r.flashR || 60;
+    fw.flashes.push({ x: r.x, y: r.y, age: 0, life: 1.0 + Math.random() * 0.5, color: r.color, radius: fr + Math.random() * (fr * 0.35) });
+    // Дымка после взрыва (больше для высоких ярусов).
+    const smokeN = r.tier === 3 ? 16 : (r.tier === 2 ? 13 : 10);
+    for (let k = 0; k < smokeN; k++) {
       fw.smoke.push({
         x: r.x,
         y: r.y,
@@ -396,16 +440,19 @@ export class WorldRenderer {
         vy: (Math.random() - 0.5) * 60,
         age: 0,
         life: 1.6 + Math.random() * 1.0,
-        size: 16 + Math.random() * 14,
+        size: (r.tier === 3 ? 20 : (r.tier === 2 ? 17 : 14)) + Math.random() * 12,
       });
     }
-    // Вспышка (ярче и крупнее).
-    fw.flashes.push({ x: r.x, y: r.y, age: 0, life: 1.0 + Math.random() * 0.5, color: r.color, radius: 68 + Math.random() * 26 });
   }
 
   _updateFireworks(dt) {
     const fw = this._fw;
     const night = this.getNightFactor();
+    // Окно накопления нажатий кнопки.
+    if (fw.pressWindow > 0) {
+      fw.pressWindow -= dt;
+      if (fw.pressWindow <= 0) { fw.pressWindow = 0; fw.pressCount = 0; }
+    }
     if (reducedMotion()) {
       fw.queue.length = 0;
       fw.rockets.length = 0;
