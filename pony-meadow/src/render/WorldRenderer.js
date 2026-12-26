@@ -150,6 +150,7 @@ export class WorldRenderer {
     this._groundGradKey = '';
     this._biomeTintGrad = null;
     this._groundTiles = [null, null, null, null];
+    this._cityTiles = [[null, null, null], [null, null, null], [null, null, null], [null, null, null]];
     this._groundPatterns = [null, null, null, null];
     this._groundDepthGrad = null;
     this._groundDepthGradKey = '';
@@ -1831,25 +1832,39 @@ export class WorldRenderer {
       ctx.roundRect(cx0, topY + 2, cx1 - cx0, h, 38);
       ctx.fill();
       ctx.stroke();
-      // Аккуратные булыжники — три близких оттенка камня дают живую фактуру мостовой!
-      const stoneTones = [
-        lerpColor('#b2bfd1', '#4b536b', night * 0.55),
-        lerpColor('#bdc9db', '#535b74', night * 0.55),
-        lerpColor('#a8b4c8', '#454d65', night * 0.55),
-      ];
-      const sx0 = Math.max(Math.ceil((cx0 + 24) / 56) * 56, Math.floor(viewLeft / 56) * 56);
-      const sx1 = Math.min(cx1 - 24, viewRight + 56);
-      for (let sy = topY + 18; sy < bottomY + 24; sy += 28) {
-        const rowIdx = Math.round((sy - topY - 18) / 28);
-        const shift = rowIdx % 2 === 0 ? 0 : 28;
-        for (let sx = sx0 + shift; sx < sx1; sx += 56) {
-          const toneIdx = ((Math.round(sx / 28) + rowIdx * 2) % 3 + 3) % 3;
-          ctx.fillStyle = stoneTones[toneIdx];
-          ctx.beginPath();
-          ctx.roundRect(sx, sy, 42, 18, 6);
-          ctx.fill();
+      // Вариативная плитка города: 3 варианта (обычная / узор / акценты),
+      // раскладка по координате тайла через hash — без мигания и без швов.
+      const cityTileW = 112;
+      const cityTileH = 168;
+      const modeIdx = ((Math.round(this.timeOfDay) % 4) + 4) % 4;
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(cx0, topY + 2, cx1 - cx0, h, 38);
+      ctx.clip();
+      const firstCol = Math.floor(cx0 / cityTileW);
+      const lastCol = Math.ceil(cx1 / cityTileW);
+      const firstRow = Math.floor((topY + 2) / cityTileH);
+      const lastRow = Math.ceil((bottomY + 24) / cityTileH);
+      for (let col = firstCol; col <= lastCol; col++) {
+        for (let row = firstRow; row <= lastRow; row++) {
+          const x = col * cityTileW;
+          const y = row * cityTileH;
+          if (x + cityTileW < cx0 || x > cx1) continue;
+          if (y + cityTileH < topY + 2 || y > bottomY + 24) continue;
+          const r = hash2(col * 37 + row * 97, 777);
+          let v = 0;
+          if (r < 0.62) v = 0;
+          else if (r < 0.84) v = 1;
+          else v = 2;
+          const tile = this._getCityTileCanvas(modeIdx, v);
+          ctx.drawImage(tile, x, y, cityTileW, cityTileH);
+          // Редкий люк/решётка водостока.
+          if (hash2(col * 13 + row * 71, 999) < 0.07) {
+            this._drawCityManhole(ctx, x + cityTileW / 2, y + cityTileH / 2, modeIdx === 3 ? 1 : 0);
+          }
         }
       }
+      ctx.restore();
     }
     ctx.restore();
 
@@ -2129,6 +2144,217 @@ export class WorldRenderer {
     }
     this._groundPatterns[modeIdx] = { ctx, pattern };
     return pattern;
+  }
+
+  _getCityTileCanvas(modeIdx, variant = 0) {
+    if (this._cityTiles[modeIdx][variant]) return this._cityTiles[modeIdx][variant];
+    const W = 112;
+    const H = 168;
+    const RES = 2;
+    const cv = document.createElement('canvas');
+    cv.width = W * RES;
+    cv.height = H * RES;
+    const c = cv.getContext('2d');
+    c.scale(RES, RES);
+    const night = modeIdx === 3 ? 1 : 0;
+    const stoneTones = [
+      lerpColor('#b8c2d4', '#4a5268', night * 0.55),
+      lerpColor('#c2ccdc', '#525a72', night * 0.55),
+      lerpColor('#aeb8cc', '#424a62', night * 0.55),
+    ];
+    const mortar = lerpColor('#c6ceda', '#3a4055', night * 0.55);
+    const hi = lerpColor('#eaf0f8', '#7a8298', night * 0.5);
+    const sh = lerpColor('#7a8498', '#2a2f44', night * 0.55);
+
+    // Фон (раствор между камнями).
+    c.fillStyle = mortar;
+    c.fillRect(0, 0, W, H);
+
+    const stoneW = 50;
+    const stoneH = 24;
+    const stepX = 56;
+    const stepY = 28;
+    const radius = 5;
+
+    const drawStone = (x, y, toneIdx, lightBoost = 0) => {
+      const tone = stoneTones[(toneIdx + 3) % 3];
+      // Мягкая тень снизу.
+      c.save();
+      c.globalAlpha = 0.28;
+      c.fillStyle = sh;
+      c.beginPath();
+      c.roundRect(x + 2, y + stoneH - 2, stoneW - 4, 4, 2);
+      c.fill();
+      c.restore();
+      // Тело камня с градиентом (светлый верх -> средний низ).
+      const g = c.createLinearGradient(x, y, x, y + stoneH);
+      g.addColorStop(0, lerpColor(tone, '#ffffff', 0.16 + lightBoost));
+      g.addColorStop(0.5, tone);
+      g.addColorStop(1, lerpColor(tone, '#000000', 0.12));
+      c.fillStyle = g;
+      c.beginPath();
+      c.roundRect(x, y, stoneW, stoneH, radius);
+      c.fill();
+      // Светлая полоска-блик сверху.
+      c.save();
+      c.globalAlpha = 0.32;
+      c.fillStyle = hi;
+      c.beginPath();
+      c.roundRect(x + 4, y + 2, stoneW - 8, 3, 2);
+      c.fill();
+      c.restore();
+      // Тонкий светлый контур.
+      c.save();
+      c.globalAlpha = 0.35;
+      c.strokeStyle = lerpColor('#ffffff', '#6a7288', night * 0.5);
+      c.lineWidth = 0.6;
+      c.beginPath();
+      c.roundRect(x, y, stoneW, stoneH, radius);
+      c.stroke();
+      c.restore();
+    };
+
+    // Кладка: чётные ряды без сдвига, нечётные со сдвигом 28 (кирпич).
+    for (let row = 0; row < 6; row++) {
+      const y = 4 + row * stepY;
+      const shift = (row % 2 === 0) ? 0 : 28;
+      const cols = shift === 0 ? [0, 1] : [-1, 0, 1];
+      for (const i of cols) {
+        const x = 6 + shift + i * stepX;
+        const toneIdx = (i * 3 + row * 2) % 3;
+        let boost = 0;
+        if (variant === 1 && ((i + row) % 2 === 0)) boost = 0.26;
+        drawStone(x, y, toneIdx, boost);
+      }
+    }
+
+    // Вариант 1 — узор: ромб из светлых камней в центре тайла.
+    if (variant === 1) {
+      c.save();
+      c.globalAlpha = 0.32;
+      c.fillStyle = hi;
+      const cx = W / 2;
+      const cy = H / 2;
+      c.beginPath();
+      c.moveTo(cx, cy - 26);
+      c.lineTo(cx + 20, cy);
+      c.lineTo(cx, cy + 26);
+      c.lineTo(cx - 20, cy);
+      c.closePath();
+      c.fill();
+      c.restore();
+    }
+
+    // Вариант 2 — акценты: потёртости, листики, цветочки, камешки (без трещин).
+    if (variant === 2) {
+      // Потёртости.
+      c.save();
+      c.globalAlpha = 0.18;
+      c.fillStyle = hi;
+      for (let i = 0; i < 3; i++) {
+        const px = 18 + hash2(i, 201) * (W - 36);
+        const py = 20 + hash2(i, 202) * (H - 40);
+        c.beginPath();
+        c.ellipse(px, py, 8 + hash2(i, 203) * 6, 5 + hash2(i, 204) * 4, hash2(i, 205) * Math.PI, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.restore();
+      // Опавшие листики.
+      c.save();
+      for (let i = 0; i < 4; i++) {
+        const lx = 14 + hash2(i, 211) * (W - 28);
+        const ly = 16 + hash2(i, 212) * (H - 32);
+        const col = lerpColor(['#d9a066', '#c88a5a', '#e6b87a', '#b87a4a'][i % 4], '#5a4a3a', night * 0.5);
+        c.fillStyle = col;
+        c.globalAlpha = 0.85;
+        c.beginPath();
+        c.ellipse(lx, ly, 5.2, 2.6, hash2(i, 213) * Math.PI, 0, Math.PI * 2);
+        c.fill();
+        c.globalAlpha = 0.4;
+        c.strokeStyle = lerpColor('#8a5a30', '#3a2a1c', night * 0.5);
+        c.lineWidth = 0.6;
+        c.beginPath();
+        c.moveTo(lx - 3, ly);
+        c.lineTo(lx + 3, ly);
+        c.stroke();
+      }
+      c.restore();
+      // Маленькие цветочки.
+      c.save();
+      for (let i = 0; i < 2; i++) {
+        const fx = 20 + hash2(i, 221) * (W - 40);
+        const fy = 24 + hash2(i, 222) * (H - 48);
+        const petal = lerpColor(FLOWER_PALETTE[(i + 1) % FLOWER_PALETTE.length], '#3a4460', night * 0.45);
+        c.fillStyle = petal;
+        c.globalAlpha = 0.9;
+        for (let p = 0; p < 5; p++) {
+          const a = (p * Math.PI * 2) / 5;
+          c.beginPath();
+          c.arc(fx + Math.cos(a) * 3.4, fy + Math.sin(a) * 2.8, 1.9, 0, Math.PI * 2);
+          c.fill();
+        }
+        c.fillStyle = lerpColor('#ffe066', '#6f6247', night * 0.45);
+        c.beginPath();
+        c.arc(fx, fy, 1.2, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.restore();
+      // Маленькие камешки.
+      c.save();
+      c.globalAlpha = 0.7;
+      for (let i = 0; i < 3; i++) {
+        const sx = 12 + hash2(i, 231) * (W - 24);
+        const sy = 14 + hash2(i, 232) * (H - 28);
+        c.fillStyle = stoneTones[i % 3];
+        c.beginPath();
+        c.ellipse(sx, sy, 2.6 + hash2(i, 233) * 1.6, 1.7 + hash2(i, 234) * 1.2, hash2(i, 235) * Math.PI, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.restore();
+    }
+
+    this._cityTiles[modeIdx][variant] = cv;
+    return cv;
+  }
+
+  _drawCityManhole(ctx, cx, cy, night) {
+    const r = 13;
+    ctx.save();
+    ctx.globalAlpha = 0.3;
+    ctx.fillStyle = lerpColor('#5a6278', '#1a1f30', night * 0.5);
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + r * 0.6, r * 1.1, r * 0.35, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    const g = ctx.createRadialGradient(cx - 3, cy - 3, 2, cx, cy, r);
+    g.addColorStop(0, lerpColor('#7a8298', '#3a4055', night * 0.5));
+    g.addColorStop(1, lerpColor('#4a5268', '#1f2438', night * 0.5));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = lerpColor('#9aa2b4', '#5a6278', night * 0.5);
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r - 1, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = lerpColor('#3a4055', '#12161f', night * 0.5);
+    ctx.lineWidth = 0.8;
+    ctx.globalAlpha = 0.7;
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * 3, cy + Math.sin(a) * 3);
+      ctx.lineTo(cx + Math.cos(a) * (r - 2), cy + Math.sin(a) * (r - 2));
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = lerpColor('#c0c8d8', '#6a7288', night * 0.5);
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(cx, cy - r * 0.15, 3, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
   }
 
   _pathCenterY(x) {
