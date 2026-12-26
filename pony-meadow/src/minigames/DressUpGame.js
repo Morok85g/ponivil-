@@ -108,6 +108,8 @@ export class DressUpGame {
         bag: this._validId('bag', p.bag),
         necklace: this._validId('necklace', p.necklace),
         earrings: this._validId('earrings', p.earrings),
+        bracelet: this._validId('bracelet', p.bracelet),
+        watch: this._validId('watch', p.watch),
         accessory: {
           glasses: this._validId('accessory', acc.glasses),
           back: this._validId('accessory', acc.back),
@@ -457,6 +459,8 @@ export class DressUpGame {
     this.outfit.bag = pickCat('bag', 0.8);
     this.outfit.necklace = pickCat('necklace', 0.75);
     this.outfit.earrings = pickCat('earrings', 0.7);
+    this.outfit.bracelet = pickCat('bracelet', 0.6);
+    this.outfit.watch = pickCat('watch', 0.45);
     this.outfit.accessory = { glasses: null, back: null, hand: null, neck: null, socks: null };
     for (const slot of ['glasses', 'back', 'hand', 'socks']) {
       if (Math.random() < 0.35) {
@@ -624,6 +628,7 @@ export class DressUpGame {
     if (cat !== 'hair') {
       const isNone = cat === 'accessory'
         ? Object.values(this.outfit.accessory).every((v) => !v)
+        : cat === 'jewelry' ? !this.outfit.earrings && !this.outfit.bracelet && !this.outfit.watch
         : cat === 'mittens' ? !DU_CATALOG_MAP.mittens.some(x=>x.id===this.outfit.accessory.hand)
         : cat === 'shoes' ? !this.outfit.shoes && !this.outfit.accessory.socks
         : cat === 'outerwear' ? !this.outfit.top || !DU_CATALOG_MAP.outerwear.some(x => x.id === this.outfit.top)
@@ -641,6 +646,7 @@ export class DressUpGame {
     for (const item of list.filter(x => !x.hidden)) {
       const selected = cat === 'accessory' || cat==='mittens' || (cat==='shoes'&&item.slot==='socks')
         ? this.outfit.accessory[item.slot] === item.id
+        : cat === 'jewelry' ? this.outfit[item.kind === 'earring' ? 'earrings' : item.kind] === item.id
         : cat === 'outerwear' ? this.outfit.top === item.id
         : cat === 'uniforms' ? this.outfit.dress === item.id
         : this.outfit[cat] === item.id;
@@ -671,7 +677,7 @@ export class DressUpGame {
     const o=preset.outfit||{};
     this.outfit.dress=o.dress||null;this.outfit.top=o.top||null;this.outfit.bottom=o.bottom||null;
     this.outfit.shoes=o.shoes||null;this.outfit.hat=o.hat||null;this.outfit.bag=o.bag||null;
-    this.outfit.necklace=null;this.outfit.earrings=null;
+    this.outfit.necklace=null;this.outfit.earrings=null;this.outfit.bracelet=null;this.outfit.watch=null;
     this.outfit.accessory={glasses:null,back:o.accessory?.back||null,hand:o.accessory?.hand||null,neck:o.accessory?.neck||null,socks:null};
     this.outfit.bg=o.bg||'boutique';this.selectedUniformId=preset.id;
     this._syncHairBar();this.playAnim('magic');this._saveOutfit();this.selectTab('uniforms',true);
@@ -679,7 +685,7 @@ export class DressUpGame {
 
   applyPreset(preset) {
     this.selectedUniformId=null;
-    for (const cat of ['dress','top','bottom','shoes','hat','bag','necklace','earrings','hair']) this.outfit[cat]=preset[cat] || null;
+    for (const cat of ['dress','top','bottom','shoes','hat','bag','necklace','earrings','bracelet','watch','hair']) this.outfit[cat]=preset[cat] || null;
     this.outfit.accessory={glasses:preset.accessory?.glasses||null,back:preset.accessory?.back||null,hand:preset.accessory?.hand||null,neck:preset.accessory?.neck||null,socks:null};
     this.outfit.bg=preset.bg||'haunted'; this.outfit.skin=preset.skin||'sk1';
     if(preset.hairColor) this.outfit.hairColor=preset.hairColor;
@@ -690,6 +696,8 @@ export class DressUpGame {
     this.selectedUniformId=null;
     if (cat === 'accessory') {
       this.outfit.accessory = { glasses: null, back: null, hand: null, neck: null, socks: null };
+    } else if (cat === 'jewelry') {
+      this.outfit.earrings = null; this.outfit.bracelet = null; this.outfit.watch = null;
     } else if(cat==='mittens') { if(DU_CATALOG_MAP.mittens.some(x=>x.id===this.outfit.accessory.hand)) this.outfit.accessory.hand=null; }
     else if(cat==='outerwear') { this.outfit.top=null; }
     else if(cat==='uniforms') { this.outfit.dress=null; }
@@ -706,6 +714,9 @@ export class DressUpGame {
     if (cat === 'accessory') {
       const cur = this.outfit.accessory[item.slot];
       this.outfit.accessory[item.slot] = cur === item.id ? null : item.id;
+    } else if (cat === 'jewelry') {
+      const field = item.kind === 'earring' ? 'earrings' : item.kind;
+      this.outfit[field] = this.outfit[field] === item.id ? null : item.id;
     } else if (cat === 'dress' || cat === 'uniforms') {
       this.outfit.dress = item.id; this.outfit.top = null; this.outfit.bottom = null;
     } else if (cat === 'outerwear') {
@@ -718,8 +729,9 @@ export class DressUpGame {
 
     this.state.pop = 1;
     this.state.happyTimer = 1.0;
-    const cyMap = { hat: 92, hair: 148, earrings: 168, necklace: 222, top: 250, dress: 315, bottom: 350, shoes: 450, bag: 332, accessory: 240 };
-    this._spawnSparkles(180, cyMap[cat] || 260, 12, false);
+    const cyMap = { hat: 92, hair: 148, earrings: 168, necklace: 222, top: 250, dress: 315, bottom: 350, shoes: 450, bag: 332, accessory: 240, jewelry: 320 };
+    const sparkleY = cat === 'jewelry' && item.kind === 'earring' ? 168 : (cyMap[cat] || 260);
+    this._spawnSparkles(180, sparkleY, 12, false);
     if (this.sound && this.sound.playSelect) this.sound.playSelect();
 
     this._checkSetCelebration();
@@ -734,7 +746,7 @@ export class DressUpGame {
       const it = (cat==='top'?DU_TOPS:DU_CATALOG_MAP[cat]).find((x) => x.id === id);
       if (it && it.set) counts[it.set] = (counts[it.set] || 0) + 1;
     };
-    for (const c of ['dress', 'top', 'bottom', 'shoes', 'hat', 'bag', 'necklace', 'earrings']) add(c, this.outfit[c]);
+    for (const c of ['dress', 'top', 'bottom', 'shoes', 'hat', 'bag', 'necklace', 'earrings', 'bracelet', 'watch']) add(c, this.outfit[c]);
     for (const id of Object.values(this.outfit.accessory)) add('accessory', id);
     let best = null;
     for (const [k, n] of Object.entries(counts)) {

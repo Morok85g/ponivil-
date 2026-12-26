@@ -15735,7 +15735,7 @@ const DU_CATEGORIES = Object.freeze([
   { id: 'hat',       label:'Шапки', color: '#eab308' },
   { id: 'bag',       label:'Сумки', color: '#ec4899' },
   { id: 'necklace',  label:'Ожерелья', color: '#14b8a6' },
-  { id: 'earrings',  label:'Серьги', color: '#8b5cf6' },
+  { id: 'jewelry',   label:'Украшения', color: '#8b5cf6' },
   { id: 'accessory', label:'Аксессуары', color: '#06b6d4' },
   { id: 'uniforms',  label:'Профессии', color: '#34d399' },
   { id: 'presets',   label:'Хэллоуин', color: '#f97316' },
@@ -17044,6 +17044,46 @@ const DU_EARRINGS = duExpand([
   ['er_cad_moon',   'cadance',    'moon',    '#72efdd', '#ff7eb6'],
 ]);
 
+/**
+ * Браслеты: основные фасоны взяты из мини-игры «Маникюр» (FluttershyBeautyGame.js,
+ * раздел bracelets): gold, pearl, charm, ribbon, bangle, beads, chain, cuff,
+ * friendship, tennis, hearts, flowers, butterfly, spiral. Плюс новые в стиле игры:
+ * braided (плетёный) и cord (шнурок с узелком).
+ */
+const DU_BRACELETS = duExpand([
+  ['bl_rb_gold',     'rainbow',    'gold',       '#ff4f7b', '#ffe047'],
+  ['bl_dash_pearl',  'dash_sky',   'pearl',      '#38bdf8', '#f8fbff'],
+  ['bl_tw_charm',    'twilight',   'charm',      '#7c3aed', '#ff3fa4', '#ffe066'],
+  ['bl_pk_ribbon',   'pinkie',     'ribbon',     '#ff5ca8', '#ffffff'],
+  ['bl_ra_bangle',   'rarity',     'bangle',     '#9b5de5', '#48cae4'],
+  ['bl_fl_beads',    'flutter',    'beads',      '#ffe066', '#ff9ec9'],
+  ['bl_aj_chain',    'applejack',  'chain',      '#f58229', '#fde68a'],
+  ['bl_sun_cuff',    'sunset',     'cuff',       '#ff5d22', '#ffe047'],
+  ['bl_cel_friends', 'celestia',   'friendship', '#f4c430', '#72efdd', '#ff99cc'],
+  ['bl_lun_tennis',  'luna',       'tennis',     '#64dfdf', '#e2e8f0'],
+  ['bl_cad_hearts',  'cadance',    'hearts',     '#ff7eb6', '#ffd166'],
+  ['bl_em_flowers',  'emerald',    'flowers',    '#10b981', '#fde047'],
+  ['bl_ch_butterfly','chrysalis',  'butterfly',  '#2dd4bf', '#84cc16'],
+  ['bl_gal_spiral',  'galaxy',     'spiral',     '#7c3aed', '#22d3ee'],
+  ['bl_snow_braided','snow',       'braided',    '#7dd3fc', '#ffffff', '#38bdf8'],
+  ['bl_choco_cord',  'choco',      'cord',       '#b45309', '#fde68a'],
+]);
+
+/** Часы на запястье: classic (круглые), square (прямоугольные), sport (спортивные), heart (сердечко). */
+const DU_WATCHES = duExpand([
+  ['wt_ra_classic', 'rarity',  'classic', '#e8c462', '#5a4660'],
+  ['wt_lun_square', 'luna',    'square',  '#64dfdf', '#1e1b6e'],
+  ['wt_sun_sport',  'sunset',  'sport',   '#ff5d22', '#ffe047'],
+  ['wt_pk_heart',   'pinkie',  'heart',   '#ff5ca8', '#ffe047'],
+]);
+
+/** Одна категория «Украшения»: серьги, браслеты и часы. `kind` задаёт слот. */
+const DU_JEWELRY = Object.freeze([
+  ...DU_EARRINGS.map((x) => ({ ...x, kind: 'earring' })),
+  ...DU_BRACELETS.map((x) => ({ ...x, kind: 'bracelet' })),
+  ...DU_WATCHES.map((x) => ({ ...x, kind: 'watch' })),
+]);
+
 /** 72 аксессуара (5 подслотов: glasses, back, hand, neck, socks — надеваются одновременно!) */
 const DU_ACCESSORIES = duExpandAcc([
   // Очки (glasses)
@@ -17242,6 +17282,9 @@ const DU_CATALOG_MAP = Object.freeze({
   bag: DU_BAGS,
   necklace: DU_NECKLACES,
   earrings: DU_EARRINGS,
+  bracelet: DU_BRACELETS,
+  watch: DU_WATCHES,
+  jewelry: DU_JEWELRY,
   accessory: DU_ACCESSORIES,
 });
 
@@ -17273,6 +17316,8 @@ function duCreateDefaultOutfit() {
     bag: null,
     necklace: null,
     earrings: null,
+    bracelet: null,
+    watch: null,
     accessory: { glasses: null, back: null, hand: null, neck: null, socks: null },
   };
 }
@@ -17326,6 +17371,8 @@ const DU_ITEM_LISTS = [
   DU_BAGS,
   DU_NECKLACES,
   DU_EARRINGS,
+  DU_BRACELETS,
+  DU_WATCHES,
   DU_ACCESSORIES,
 ];
 let DU_ITEM_BY_ID = null;
@@ -20232,33 +20279,419 @@ function duDrawNecklace(ctx, item) {
   ctx.restore();
 }
 
-function duDrawEarrings(ctx, item) {
+/**
+ * Серьги: гвоздик-основа в мочке уха (x = 180 ± 55, y = 160) и крупная
+ * подвеска, которая спускается к шее. Рисуются поверх передних волос,
+ * поэтому видны даже при чёлке, закрывающей уши. `opts.lineScale` уменьшает
+ * толщину обводки в миниатюрах (геометрия остаётся той же).
+ */
+function duDrawEarrings(ctx, item, opts = {}) {
+  const k = opts.lineScale || 1;
+  const c1 = item.c1 || '#e8c462', c2 = item.c2 || '#ffffff';
+  const dark = duOutline(c1, 0.5);
+  const rainbow = item.pattern === 'rainbow';
+  const lw = 1.3 * k;
   ctx.save();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // В миниатюре пара сдвинута ближе друг к другу, чтобы серёжки были крупнее.
+  const spread = opts.spread ?? 55;
   for (const s of [-1, 1]) {
-    const ex = 180 + s * 51; const ey = 167;
-    if (item.pattern === 'rainbow') {
-      const g = ctx.createLinearGradient(ex - 8, ey, ex + 8, ey + 15);
-      DU_RAINBOW.forEach((c, i) => g.addColorStop(i / (DU_RAINBOW.length - 1), c));
-      ctx.fillStyle = g; ctx.strokeStyle = 'rgba(60,40,90,0.55)';
-    } else { ctx.fillStyle = item.c1; ctx.strokeStyle = duOutline(item.c1, 0.45); }
-    ctx.lineWidth = 1.6;
+    const ex = 180 + s * spread, ey = 160, cy = ey + 14;
+    const grad = rainbow ? ctx.createLinearGradient(ex - 10, ey, ex + 10, cy + 10) : null;
+    if (grad) DU_RAINBOW.forEach((c, i) => grad.addColorStop(i / (DU_RAINBOW.length - 1), c));
+    // Гвоздик в мочке уха.
+    ctx.fillStyle = grad || c1; ctx.strokeStyle = dark; ctx.lineWidth = lw;
+    ctx.beginPath(); ctx.arc(ex, ey, 3.1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath(); ctx.arc(ex - 0.9, ey - 1.0, 0.9, 0, Math.PI * 2); ctx.fill();
+    // Короткое звено цепочки до подвески.
+    if (!['hoop', 'flower', 'cherry'].includes(item.style)) {
+      ctx.strokeStyle = dark; ctx.lineWidth = 1.2 * k;
+      ctx.beginPath(); ctx.moveTo(ex, ey + 2.8); ctx.lineTo(ex, ey + 6.8); ctx.stroke();
+    }
     if (item.style === 'hoop') {
-      ctx.strokeStyle = item.c1; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(ex, ey + 6, 7.5, 0, Math.PI * 2); ctx.stroke();
-    } else if (item.style === 'heart') { duHeartPath(ctx, ex, ey + 7, 7); ctx.fill(); ctx.stroke(); }
-    else if (item.style === 'star') { duStarPath(ctx, ex, ey + 7, 8, 3.6); ctx.fill(); ctx.stroke(); }
-    else if (item.style === 'diamond') { duDiamondPath(ctx, ex, ey + 8, 5.5, 8.5); ctx.fill(); ctx.stroke(); }
-    else if (item.style === 'moon') { duCrescent(ctx, ex, ey + 7, 7, item.c1); }
-    else if (item.style === 'flower') { duFlower(ctx, ex, ey + 6, 7, item.c1, item.c2); }
-    else if (item.style === 'cherry') {
-      ctx.strokeStyle = item.c2; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ex - 4, ey + 10); ctx.moveTo(ex, ey); ctx.lineTo(ex + 4, ey + 11); ctx.stroke();
-      ctx.fillStyle = item.c1;
-      ctx.beginPath(); ctx.arc(ex - 4, ey + 11, 4.2, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(ex + 4, ey + 12, 4.2, 0, Math.PI * 2); ctx.fill();
-    } else if (item.style === 'bow') { duBow(ctx, ex, ey + 5, 5.5, item.c1, item.c2); }
-    else { ctx.beginPath(); ctx.arc(ex, ey + 7, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+      ctx.strokeStyle = dark; ctx.lineWidth = 5.6 * k;
+      ctx.beginPath(); ctx.arc(ex, ey + 11.4, 8.2, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = grad || c1; ctx.lineWidth = 3.6 * k;
+      ctx.beginPath(); ctx.arc(ex, ey + 11.4, 8.2, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1.1 * k;
+      ctx.beginPath(); ctx.arc(ex, ey + 11.4, 8.2, -2.4, -1.7); ctx.stroke();
+    } else if (item.style === 'heart') {
+      duHeartPath(ctx, ex, cy + 0.6, 10.4);
+      ctx.fillStyle = grad || c1; ctx.strokeStyle = dark; ctx.lineWidth = lw; ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.beginPath(); ctx.ellipse(ex - 4.0, cy - 3.6, 2.4, 1.2, -0.6, 0, Math.PI * 2); ctx.fill();
+    } else if (item.style === 'star') {
+      duStarPath(ctx, ex, cy + 1.0, 11.0, 5.2);
+      ctx.fillStyle = grad || c1; ctx.strokeStyle = dark; ctx.lineWidth = lw; ctx.fill(); ctx.stroke();
+      ctx.fillStyle = c2; ctx.strokeStyle = duOutline(c2, 0.45); ctx.lineWidth = 0.8 * k;
+      ctx.beginPath(); ctx.arc(ex, cy + 1.0, 2.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.beginPath(); ctx.arc(ex - 0.7, cy + 0.3, 0.8, 0, Math.PI * 2); ctx.fill();
+    } else if (item.style === 'diamond') {
+      duDiamondPath(ctx, ex, cy + 1.0, 7.4, 11.6);
+      ctx.fillStyle = grad || c1; ctx.fill();
+      ctx.beginPath(); ctx.moveTo(ex, cy + 1.0 - 11.6); ctx.lineTo(ex + 7.4, cy + 1.0); ctx.lineTo(ex - 7.4, cy + 1.0); ctx.closePath();
+      ctx.fillStyle = 'rgba(255,255,255,0.42)'; ctx.fill();
+      duDiamondPath(ctx, ex, cy + 1.0, 7.4, 11.6); ctx.strokeStyle = dark; ctx.lineWidth = lw; ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 0.9 * k;
+      ctx.beginPath(); ctx.moveTo(ex - 4.6, cy + 0.2); ctx.lineTo(ex, cy - 6.4); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(ex - 7.4, cy + 1.0); ctx.lineTo(ex + 7.4, cy + 1.0); ctx.stroke();
+      ctx.fillStyle = c2; ctx.beginPath(); ctx.arc(ex, cy - 1.2, 1.5, 0, Math.PI * 2); ctx.fill();
+    } else if (item.style === 'moon') {
+      duCrescent(ctx, ex, cy, 9.6, dark);
+      duCrescent(ctx, ex - 0.4, cy + 0.4, 8.4, grad || c1);
+      duStarPath(ctx, ex + 4.2, cy - 4.4, 3.6, 1.6);
+      ctx.fillStyle = c2; ctx.fill(); ctx.strokeStyle = duOutline(c2, 0.45); ctx.lineWidth = 0.8 * k; ctx.stroke();
+    } else if (item.style === 'flower') {
+      for (let i = 0; i < 5; i++) {
+        const a = (i * Math.PI * 2) / 5 - Math.PI / 2;
+        ctx.fillStyle = grad || c1; ctx.strokeStyle = dark; ctx.lineWidth = 1.15 * k;
+        ctx.beginPath(); ctx.arc(ex + Math.cos(a) * 6.0, cy + Math.sin(a) * 6.0, 4.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+      ctx.fillStyle = c2; ctx.strokeStyle = duOutline(c2, 0.45); ctx.lineWidth = 1.0 * k;
+      ctx.beginPath(); ctx.arc(ex, cy, 3.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.beginPath(); ctx.arc(ex - 1.0, cy - 1.0, 0.9, 0, Math.PI * 2); ctx.fill();
+    } else if (item.style === 'cherry') {
+      const sg = duOutline(c2, 0.35);
+      ctx.strokeStyle = sg; ctx.lineWidth = 1.8 * k;
+      ctx.beginPath(); ctx.moveTo(ex, ey + 3); ctx.quadraticCurveTo(ex - 2.4, ey + 7, ex - 4.2, ey + 13.4); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(ex, ey + 3); ctx.quadraticCurveTo(ex + 3.2, ey + 8, ex + 4.6, ey + 14.6); ctx.stroke();
+      ctx.fillStyle = c2; ctx.strokeStyle = sg; ctx.lineWidth = 1.0 * k;
+      ctx.beginPath(); ctx.ellipse(ex + 4.6, ey + 4.2, 4.0, 2.2, -0.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      for (const [bx, by] of [[ex - 4.6, ey + 17.2], [ex + 4.8, ey + 18.4]]) {
+        ctx.fillStyle = grad || c1; ctx.strokeStyle = dark; ctx.lineWidth = lw;
+        ctx.beginPath(); ctx.arc(bx, by, 4.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.8)';
+        ctx.beginPath(); ctx.arc(bx - 1.4, by - 1.5, 1.1, 0, Math.PI * 2); ctx.fill();
+      }
+    } else if (item.style === 'bow') {
+      const by = ey + 11.4;
+      ctx.fillStyle = grad || c1; ctx.strokeStyle = dark; ctx.lineWidth = 1.1 * k;
+      for (const d of [-1, 1]) {
+        ctx.beginPath(); ctx.moveTo(ex + d * 1.4, by + 1.2); ctx.lineTo(ex + d * 4.8, by + 9.6); ctx.lineTo(ex + d * 1.2, by + 8.0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+      duBow(ctx, ex, by, 8.4, c1, c2);
+      ctx.fillStyle = c2; ctx.strokeStyle = dark; ctx.lineWidth = 0.9 * k;
+      ctx.beginPath(); ctx.arc(ex, by, 1.9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else if (item.style === 'pearl') {
+      for (const [dy, r] of [[9.2, 3.2], [14.6, 3.9], [20.4, 4.6]]) {
+        ctx.fillStyle = '#fffaf0'; ctx.strokeStyle = dark; ctx.lineWidth = 1.15 * k;
+        ctx.beginPath(); ctx.arc(ex, ey + dy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(ex - r * 0.32, ey + dy - r * 0.36, r * 0.34, 0, Math.PI * 2); ctx.fill();
+      }
+    } else {
+      // Круглая подвеска по умолчанию.
+      ctx.fillStyle = grad || c1; ctx.strokeStyle = dark; ctx.lineWidth = lw;
+      ctx.beginPath(); ctx.arc(ex, cy + 0.4, 6.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = c2; ctx.beginPath(); ctx.arc(ex, cy + 0.4, 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.beginPath(); ctx.arc(ex - 2.2, cy - 1.6, 1.2, 0, Math.PI * 2); ctx.fill();
+    }
   }
+  ctx.restore();
+}
+
+/**
+ * Украшения для запястья (браслеты и часы). Рисуются в локальных координатах
+ * предплечья той же цепочки трансформаций, что у duDrawArm: плечо -> локоть ->
+ * предплечье. Запястье на y = DU_WRIST_Y, ширина предплечья 16 (x от -8 до 8).
+ */
+const DU_WRIST_Y = 34;
+
+function duWristPoint(a, rx = 9.1, ry = 3.2) {
+  return [Math.cos(a) * rx, DU_WRIST_Y + Math.sin(a) * ry];
+}
+
+function duWristBand(ctx, y, opts = {}) {
+  const { rx = 9.3, ry = 3.1, color = '#e8c462', width = 3 } = opts;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = duOutline(color, 0.5);
+  ctx.lineWidth = width + 2.2;
+  ctx.beginPath(); ctx.ellipse(0, y, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.beginPath(); ctx.ellipse(0, y, rx, ry, 0, 0, Math.PI * 2); ctx.stroke();
+}
+
+function duDrawBraceletLocal(ctx, item) {
+  const c1 = item.c1 || '#e8c462', c2 = item.c2 || '#ffffff', c3 = item.c3 || c1;
+  const dark = duOutline(c1, 0.5);
+  const s = item.style;
+  ctx.save();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  if (s === 'gold') {
+    duWristBand(ctx, DU_WRIST_Y - 3.2, { rx: 9.3, ry: 3.0, color: c2, width: 2.4 });
+    duWristBand(ctx, DU_WRIST_Y + 3.2, { rx: 9.3, ry: 3.0, color: c1, width: 2.4 });
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1.1; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.ellipse(0, DU_WRIST_Y - 3.2, 9.3, 3.0, 0, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke();
+    ctx.setLineDash([]);
+  } else if (s === 'pearl') {
+    ctx.strokeStyle = dark; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.ellipse(0, DU_WRIST_Y, 9.0, 3.2, 0, 0, Math.PI * 2); ctx.stroke();
+    for (let i = 0; i <= 6; i++) {
+      const [x, y] = duWristPoint(Math.PI * 0.08 + Math.PI * 0.84 * (i / 6), 9.0, 3.2);
+      ctx.fillStyle = '#fffaf0'; ctx.strokeStyle = c1; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(x, y, 2.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x - 0.8, y - 0.9, 0.9, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (s === 'charm') {
+    duWristBand(ctx, DU_WRIST_Y - 1, { rx: 9.2, ry: 3.0, color: c1, width: 1.2 });
+    [[-4.6, 'star', c2], [0, 'heart', c3], [4.6, 'flower', c2]].forEach(([dx, kind, col]) => {
+      const y = DU_WRIST_Y + 2.6;
+      ctx.strokeStyle = dark; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(dx, y); ctx.lineTo(dx, y + 4); ctx.stroke();
+      if (kind === 'star') { duStarPath(ctx, dx, y + 7.4, 3.6, 1.7); ctx.fillStyle = col; ctx.fill(); ctx.strokeStyle = dark; ctx.lineWidth = 1; ctx.stroke(); }
+      else if (kind === 'heart') { duHeartPath(ctx, dx, y + 7.6, 4.2); ctx.fillStyle = col; ctx.fill(); ctx.stroke(); }
+      else duFlower(ctx, dx, y + 8.4, 3.6, col, c1);
+    });
+  } else if (s === 'ribbon') {
+    duWristBand(ctx, DU_WRIST_Y, { rx: 9.2, ry: 3.2, color: c1, width: 5.6 });
+    const bx = 8.4, by = DU_WRIST_Y + 1.2;
+    ctx.fillStyle = c1; ctx.strokeStyle = dark; ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.bezierCurveTo(bx + 6.5, by - 5, bx + 7, by + 1.5, bx + 0.8, by + 1.2); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.bezierCurveTo(bx + 5, by + 1, bx + 5.2, by + 6.4, bx - 0.2, by + 2.4); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = c2; ctx.beginPath(); ctx.arc(bx, by + 1, 1.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  } else if (s === 'bangle') {
+    duWristBand(ctx, DU_WRIST_Y, { rx: 9.4, ry: 3.2, color: c1, width: 6.2 });
+    ctx.strokeStyle = c2; ctx.lineWidth = 1.4; ctx.globalAlpha = 0.85;
+    ctx.beginPath(); ctx.ellipse(0, DU_WRIST_Y - 0.7, 9.4, 2.5, 0, Math.PI * 0.16, Math.PI * 0.84); ctx.stroke();
+    ctx.globalAlpha = 1;
+  } else if (s === 'beads') {
+    const pal = [c1, c2, c3, '#ff5ca8', '#38bdf8', '#ffe047'];
+    ctx.strokeStyle = dark; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.ellipse(0, DU_WRIST_Y, 9.0, 3.2, 0, 0, Math.PI * 2); ctx.stroke();
+    for (let i = 0; i <= 8; i++) {
+      const [x, y] = duWristPoint(Math.PI * 0.06 + Math.PI * 0.88 * (i / 8), 9.0, 3.2);
+      const col = pal[i % pal.length];
+      ctx.fillStyle = col; ctx.strokeStyle = duOutline(col, 0.45); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(x, y, 2.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.beginPath(); ctx.arc(x - 0.7, y - 0.8, 0.8, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (s === 'chain') {
+    duWristBand(ctx, DU_WRIST_Y - 2.4, { rx: 9.2, ry: 3.0, color: c1, width: 1.5 });
+    duWristBand(ctx, DU_WRIST_Y + 2.4, { rx: 9.2, ry: 3.0, color: c2, width: 1.5 });
+    ctx.strokeStyle = c2; ctx.lineWidth = 1.1; ctx.setLineDash([2, 2.4]);
+    ctx.beginPath(); ctx.ellipse(0, DU_WRIST_Y, 9.2, 3.0, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+  } else if (s === 'cuff') {
+    ctx.fillStyle = c1; ctx.strokeStyle = dark; ctx.lineWidth = 1.8;
+    ctx.beginPath(); ctx.roundRect(-9.2, DU_WRIST_Y - 6, 18.4, 12, 3.5); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = c2; ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.moveTo(-9, DU_WRIST_Y - 2.6); ctx.lineTo(9, DU_WRIST_Y - 2.6); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-9, DU_WRIST_Y + 2.6); ctx.lineTo(9, DU_WRIST_Y + 2.6); ctx.stroke();
+    ctx.fillStyle = c2; ctx.beginPath(); ctx.arc(0, DU_WRIST_Y, 2, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = dark; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.roundRect(-8, DU_WRIST_Y - 5.2, 16, 2, 1); ctx.fill();
+  } else if (s === 'friendship') {
+    [c1, c2, c3].forEach((col, i) => {
+      ctx.strokeStyle = duOutline(col, 0.45); ctx.lineWidth = 3.2;
+      ctx.beginPath(); ctx.ellipse(0, DU_WRIST_Y + (i - 1) * 2.5, 9.2, 3.0, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.setLineDash([3, 2]);
+      ctx.beginPath(); ctx.ellipse(0, DU_WRIST_Y + (i - 1) * 2.5, 9.2, 3.0, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+    });
+  } else if (s === 'tennis') {
+    duWristBand(ctx, DU_WRIST_Y, { rx: 9.3, ry: 3.1, color: c1, width: 2.0 });
+    for (let i = 0; i <= 6; i++) {
+      const [x, y] = duWristPoint(Math.PI * 0.05 + Math.PI * 0.9 * (i / 6), 9.3, 3.1);
+      duDiamondPath(ctx, x, y, 1.5, 1.9); ctx.fillStyle = c2; ctx.fill(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.7; ctx.stroke();
+    }
+  } else if (s === 'hearts') {
+    duWristBand(ctx, DU_WRIST_Y - 1, { rx: 9.2, ry: 3.0, color: c1, width: 1.0 });
+    for (let i = 0; i < 5; i++) {
+      const [x, y] = duWristPoint(Math.PI * 0.12 + Math.PI * 0.76 * (i / 4), 9.2, 3.0);
+      duHeartPath(ctx, x, y + 1.6, 3.4); ctx.fillStyle = i % 2 ? c2 : c3; ctx.fill(); ctx.strokeStyle = dark; ctx.lineWidth = 0.9; ctx.stroke();
+    }
+  } else if (s === 'flowers') {
+    ctx.strokeStyle = '#4f9e53'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.ellipse(0, DU_WRIST_Y, 9.1, 3.1, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#8edb86'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(0, DU_WRIST_Y, 9.1, 3.1, 0, 0, Math.PI * 2); ctx.stroke();
+    for (let i = 0; i < 4; i++) {
+      const [x, y] = duWristPoint(Math.PI * 0.16 + Math.PI * 0.68 * (i / 3), 9.1, 3.1);
+      duFlower(ctx, x, y + 2.4, 3.6, i % 2 ? c2 : '#ffffff', c3);
+    }
+  } else if (s === 'butterfly') {
+    duWristBand(ctx, DU_WRIST_Y - 1.4, { rx: 9.2, ry: 3.0, color: c1, width: 1.0 });
+    [-6.4, 0, 6.4].forEach((dx, i) => {
+      const y = DU_WRIST_Y + (i === 1 ? 3.2 : 1.8);
+      ctx.strokeStyle = dark; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(dx, y); ctx.lineTo(dx, y + 2.6); ctx.stroke();
+      const w = i === 1 ? 4.6 : 3.2;
+      ctx.fillStyle = c2; ctx.strokeStyle = dark; ctx.lineWidth = 0.9;
+      ctx.beginPath(); ctx.ellipse(dx - w * 0.62, y + 5, w * 0.72, w * 0.55, -0.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(dx + w * 0.62, y + 5, w * 0.72, w * 0.55, 0.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = c1; ctx.beginPath(); ctx.arc(dx, y + 4.8, w * 0.24, 0, Math.PI * 2); ctx.fill();
+    });
+  } else if (s === 'spiral') {
+    for (let i = 0; i < 4; i++) {
+      const y = DU_WRIST_Y - 5.4 + i * 3.4;
+      ctx.strokeStyle = duOutline(i % 2 ? c2 : c1, 0.5); ctx.lineWidth = 3.2;
+      ctx.beginPath(); ctx.ellipse(0, y, 9.2, 2.9, 0, Math.PI * 0.04, Math.PI * 0.96); ctx.stroke();
+      ctx.strokeStyle = i % 2 ? c2 : c1; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.ellipse(0, y, 9.2, 2.9, 0, Math.PI * 0.04, Math.PI * 0.96); ctx.stroke();
+    }
+  } else if (s === 'braided') {
+    [c1, c2].forEach((col, k) => {
+      ctx.strokeStyle = duOutline(col, 0.45); ctx.lineWidth = 4.2; ctx.setLineDash([4.6, 4.6]); ctx.lineDashOffset = k * 4.6;
+      ctx.beginPath(); ctx.ellipse(0, DU_WRIST_Y + (k ? 1.2 : -1.2), 9.2, 3.0, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.setLineDash([4.6, 4.6]); ctx.lineDashOffset = k * 4.6;
+      ctx.beginPath(); ctx.ellipse(0, DU_WRIST_Y + (k ? 1.2 : -1.2), 9.2, 3.0, 0, 0, Math.PI * 2); ctx.stroke();
+    });
+    ctx.setLineDash([]); ctx.lineDashOffset = 0;
+    ctx.fillStyle = c3 || '#ffffff'; ctx.strokeStyle = dark; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(8.6, DU_WRIST_Y, 1.9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  } else if (s === 'cord') {
+    duWristBand(ctx, DU_WRIST_Y, { rx: 9.2, ry: 3.1, color: c1, width: 2.4 });
+    ctx.strokeStyle = c1; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(8.6, DU_WRIST_Y + 0.6); ctx.quadraticCurveTo(13, DU_WRIST_Y + 3, 11.6, DU_WRIST_Y + 8); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(8.6, DU_WRIST_Y + 0.6); ctx.quadraticCurveTo(12, DU_WRIST_Y + 1, 13.4, DU_WRIST_Y + 5.4); ctx.stroke();
+    ctx.fillStyle = c2; ctx.strokeStyle = dark; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(8.6, DU_WRIST_Y + 0.4, 2.1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  } else {
+    duWristBand(ctx, DU_WRIST_Y, { rx: 9.2, ry: 3.1, color: c1, width: 3.4 });
+  }
+  ctx.restore();
+}
+
+/**
+ * Общий источник формы часов: и миниатюра каталога, и часы на руке рисуют
+ * корпус и циферблат через duDrawWatchFace по этим параметрам.
+ */
+const DU_WATCH_SPECS = Object.freeze({
+  classic: { shape: 'round',   r: 8.4,  dial: 5.6 },
+  square:  { shape: 'rect',    w: 16.2, h: 18.2, dialW: 12.1, dialH: 14.1 },
+  sport:   { shape: 'cushion', r: 9.6,  dial: 5.9 },
+  heart:   { shape: 'heart',   s: 10.4, dial: 4.2 },
+});
+
+/** Корпус, циферблат и стрелки часов выбранного фасона. `k` — множитель толщины линий. */
+function duDrawWatchFace(ctx, item, cx, cy, k = 1) {
+  const spec = DU_WATCH_SPECS[item.style] || DU_WATCH_SPECS.classic;
+  const c1 = item.c1 || '#e8c462', c2 = item.c2 || '#5a4660';
+  const dark = duOutline(c1, 0.5);
+  const lite = lerpColor(c1, '#ffffff', 0.45);
+  const dialC = '#fffdf8', rim = 'rgba(110, 80, 55, 0.38)';
+  const hands = (h, hr, y0 = cy) => {
+    ctx.strokeStyle = '#3d2b3f'; ctx.lineCap = 'round'; ctx.lineWidth = 1.1 * k;
+    ctx.beginPath(); ctx.moveTo(cx, y0); ctx.lineTo(cx, y0 - h); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, y0); ctx.lineTo(cx + hr, y0 + hr * 0.6); ctx.stroke();
+    ctx.fillStyle = c1; ctx.beginPath(); ctx.arc(cx, y0, 1.0, 0, Math.PI * 2); ctx.fill();
+  };
+  ctx.save();
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  if (spec.shape === 'rect') {
+    // square: прямоугольный корпус с фаской, угловыми заклёпками и головкой.
+    const x = cx - spec.w / 2, y = cy - spec.h / 2;
+    ctx.fillStyle = c1; ctx.strokeStyle = dark; ctx.lineWidth = 1.15 * k;
+    ctx.beginPath(); ctx.roundRect(x, y, spec.w, spec.h, 3.4); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = lite; ctx.lineWidth = 1.0 * k;
+    ctx.beginPath(); ctx.moveTo(x + 3.6, y + 1.8); ctx.lineTo(x + spec.w - 3.6, y + 1.8); ctx.stroke();
+    ctx.fillStyle = c1; ctx.strokeStyle = dark; ctx.lineWidth = 0.95 * k;
+    ctx.beginPath(); ctx.roundRect(x + spec.w - 0.2, cy - 2.2, 2.6, 4.4, 1.2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = dialC; ctx.strokeStyle = rim; ctx.lineWidth = 0.8 * k;
+    ctx.beginPath(); ctx.roundRect(cx - spec.dialW / 2, cy - spec.dialH / 2, spec.dialW, spec.dialH, 2.0); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = dark;
+    for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      ctx.beginPath(); ctx.arc(cx + dx * (spec.dialW / 2 - 2.0), cy + dy * (spec.dialH / 2 - 2.0), 0.62, 0, Math.PI * 2); ctx.fill();
+    }
+    hands(4.6, 2.8);
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1.0 * k;
+    ctx.beginPath(); ctx.moveTo(cx - 3.6, cy - 4.8); ctx.lineTo(cx - 1.2, cy - 5.8); ctx.stroke();
+  } else if (spec.shape === 'cushion') {
+    // sport: массивный скруглённый корпус, широкий безель и тёмный экран.
+    const r = spec.r;
+    ctx.fillStyle = c1; ctx.strokeStyle = dark; ctx.lineWidth = 1.2 * k;
+    ctx.beginPath(); ctx.roundRect(cx - r, cy - r * 0.96, r * 2, r * 1.92, r * 0.62); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = c1; ctx.strokeStyle = dark; ctx.lineWidth = 0.95 * k;
+    ctx.beginPath(); ctx.roundRect(cx - 2.4, cy - r * 0.96 - 2.0, 4.8, 3.2, 1.2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(cx - 2.4, cy + r * 0.96 - 1.2, 4.8, 3.2, 1.2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = c2; ctx.strokeStyle = duOutline(c2, 0.45); ctx.lineWidth = 0.8 * k;
+    ctx.beginPath(); ctx.arc(cx, cy, r * 0.76, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#1f2937'; ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 0.8 * k;
+    ctx.beginPath(); ctx.arc(cx, cy, spec.dial, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = c1;
+    ctx.beginPath(); ctx.roundRect(cx - 3.6, cy - 3.4, 7.2, 2.0, 1.0); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(cx - 3.6, cy + 0.4, 4.9, 1.8, 0.9); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+    ctx.beginPath(); ctx.arc(cx + 2.4, cy + 1.3, 0.7, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1.0 * k;
+    ctx.beginPath(); ctx.arc(cx, cy, r * 0.66, -2.5, -1.7); ctx.stroke();
+  } else if (spec.shape === 'heart') {
+    // heart: корпус-сердечко, круглый циферблат и маленькая головка.
+    duHeartPath(ctx, cx, cy + 0.8, spec.s);
+    ctx.fillStyle = c1; ctx.strokeStyle = dark; ctx.lineWidth = 1.2 * k; ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.beginPath(); ctx.ellipse(cx - spec.s * 0.48, cy - spec.s * 0.42, 1.9, 1.1, -0.6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = c2; ctx.strokeStyle = duOutline(c2, 0.45); ctx.lineWidth = 0.9 * k;
+    ctx.beginPath(); ctx.arc(cx + spec.s * 0.92, cy - spec.s * 0.12, 1.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = dialC; ctx.strokeStyle = rim; ctx.lineWidth = 0.8 * k;
+    ctx.beginPath(); ctx.arc(cx, cy - 0.2, spec.dial, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = dark;
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2;
+      ctx.beginPath(); ctx.arc(cx + Math.cos(a) * (spec.dial - 1.0), cy - 0.2 + Math.sin(a) * (spec.dial - 1.0), 0.55, 0, Math.PI * 2); ctx.fill();
+    }
+    hands(3.1, 1.9, cy - 0.2);
+  } else {
+    // classic: круглый корпус с безелем, рисками на 12/3/6/9 и головкой.
+    ctx.fillStyle = c1; ctx.strokeStyle = dark; ctx.lineWidth = 1.2 * k;
+    ctx.beginPath(); ctx.arc(cx, cy, spec.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = lite; ctx.lineWidth = 1.2 * k;
+    ctx.beginPath(); ctx.arc(cx, cy, spec.r * 0.79, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = c1; ctx.strokeStyle = dark; ctx.lineWidth = 0.95 * k;
+    ctx.beginPath(); ctx.roundRect(cx + spec.r - 0.4, cy - 1.8, 2.6, 3.6, 1.2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = dialC; ctx.strokeStyle = rim; ctx.lineWidth = 0.8 * k;
+    ctx.beginPath(); ctx.arc(cx, cy, spec.dial, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = dark;
+    for (let i = 0; i < 12; i++) {
+      const a = i * Math.PI / 6, big = i % 3 === 0;
+      const rr = spec.dial - (big ? 1.0 : 0.8);
+      ctx.beginPath(); ctx.arc(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, big ? 0.62 : 0.38, 0, Math.PI * 2); ctx.fill();
+    }
+    hands(4.1, 2.5);
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1.0 * k;
+    ctx.beginPath(); ctx.arc(cx, cy, spec.dial * 0.66, -2.45, -1.65); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function duDrawWatchLocal(ctx, item, k = 1) {
+  const c2 = item.c2 || '#5a4660';
+  ctx.save();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // Ремешок вокруг запястья: лёгкий, чтобы не спорил с корпусом.
+  ctx.strokeStyle = duOutline(c2, 0.5); ctx.lineWidth = 5.6 * k;
+  ctx.beginPath(); ctx.ellipse(0, DU_WRIST_Y, 9.0, 2.8, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = c2; ctx.lineWidth = 3.8 * k;
+  ctx.beginPath(); ctx.ellipse(0, DU_WRIST_Y, 9.0, 2.8, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1.0 * k;
+  ctx.beginPath(); ctx.ellipse(0, DU_WRIST_Y, 9.0, 2.8, 0, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke();
+  // Корпус и циферблат по общей форме фасона.
+  duDrawWatchFace(ctx, item, 0, DU_WRIST_Y + 0.9, k);
+  ctx.restore();
+}
+
+function duDrawJewelryArm(ctx, item, side, angle, elbowAngle = 0, kind = item?.kind) {
+  if (!item) return;
+  // Та же цепочка трансформаций, что в duDrawArm: плечо -> локоть -> предплечье.
+  ctx.save();
+  ctx.translate(180 + side * 27, DU_SH_Y);
+  ctx.rotate(angle);
+  ctx.translate(0, 39);
+  ctx.rotate(elbowAngle || 0);
+  // Вид украшения передаётся явно: у вещей из каталога часов нет поля kind.
+  if (kind === 'watch' || item.kind === 'watch') duDrawWatchLocal(ctx, item);
+  else duDrawBraceletLocal(ctx, item);
+  ctx.restore();
+}
+
+function duDrawJewelryThumb(ctx, item) {
+  ctx.save();
+  // Узкое предплечье как ориентир, чтобы браслет было видно в миниатюре.
+  ctx.fillStyle = '#ffe8d8'; ctx.strokeStyle = '#b37a5b'; ctx.lineWidth = 1.6; ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.roundRect(-8.2, 6, 16.4, 60, 8); ctx.fill(); ctx.stroke();
+  // В миниатюре геометрия та же, но обводка тоньше: рамка 30 единиц увеличена в
+  // 2.67 раза, поэтому толстые линии съедали бы фасон часов.
+  if (item.kind === 'watch') duDrawWatchLocal(ctx, item, 0.62);
+  else duDrawBraceletLocal(ctx, item);
   ctx.restore();
 }
 
@@ -20510,6 +20943,8 @@ function duRenderScene(ctx, outfit, state, viewW = DU_STAGE_W, viewH = DU_STAGE_
   const bag = duItemById(outfit.bag);
   const necklace = duItemById(outfit.necklace);
   const earrings = duItemById(outfit.earrings);
+  const bracelet = duItemById(outfit.bracelet);
+  const watch = duItemById(outfit.watch);
   const accMap = outfit.accessory || {};
   const accBack = duItemById(accMap.back);
   const accSocks = duItemById(accMap.socks);
@@ -20573,8 +21008,9 @@ function duRenderScene(ctx, outfit, state, viewW = DU_STAGE_W, viewH = DU_STAGE_
   ctx.save();
   ctx.translate(180, 196); ctx.rotate(pose.headRot); ctx.translate(-180, -196);
   duDrawHeadAndFace(ctx, skin, outfit.eye || '#2563eb', hc, pose);
-  if (earrings) duDrawEarrings(ctx, earrings);
   duDrawHairFront(ctx, hair.style, hc, elapsed);
+  // Серьги — поверх передних волос: видны даже при чёлке, закрывающей уши.
+  if (earrings) duDrawEarrings(ctx, earrings);
   if (accGlasses) duDrawAccessoryFront(ctx, accGlasses);
   if (hat) duDrawHat(ctx, hat);
   ctx.restore();
@@ -20583,6 +21019,9 @@ function duRenderScene(ctx, outfit, state, viewW = DU_STAGE_W, viewH = DU_STAGE_
   // должна быть перед лицом и причёской, а плечо по-прежнему обрезано по туловищу.
   duDrawArm(ctx, -1, pose.lArm, pose.lElbow, skin, sleeve, armClip);
   duDrawArm(ctx, 1, pose.rArm, pose.rElbow, skin, sleeve, armClip);
+  // Часы — на левой руке, браслет — на правой: они не конфликтуют.
+  if (watch) duDrawJewelryArm(ctx, watch, -1, pose.lArm, pose.lElbow, 'watch');
+  if (bracelet) duDrawJewelryArm(ctx, bracelet, 1, pose.rArm, pose.rElbow, 'bracelet');
 
   if (bag) duDrawBag(ctx, bag, rHand.x, rHand.y);
   if(accHand?.style==='mittens'){
@@ -20618,7 +21057,10 @@ const DU_THUMB_BOX = Object.freeze({
   hat:       [180, 84,  156],
   bag:       [241, 328, 76],
   necklace:  [180, 224, 68],
-  earrings:  [180, 175, 128],
+  earrings:  [180, 171, 90],
+  jewelry_earring: [180, 171, 90],
+  jewelry_bracelet: [0, 33, 30],
+  jewelry_watch: [0, 33, 30],
   acc_glass: [180, 149, 88],
   acc_neck:  [180, 230, 72],
   acc_socks: [180, 424, 96],
@@ -20635,7 +21077,8 @@ function duRenderItemThumb(category, item, hairColorId = 'hc1') {
   const ctx = _duThumbCanvas.getContext('2d');
   ctx.clearRect(0, 0, 92, 92);
 
-  const key = category === 'accessory' ? `acc_${item.slot === 'glasses' ? 'glass' : item.slot}` : category;
+  const key = category === 'accessory' ? `acc_${item.slot === 'glasses' ? 'glass' : item.slot}`
+    : category === 'jewelry' ? `jewelry_${item.kind}` : category;
   let [cx, cy, size] = DU_THUMB_BOX[key] || [180, 270, 200];
   if (category === 'accessory') {
     if (item.style === 'wings' || item.style === 'pegasus') [cx, cy, size] = [180, 246, 232];
@@ -20671,7 +21114,12 @@ function duRenderItemThumb(category, item, hairColorId = 'hc1') {
   else if (category === 'hat') duDrawHat(ctx, item);
   else if (category === 'bag') duDrawBag(ctx, item);
   else if (category === 'necklace') duDrawNecklace(ctx, item);
-  else if (category === 'earrings') duDrawEarrings(ctx, item);
+  // В миниатюре серёжек пара стоит ближе и обводка чуть тоньше, форма та же.
+  else if (category === 'earrings') duDrawEarrings(ctx, item, { lineScale: 0.6, spread: 28 });
+  else if (category === 'jewelry') {
+    if (item.kind === 'earring') duDrawEarrings(ctx, item, { lineScale: 0.6, spread: 28 });
+    else duDrawJewelryThumb(ctx, item);
+  }
   else if (category === 'accessory') {
     if (item.slot === 'back') duDrawAccessoryBack(ctx, item, 0);
     else if (item.slot === 'socks') duDrawSocks(ctx, item);
@@ -20708,6 +21156,7 @@ function duGetIconSvg(name) {
     bag:       '<path d="M9 8V7a3 3 0 0 1 6 0v1" stroke="currentColor" stroke-width="2.4" fill="none"/><rect x="5" y="8" width="14" height="12" rx="3" fill="currentColor"/>',
     necklace:  '<path d="M6 7c0 6 3 9 6 9s6-3 6-9" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M12 14l2.5 3.5L12 21l-2.5-3.5z" fill="currentColor"/>',
     earrings:  '<circle cx="8" cy="14" r="3.4" fill="currentColor"/><circle cx="16" cy="14" r="3.4" fill="currentColor"/><path d="M8 7v4M16 7v4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+    jewelry:   '<path d="M4 11a8 6 0 0 0 16 0" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M12 15l2 3-2 3-2-3z" fill="currentColor"/>',
     accessory: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" fill="currentColor"/><circle cx="18.5" cy="17.5" r="2" fill="currentColor"/>',
   };
   return `<svg viewBox="0 0 24 24" aria-hidden="true">${m[name] || ''}</svg>`;
@@ -20799,6 +21248,8 @@ class DressUpGame {
         bag: this._validId('bag', p.bag),
         necklace: this._validId('necklace', p.necklace),
         earrings: this._validId('earrings', p.earrings),
+        bracelet: this._validId('bracelet', p.bracelet),
+        watch: this._validId('watch', p.watch),
         accessory: {
           glasses: this._validId('accessory', acc.glasses),
           back: this._validId('accessory', acc.back),
@@ -21148,6 +21599,8 @@ class DressUpGame {
     this.outfit.bag = pickCat('bag', 0.8);
     this.outfit.necklace = pickCat('necklace', 0.75);
     this.outfit.earrings = pickCat('earrings', 0.7);
+    this.outfit.bracelet = pickCat('bracelet', 0.6);
+    this.outfit.watch = pickCat('watch', 0.45);
     this.outfit.accessory = { glasses: null, back: null, hand: null, neck: null, socks: null };
     for (const slot of ['glasses', 'back', 'hand', 'socks']) {
       if (Math.random() < 0.35) {
@@ -21315,6 +21768,7 @@ class DressUpGame {
     if (cat !== 'hair') {
       const isNone = cat === 'accessory'
         ? Object.values(this.outfit.accessory).every((v) => !v)
+        : cat === 'jewelry' ? !this.outfit.earrings && !this.outfit.bracelet && !this.outfit.watch
         : cat === 'mittens' ? !DU_CATALOG_MAP.mittens.some(x=>x.id===this.outfit.accessory.hand)
         : cat === 'shoes' ? !this.outfit.shoes && !this.outfit.accessory.socks
         : cat === 'outerwear' ? !this.outfit.top || !DU_CATALOG_MAP.outerwear.some(x => x.id === this.outfit.top)
@@ -21332,6 +21786,7 @@ class DressUpGame {
     for (const item of list.filter(x => !x.hidden)) {
       const selected = cat === 'accessory' || cat==='mittens' || (cat==='shoes'&&item.slot==='socks')
         ? this.outfit.accessory[item.slot] === item.id
+        : cat === 'jewelry' ? this.outfit[item.kind === 'earring' ? 'earrings' : item.kind] === item.id
         : cat === 'outerwear' ? this.outfit.top === item.id
         : cat === 'uniforms' ? this.outfit.dress === item.id
         : this.outfit[cat] === item.id;
@@ -21362,7 +21817,7 @@ class DressUpGame {
     const o=preset.outfit||{};
     this.outfit.dress=o.dress||null;this.outfit.top=o.top||null;this.outfit.bottom=o.bottom||null;
     this.outfit.shoes=o.shoes||null;this.outfit.hat=o.hat||null;this.outfit.bag=o.bag||null;
-    this.outfit.necklace=null;this.outfit.earrings=null;
+    this.outfit.necklace=null;this.outfit.earrings=null;this.outfit.bracelet=null;this.outfit.watch=null;
     this.outfit.accessory={glasses:null,back:o.accessory?.back||null,hand:o.accessory?.hand||null,neck:o.accessory?.neck||null,socks:null};
     this.outfit.bg=o.bg||'boutique';this.selectedUniformId=preset.id;
     this._syncHairBar();this.playAnim('magic');this._saveOutfit();this.selectTab('uniforms',true);
@@ -21370,7 +21825,7 @@ class DressUpGame {
 
   applyPreset(preset) {
     this.selectedUniformId=null;
-    for (const cat of ['dress','top','bottom','shoes','hat','bag','necklace','earrings','hair']) this.outfit[cat]=preset[cat] || null;
+    for (const cat of ['dress','top','bottom','shoes','hat','bag','necklace','earrings','bracelet','watch','hair']) this.outfit[cat]=preset[cat] || null;
     this.outfit.accessory={glasses:preset.accessory?.glasses||null,back:preset.accessory?.back||null,hand:preset.accessory?.hand||null,neck:preset.accessory?.neck||null,socks:null};
     this.outfit.bg=preset.bg||'haunted'; this.outfit.skin=preset.skin||'sk1';
     if(preset.hairColor) this.outfit.hairColor=preset.hairColor;
@@ -21381,6 +21836,8 @@ class DressUpGame {
     this.selectedUniformId=null;
     if (cat === 'accessory') {
       this.outfit.accessory = { glasses: null, back: null, hand: null, neck: null, socks: null };
+    } else if (cat === 'jewelry') {
+      this.outfit.earrings = null; this.outfit.bracelet = null; this.outfit.watch = null;
     } else if(cat==='mittens') { if(DU_CATALOG_MAP.mittens.some(x=>x.id===this.outfit.accessory.hand)) this.outfit.accessory.hand=null; }
     else if(cat==='outerwear') { this.outfit.top=null; }
     else if(cat==='uniforms') { this.outfit.dress=null; }
@@ -21397,6 +21854,9 @@ class DressUpGame {
     if (cat === 'accessory') {
       const cur = this.outfit.accessory[item.slot];
       this.outfit.accessory[item.slot] = cur === item.id ? null : item.id;
+    } else if (cat === 'jewelry') {
+      const field = item.kind === 'earring' ? 'earrings' : item.kind;
+      this.outfit[field] = this.outfit[field] === item.id ? null : item.id;
     } else if (cat === 'dress' || cat === 'uniforms') {
       this.outfit.dress = item.id; this.outfit.top = null; this.outfit.bottom = null;
     } else if (cat === 'outerwear') {
@@ -21409,8 +21869,9 @@ class DressUpGame {
 
     this.state.pop = 1;
     this.state.happyTimer = 1.0;
-    const cyMap = { hat: 92, hair: 148, earrings: 168, necklace: 222, top: 250, dress: 315, bottom: 350, shoes: 450, bag: 332, accessory: 240 };
-    this._spawnSparkles(180, cyMap[cat] || 260, 12, false);
+    const cyMap = { hat: 92, hair: 148, earrings: 168, necklace: 222, top: 250, dress: 315, bottom: 350, shoes: 450, bag: 332, accessory: 240, jewelry: 320 };
+    const sparkleY = cat === 'jewelry' && item.kind === 'earring' ? 168 : (cyMap[cat] || 260);
+    this._spawnSparkles(180, sparkleY, 12, false);
     if (this.sound && this.sound.playSelect) this.sound.playSelect();
 
     this._checkSetCelebration();
@@ -21425,7 +21886,7 @@ class DressUpGame {
       const it = (cat==='top'?DU_TOPS:DU_CATALOG_MAP[cat]).find((x) => x.id === id);
       if (it && it.set) counts[it.set] = (counts[it.set] || 0) + 1;
     };
-    for (const c of ['dress', 'top', 'bottom', 'shoes', 'hat', 'bag', 'necklace', 'earrings']) add(c, this.outfit[c]);
+    for (const c of ['dress', 'top', 'bottom', 'shoes', 'hat', 'bag', 'necklace', 'earrings', 'bracelet', 'watch']) add(c, this.outfit[c]);
     for (const id of Object.values(this.outfit.accessory)) add('accessory', id);
     let best = null;
     for (const [k, n] of Object.entries(counts)) {

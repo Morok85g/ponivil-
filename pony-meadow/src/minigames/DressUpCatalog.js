@@ -196,7 +196,7 @@ export const DU_CATEGORIES = Object.freeze([
   { id: 'hat',       label:'Шапки', color: '#eab308' },
   { id: 'bag',       label:'Сумки', color: '#ec4899' },
   { id: 'necklace',  label:'Ожерелья', color: '#14b8a6' },
-  { id: 'earrings',  label:'Серьги', color: '#8b5cf6' },
+  { id: 'jewelry',   label:'Украшения', color: '#8b5cf6' },
   { id: 'accessory', label:'Аксессуары', color: '#06b6d4' },
   { id: 'uniforms',  label:'Профессии', color: '#34d399' },
   { id: 'presets',   label:'Хэллоуин', color: '#f97316' },
@@ -1505,6 +1505,46 @@ export const DU_EARRINGS = duExpand([
   ['er_cad_moon',   'cadance',    'moon',    '#72efdd', '#ff7eb6'],
 ]);
 
+/**
+ * Браслеты: основные фасоны взяты из мини-игры «Маникюр» (FluttershyBeautyGame.js,
+ * раздел bracelets): gold, pearl, charm, ribbon, bangle, beads, chain, cuff,
+ * friendship, tennis, hearts, flowers, butterfly, spiral. Плюс новые в стиле игры:
+ * braided (плетёный) и cord (шнурок с узелком).
+ */
+export const DU_BRACELETS = duExpand([
+  ['bl_rb_gold',     'rainbow',    'gold',       '#ff4f7b', '#ffe047'],
+  ['bl_dash_pearl',  'dash_sky',   'pearl',      '#38bdf8', '#f8fbff'],
+  ['bl_tw_charm',    'twilight',   'charm',      '#7c3aed', '#ff3fa4', '#ffe066'],
+  ['bl_pk_ribbon',   'pinkie',     'ribbon',     '#ff5ca8', '#ffffff'],
+  ['bl_ra_bangle',   'rarity',     'bangle',     '#9b5de5', '#48cae4'],
+  ['bl_fl_beads',    'flutter',    'beads',      '#ffe066', '#ff9ec9'],
+  ['bl_aj_chain',    'applejack',  'chain',      '#f58229', '#fde68a'],
+  ['bl_sun_cuff',    'sunset',     'cuff',       '#ff5d22', '#ffe047'],
+  ['bl_cel_friends', 'celestia',   'friendship', '#f4c430', '#72efdd', '#ff99cc'],
+  ['bl_lun_tennis',  'luna',       'tennis',     '#64dfdf', '#e2e8f0'],
+  ['bl_cad_hearts',  'cadance',    'hearts',     '#ff7eb6', '#ffd166'],
+  ['bl_em_flowers',  'emerald',    'flowers',    '#10b981', '#fde047'],
+  ['bl_ch_butterfly','chrysalis',  'butterfly',  '#2dd4bf', '#84cc16'],
+  ['bl_gal_spiral',  'galaxy',     'spiral',     '#7c3aed', '#22d3ee'],
+  ['bl_snow_braided','snow',       'braided',    '#7dd3fc', '#ffffff', '#38bdf8'],
+  ['bl_choco_cord',  'choco',      'cord',       '#b45309', '#fde68a'],
+]);
+
+/** Часы на запястье: classic (круглые), square (прямоугольные), sport (спортивные), heart (сердечко). */
+export const DU_WATCHES = duExpand([
+  ['wt_ra_classic', 'rarity',  'classic', '#e8c462', '#5a4660'],
+  ['wt_lun_square', 'luna',    'square',  '#64dfdf', '#1e1b6e'],
+  ['wt_sun_sport',  'sunset',  'sport',   '#ff5d22', '#ffe047'],
+  ['wt_pk_heart',   'pinkie',  'heart',   '#ff5ca8', '#ffe047'],
+]);
+
+/** Одна категория «Украшения»: серьги, браслеты и часы. `kind` задаёт слот. */
+export const DU_JEWELRY = Object.freeze([
+  ...DU_EARRINGS.map((x) => ({ ...x, kind: 'earring' })),
+  ...DU_BRACELETS.map((x) => ({ ...x, kind: 'bracelet' })),
+  ...DU_WATCHES.map((x) => ({ ...x, kind: 'watch' })),
+]);
+
 /** 72 аксессуара (5 подслотов: glasses, back, hand, neck, socks — надеваются одновременно!) */
 export const DU_ACCESSORIES = duExpandAcc([
   // Очки (glasses)
@@ -1703,6 +1743,9 @@ export const DU_CATALOG_MAP = Object.freeze({
   bag: DU_BAGS,
   necklace: DU_NECKLACES,
   earrings: DU_EARRINGS,
+  bracelet: DU_BRACELETS,
+  watch: DU_WATCHES,
+  jewelry: DU_JEWELRY,
   accessory: DU_ACCESSORIES,
 });
 
@@ -1734,6 +1777,8 @@ export function duCreateDefaultOutfit() {
     bag: null,
     necklace: null,
     earrings: null,
+    bracelet: null,
+    watch: null,
     accessory: { glasses: null, back: null, hand: null, neck: null, socks: null },
   };
 }
