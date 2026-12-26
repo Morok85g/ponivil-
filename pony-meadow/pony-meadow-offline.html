@@ -10497,18 +10497,6 @@ class WorldRenderer {
     ctx.fill();
     ctx.restore();
 
-    // Пышные облака у основания, чтобы замок парил.
-    ctx.save();
-    ctx.fillStyle = pal.cloudFill || '#ffffff';
-    ctx.globalAlpha = 0.55;
-    for (const [cx, cy, w, h] of [[-62, 16, 70, 16], [48, 18, 60, 14], [0, 22, 84, 16]]) {
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, w * 0.5, h * 0.5, 0, 0, Math.PI * 2);
-      ctx.ellipse(cx - w * 0.25, cy + 2, w * 0.3, h * 0.4, 0, 0, Math.PI * 2);
-      ctx.ellipse(cx + w * 0.25, cy + 1, w * 0.3, h * 0.4, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
 
     const tower = (x, y, w, h, fill) => {
       ctx.fillStyle = fill || wall;
@@ -10684,6 +10672,78 @@ class WorldRenderer {
     ctx.beginPath();
     ctx.ellipse(0, -70, 120, 150, 0, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
+
+    // Пышные кучевые облака у основания замка: скрывают резкий нижний/боковой срез,
+    // вход/ворота в центре остаются видны. Рисуются после всех элементов замка.
+    ctx.save();
+    // Больше облаков: боковые кластеры и «море» снизу, центральный вход не закрыт.
+    const puffClusters = [
+      [-92, 16, 18], [-78, 22, 24], [-62, 18, 20], [-66, 34, 22],
+      [-46, 24, 16], [-40, 42, 18], [-24, 44, 16],
+      [0, 46, 14],
+      [24, 44, 16], [40, 42, 18], [46, 24, 16],
+      [62, 18, 20], [66, 34, 22], [78, 22, 24], [92, 16, 18],
+      [-30, 30, 14], [30, 30, 14],
+    ];
+    const seaBumps = [
+      [-80, 52, 16], [-55, 56, 18], [-30, 58, 20], [0, 60, 22],
+      [30, 58, 20], [55, 56, 18], [80, 52, 16],
+      [-95, 46, 14], [95, 46, 14],
+    ];
+    const shadowCol = pal.cloudShade;
+    const baseCol = pal.cloudFill;
+    const hiAlpha = 0.62 - night * 0.34;
+    const drawPuff = (cx, cy, r, shadeAlpha) => {
+      // Тень снизу/внутри.
+      ctx.fillStyle = shadowCol;
+      ctx.globalAlpha = shadeAlpha;
+      ctx.beginPath();
+      ctx.arc(cx + r * 0.15, cy + r * 0.4, r * 0.95, 0, Math.PI * 2);
+      ctx.arc(cx - r * 0.45, cy + r * 0.5, r * 0.7, 0, Math.PI * 2);
+      ctx.arc(cx + r * 0.5, cy + r * 0.45, r * 0.65, 0, Math.PI * 2);
+      ctx.fill();
+      // Основа: несколько округлостей.
+      ctx.fillStyle = baseCol;
+      ctx.globalAlpha = 0.94;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.arc(cx - r * 0.6, cy + r * 0.12, r * 0.78, 0, Math.PI * 2);
+      ctx.arc(cx + r * 0.6, cy + r * 0.08, r * 0.76, 0, Math.PI * 2);
+      ctx.arc(cx, cy - r * 0.3, r * 0.68, 0, Math.PI * 2);
+      ctx.arc(cx - r * 0.3, cy - r * 0.45, r * 0.5, 0, Math.PI * 2);
+      ctx.arc(cx + r * 0.35, cy - r * 0.4, r * 0.52, 0, Math.PI * 2);
+      ctx.fill();
+      // Внутренняя тень для объёма.
+      ctx.fillStyle = shadowCol;
+      ctx.globalAlpha = 0.16 + night * 0.05;
+      ctx.beginPath();
+      ctx.arc(cx, cy + r * 0.15, r * 0.55, 0, Math.PI * 2);
+      ctx.fill();
+      // Блик сверху.
+      ctx.fillStyle = colorAlpha('#ffffff', hiAlpha);
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.arc(cx - r * 0.25, cy - r * 0.5, r * 0.38, 0, Math.PI * 2);
+      ctx.arc(cx + r * 0.2, cy - r * 0.45, r * 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      // Дымка по краю.
+      ctx.globalAlpha = 0.28;
+      const g = ctx.createRadialGradient(cx, cy, r * 0.3, cx, cy, r * 1.4);
+      g.addColorStop(0, colorAlpha(baseCol, 0));
+      g.addColorStop(0.65, colorAlpha(baseCol, 0.2));
+      g.addColorStop(1, colorAlpha(baseCol, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    for (const [cx, cy, r] of puffClusters) {
+      drawPuff(cx, cy, r, 0.4 + night * 0.06);
+    }
+    for (const [cx, cy, r] of seaBumps) {
+      drawPuff(cx, cy, r, 0.34 + night * 0.06);
+    }
     ctx.restore();
   }
 
