@@ -74,3 +74,17 @@
 ### Этап 4. Полировка и интеграция
 - Follow и free-режим, зум, узкие экраны, FPS.
 - Сохранение выбранной отделки; проверка, что домики и мини-игры не сломаны.
+
+## Техдолг (находки аудитов)
+
+Не реализовывать без отдельного «ок». Приоритет для сильной модели.
+
+- Эмодзи в UI (28 вхождений, `scripts/check-emoji.mjs`): `DressUpCatalog.js` — иконки профессий; `FluttershyBeautyGame.js` — сообщения/подсказки/тосты. Заменить на canvas-иконки в стиле игры, не текстом; до замены — не трогать. P2, M.
+- Сборка/IIFE (`scripts/check-globals.mjs`): `build.mjs` склеивает модули в одну область; дубль имени ломает загрузку (реальный случай `HouseFloor` vs `ApplejackBuilderArt`). Шаги: изоляция модулей в сборщике (осторожно, 45 модулей) или строгая IIFE-конвенция (уже в README). P1, L.
+- God-модули: `InteriorRenderer.js` (~3885 строк), `WorldRenderer.js` (~4033), `DressUpRenderer.js` (~3858), `PonyRenderer.js` (~2712), `main.js` (~1911). Кандидаты на разбиение по ответственностям — только сильная модель, без тестов рискованно. P2, L.
+- Реестр локаций: добавление локации требует правок в нескольких местах (см. `docs/ARCHITECTURE.md`, чек-лист). Кандидат — единый реестр/хелперы. P2, M.
+- Магические числа геометрии (`scripts/find-geometry-literals.mjs`, 449 вхождений; топ: InteriorRenderer, DressUpRenderer, FluttershyBeautyGame, WorldRenderer). Выносить в `constants.js`/`castle.js` по одному файлу, с проверкой; часть в `config/` — норма. P2, M.
+- Мёртвые экспорты (`scripts/find-dead-exports.mjs`: 234 экспорта, 18 unused, 14 only-in-own-file). НЕ удалять пачкой; `setCastleWallVariant`/`setCastleFloorVariant`/`setCarpetPatternVariant`/`get*VariantIndex`/`castleTexturesReady` — задел под Этап 2 замка (смена отделки), нужны. Проверять точечно. P2, S.
+- Вес бандла: JS ~1836 КБ + base64 ~820 КБ (11 JPEG фонов профессий в `DressUpSceneAssets.js`, исходник ~1.05 МБ; 2 PNG замка; 1 SVG). Кандидаты: сжать/перерисовать фоны профессий, не вшивать лишнее. Пол замка процедурный, вшитых PNG пола нет. P2, M.
+- Кэши (`docs/CACHES.md`): FIFO вместо LRU; `_castleWinCache` полностью очищается при переполнении; `_hexCache` и `thumbCache` без лимита; `_groundPatterns` привязан к ctx — риски устаревания/роста. P2, S.
+- Прочее: PBK_INIT без отступов (читаемость), отсутствие автотестов кроме `node --check` и скриптов-аудитов; документы описывают запланированные фичи — это норма, но при реализации сверяться. P3, S.
