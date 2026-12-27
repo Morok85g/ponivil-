@@ -9,6 +9,11 @@ import { INTERIOR_WIDTH } from './constants.js';
  *  - library      -> сова Совелий (owl)
  *  - sugarcube    -> крокодильчик Гамми (gummy) + пекарня Пинки Пай (pinkie_bakery)!
  *  - boutique     -> кошечка Опал (cat) + примерка нарядов (dress_up)!
+ *
+ * Геометрия всех комнат зафиксирована в мировых координатах (зум-фикс):
+ *  - верх стены / низ потолка — INTERIOR_CEIL_Y, линия пола — INTERIOR_FLOOR_Y (см. constants.js);
+ *  - при зуме меняются только камера и масштаб, стена/потолок/пол остаются на месте.
+ *  - enterSpawn, платформы, props, двери и ковры привязаны к INTERIOR_FLOOR_Y.
  */
 
 export const INTERIORS = Object.freeze({

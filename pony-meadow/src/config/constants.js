@@ -35,6 +35,18 @@ export const INTERIOR_Z_MIN = 552;
 export const INTERIOR_Z_MAX = 692;
 export const INTERIOR_MAX_ALT = 335;
 
+/**
+ * Геометрия домиков INTERIORS зафиксирована в мировых координатах (зум-фикс, как в замке):
+ *  - INTERIOR_CEIL_Y — верх стены / низ потолка (мировой y). Потолок занимает y < INTERIOR_CEIL_Y.
+ *  - INTERIOR_FLOOR_Y — линия стыка стены и пола (мировой y). Пол занимает y от INTERIOR_FLOOR_Y вниз.
+ *  Высота стены = INTERIOR_FLOOR_Y - INTERIOR_CEIL_Y = 890 (как у замка: 590 - (-300)).
+ *  Зум меняет только камеру и масштаб; эти константы от viewport не зависят.
+ *  Всё, что стоит у пола (enterSpawn, платформы, props, двери, ковры), привязано к INTERIOR_FLOOR_Y:
+ *  ходьба вглубь начинается с INTERIOR_FLOOR_Y + 14 (= INTERIOR_Z_MIN).
+ */
+export const INTERIOR_CEIL_Y = -352;
+export const INTERIOR_FLOOR_Y = INTERIOR_Z_MIN - 14;
+
 /** Стартовая координата камеры (Зона 5 — Парк пикников и аттракционов, центр 7040 — удобно идти далеко в обе стороны!). */
 export const START_CAMERA_X = 6400;
 

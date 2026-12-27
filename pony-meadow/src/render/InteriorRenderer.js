@@ -1,5 +1,7 @@
-import { INTERIOR_Z_MIN } from '../config/constants.js';
+import { INTERIOR_CEIL_Y, INTERIOR_FLOOR_Y } from '../config/constants.js';
+import { CASTLE_CEIL_Y, CASTLE_FLOOR_Y } from '../config/castle.js';
 import { lerpColor, colorAlpha, hexToRgb } from './colorUtils.js';
+import { getCastleFloorImage, getCastleFloorVariantId, getCarpetPatternImage, getCastleWallImage, isCastleTextureReady, getCastleTextureSize, paintCastleFloorPerspective } from './CastleTextures.js';
 
 /**
  * Рендерер 5 уютных интерьеров домиков Понивилля (Бета 3).
@@ -31,8 +33,8 @@ function drawInteriorSparkle(ctx, x, y, r, color = '#fff08a') {
 }
 
 // Геометрия окна замка: topY/w/h — внешняя арка; кэш рисуется в прямоугольнике CASTLE_WIN_RECT.
-const CASTLE_WIN = Object.freeze({ topY: 174, w: 104, h: 222 });
-const CASTLE_WIN_RECT = Object.freeze({ dx: -74, dy: -20, w: 148, h: 282 });
+const CASTLE_WIN = Object.freeze({ topY: 208, w: 118, h: 250 });
+const CASTLE_WIN_RECT = Object.freeze({ dx: -82, dy: -22, w: 164, h: 314 });
 
 /** Готическая стрельчатая арка: боковины до bottomY, две дуги к вершине apexY. */
 function castleArchPath(c, x0, x1, springY, apexY, bottomY) {
@@ -68,6 +70,7 @@ export class InteriorRenderer {
     this.propPulse = new Map();
     this._castleWinCache = new Map();
     this._castleStaticCache = new Map();
+    this._castleFloorCache = new Map();
     this.mannequinColors = { primary: '#2f80ed', secondary: '#ffffff', accent: '#ffe066' };
   }
 
@@ -86,7 +89,9 @@ export class InteriorRenderer {
   }
 
   renderRoom(ctx, interior, viewport, camera, pal, night, elapsed) {
-    const floorY = INTERIOR_Z_MIN - 14;
+    // Линия пола и верх стены — фиксированные мировые константы (зум-фикс):
+    // у замка свои CASTLE_FLOOR_Y / CASTLE_CEIL_Y, у домиков INTERIORS — INTERIOR_FLOOR_Y / INTERIOR_CEIL_Y.
+    const floorY = interior.castle ? CASTLE_FLOOR_Y : INTERIOR_FLOOR_Y;
     const bTop = camera.y + viewport.worldVisTop - 80;
     const bBot = camera.y + viewport.worldVisBottom + 90;
     const bLeft = camera.x + viewport.worldVisLeft - 80;
@@ -106,7 +111,7 @@ export class InteriorRenderer {
     wallGrad.addColorStop(0, lerpColor(interior.wallTop, '#564f78', night * 0.45));
     wallGrad.addColorStop(1, lerpColor(interior.wallBot, '#433c61', night * 0.45));
     ctx.fillStyle = wallGrad;
-    const wallFillTop = interior.castle ? 50 : bTop;
+    const wallFillTop = interior.castle ? CASTLE_CEIL_Y : INTERIOR_CEIL_Y;
     ctx.fillRect(0, wallFillTop, W, floorY - wallFillTop);
 
     // 3. Декор потолка и стен — уникальный для каждого из 5 домиков!
@@ -131,13 +136,44 @@ export class InteriorRenderer {
     }
 
     // 4. Аккуратные боковые наличники комнаты.
-    ctx.fillStyle = lerpColor(interior.trimColor, '#2b2440', night * 0.55);
-    ctx.fillRect(-10, bTop, 36, bBot - bTop);
-    ctx.fillRect(W - 26, bTop, 36, bBot - bTop);
+    // Замок: боковых наличников нет — у краёв комнаты просто каменная стена (и плинтус/пол) без жёлтой полосы.
+    if (!interior.castle) {
+      ctx.fillStyle = lerpColor(interior.trimColor, '#2b2440', night * 0.55);
+      ctx.fillRect(-10, bTop, 36, bBot - bTop);
+      ctx.fillRect(W - 26, bTop, 36, bBot - bTop);
+    }
 
-    // 5. Плинтус.
-    ctx.fillStyle = lerpColor(interior.trimColor, '#332c4d', night * 0.5);
-    ctx.fillRect(0, floorY - 12, W, 16);
+    // 5. Плинтус. В замке — каменный холодный плинтус с бликом и золотой ниткой: чёткий стык стены и пола.
+    if (interior.castle) {
+      const pTop = floorY - 22;
+      const pGrad = ctx.createLinearGradient(0, pTop, 0, floorY);
+      pGrad.addColorStop(0, lerpColor('#7d7882', '#2b2539', night * 0.5));
+      pGrad.addColorStop(0.55, lerpColor('#5f5a66', '#221d31', night * 0.5));
+      pGrad.addColorStop(1, lerpColor('#403c49', '#191527', night * 0.5));
+      ctx.fillStyle = pGrad;
+      ctx.fillRect(0, pTop, W, 22);
+      // Световой кант сверху и тёмный низ — объём плинтуса.
+      ctx.fillStyle = `rgba(255,244,220,${(0.30 * (1 - night * 0.5)).toFixed(3)})`;
+      ctx.fillRect(0, pTop, W, 3);
+      ctx.fillStyle = 'rgba(0,0,0,0.32)';
+      ctx.fillRect(0, floorY - 3, W, 3);
+      // Золотая нитка — цвет замка.
+      ctx.fillStyle = lerpColor(interior.trimColor || '#b88a54', '#6b5a78', night * 0.55);
+      ctx.fillRect(0, floorY - 9, W, 3.5);
+      // Опорные «пяты» плинтуса под пилонами.
+      const pylonXs = interior.id === 'castle_hall' ? [300, 640, 980] : [320, 640, 960];
+      for (const x of pylonXs) {
+        ctx.fillStyle = lerpColor('#6f6a76', '#241f33', night * 0.5);
+        ctx.fillRect(x - 36, pTop - 8, 72, 30);
+        ctx.fillStyle = 'rgba(255,255,255,0.18)';
+        ctx.fillRect(x - 36, pTop - 8, 72, 3);
+        ctx.fillStyle = lerpColor(interior.trimColor || '#b88a54', '#6b5a78', night * 0.55);
+        ctx.fillRect(x - 36, pTop + 12, 72, 3);
+      }
+    } else {
+      ctx.fillStyle = lerpColor(interior.trimColor, '#332c4d', night * 0.5);
+      ctx.fillRect(0, floorY - 12, W, 16);
+    }
 
     // 6. Глубокий 2.5D-пол комнаты (от floorY до bBot, бесшовно в портрете!).
     const floorGrad = ctx.createLinearGradient(0, floorY, 0, Math.max(760, bBot));
@@ -146,8 +182,8 @@ export class InteriorRenderer {
     ctx.fillStyle = floorGrad;
     ctx.fillRect(0, floorY, W, bBot - floorY);
 
-    // Детали пола (шахматная плитка в «Сахарном уголке», доски в остальных, коврик!).
-    this._drawFloorDetails(ctx, interior, floorY, bBot, night);
+    // Детали пола (каменные плиты + ковровая дорожка в замке; прочее — как было).
+    this._drawFloorDetails(ctx, interior, floorY, bBot, night, pal, viewport);
 
     // 7. Двери: в замке — все двери комнаты (выход/соседняя комната/лестница), в домиках — одна выходная.
     if (interior.castle) this._drawCastleDoors(ctx, interior, night, elapsed);
@@ -160,9 +196,9 @@ export class InteriorRenderer {
     }
 
     // 9. Живые интерактивные предметы и зверьки!
-    // Замок: фиксированный потолок в мировых координатах (не зависит от viewport/зума).
-    let ceilY = Math.min(128, bTop + 230);
-    if (interior.castle) ceilY = 50;
+    // Верх стены фиксирован в мировых координатах (не зависит от viewport/зума):
+    // у домиков — INTERIOR_CEIL_Y, у замка — своя высота для подвесов props.
+    const ceilY = interior.castle ? 50 : INTERIOR_CEIL_Y;
     for (const prop of interior.props) {
       const pulse = this.propPulse.get(prop.id) || 0;
       this._drawProp(ctx, prop, pulse, elapsed, night, ceilY);
@@ -231,10 +267,10 @@ export class InteriorRenderer {
   }
 
   _drawFluttershyWalls(ctx, floorY, pal, night, elapsed, bTop) {
-    // Потолочный свод из дерева и зелёного плюща (поднимается выше в портрете!).
-    const ceilY = Math.min(128, bTop + 230);
+    // Потолочный свод из дерева и зелёного плюща: низ потолка фиксирован (INTERIOR_CEIL_Y).
+    const ceilY = INTERIOR_CEIL_Y;
     ctx.fillStyle = lerpColor('#7a502c', '#362726', night * 0.55);
-    ctx.fillRect(0, bTop, 1280, ceilY - bTop);
+    ctx.fillRect(0, bTop, 1280, Math.max(0, ceilY - bTop));
     ctx.fillStyle = lerpColor('#63b848', '#265232', night * 0.55);
     for (let x = 30; x <= 1250; x += 64) {
       ctx.beginPath();
@@ -275,15 +311,15 @@ export class InteriorRenderer {
   }
 
   _drawBarnWalls(ctx, floorY, pal, night, elapsed, bTop) {
-    // Потолочные деревянные стропила и вертикальные доски!
-    const ceilY = Math.min(130, bTop + 230);
+    // Потолочные деревянные стропила и вертикальные доски! Низ потолка фиксирован.
+    const ceilY = INTERIOR_CEIL_Y;
     ctx.strokeStyle = lerpColor('#b0753c', '#523929', night * 0.5);
     ctx.lineWidth = 2.4;
     for (let x = 48; x < 1240; x += 48) {
       ctx.beginPath(); ctx.moveTo(x, ceilY - 4); ctx.lineTo(x, floorY); ctx.stroke();
     }
     ctx.fillStyle = lerpColor('#8c4f24', '#38221d', night * 0.55);
-    ctx.fillRect(0, bTop, 1280, ceilY - bTop);
+    ctx.fillRect(0, bTop, 1280, Math.max(0, ceilY - bTop));
     // Диагональные балки-укосины.
     ctx.strokeStyle = lerpColor('#7a451e', '#331e18', night * 0.55);
     ctx.lineWidth = 16;
@@ -298,7 +334,7 @@ export class InteriorRenderer {
   }
 
   _drawSugarcubeWalls(ctx, floorY, pal, night, elapsed, bTop) {
-    const ceilY = Math.min(126, bTop + 230);
+    const ceilY = INTERIOR_CEIL_Y;
     // Нежные полосатые обои пекарни!
     ctx.fillStyle = lerpColor('#ffd1e8', '#5e4666', night * 0.48);
     for (let x = 0; x < 1280; x += 64) {
@@ -306,7 +342,7 @@ export class InteriorRenderer {
     }
     // Розовый потолок-глазурь с разноцветной посыпкой!
     ctx.fillStyle = lerpColor('#ff7ec0', '#693459', night * 0.55);
-    ctx.fillRect(0, bTop, 1280, ceilY - bTop);
+    ctx.fillRect(0, bTop, 1280, Math.max(0, ceilY - bTop));
     const spCols = ['#fff066', '#7de8e8', '#ffffff', '#b388ff', '#ff5c8d'];
     ctx.lineWidth = 4.2;
     for (let sx = 70; sx < 1220; sx += 110) {
@@ -362,10 +398,10 @@ export class InteriorRenderer {
   }
 
   _drawLibraryWalls(ctx, floorY, pal, night, elapsed, bTop) {
-    // Сводчатый зелёно-древесный потолок.
-    const ceilY = Math.min(126, bTop + 230);
+    // Сводчатый зелёно-древесный потолок. Низ потолка фиксирован.
+    const ceilY = INTERIOR_CEIL_Y;
     ctx.fillStyle = lerpColor('#5c361a', '#261816', night * 0.55);
-    ctx.fillRect(0, bTop, 1280, ceilY - bTop);
+    ctx.fillRect(0, bTop, 1280, Math.max(0, ceilY - bTop));
     // Уютные встроенные книжные шкафы с разноцветными корешками!
     const bookCols = ['#e05368', '#528be8', '#5ec269', '#f2be42', '#9d6be8', '#f08243', '#49b8b8'];
     const drawShelf = (sx, sy, sw, rows) => {
@@ -397,12 +433,13 @@ export class InteriorRenderer {
   }
 
   _drawBoutiqueWalls(ctx, floorY, pal, night, elapsed, bTop) {
-    // Полосатый роял-купол «Карусель» сверху!
-    const ceilY = Math.min(132, bTop + 230);
+    // Полосатый роял-купол «Карусель» сверху! Низ купола фиксирован.
+    const ceilY = INTERIOR_CEIL_Y;
     const cols = ['#ff9ed2', '#ffffff', '#b388eb', '#ffffff'];
+    const ceilH = Math.max(0, ceilY - bTop);
     for (let i = 0; i < 16; i++) {
       ctx.fillStyle = lerpColor(cols[i % cols.length], '#483b66', night * 0.5);
-      ctx.fillRect(i * 80, bTop, 80, ceilY - bTop);
+      ctx.fillRect(i * 80, bTop, 80, ceilH);
     }
     ctx.fillStyle = '#ffd966';
     ctx.fillRect(0, ceilY - 4, 1280, 8);
@@ -423,10 +460,10 @@ export class InteriorRenderer {
   }
 
   _drawCloudominiumWalls(ctx, floorY, pal, night, elapsed, bTop) {
-    const ceilY = Math.min(126, bTop + 230);
-    // Голубой небесный потолок-свод с облачной каймой!
+    const ceilY = INTERIOR_CEIL_Y;
+    // Голубой небесный потолок-свод с облачной каймой! Низ свода фиксирован.
     ctx.fillStyle = lerpColor('#9ee2ff', '#2c486e', night * 0.58);
-    ctx.fillRect(0, bTop, 1280, ceilY - bTop);
+    ctx.fillRect(0, bTop, 1280, Math.max(0, ceilY - bTop));
     ctx.fillStyle = lerpColor('#ffffff', '#7591b8', night * 0.45);
     for (let cx = 24; cx < 1280; cx += 56) {
       ctx.beginPath(); ctx.arc(cx, ceilY, 32, 0, Math.PI * 2); ctx.fill();
@@ -477,12 +514,15 @@ export class InteriorRenderer {
   }
 
   _drawCanterlotPalaceWalls(ctx, floorY, pal, night, elapsed, bTop) {
-    const ceilY = Math.min(122, bTop + 228);
+    const ceilY = INTERIOR_CEIL_Y;
     const rose = lerpColor('#d992bf', '#684868', night * .48);
     const gold = lerpColor('#e5bd68', '#806146', night * .42);
     // A vaulted, pearl-pink royal salon with gold ribs and a crown-like ceiling band.
+    // Ceiling above ceilY, wall from ceilY to the floor line: both fixed in world coordinates.
+    ctx.fillStyle = lerpColor('#ead4eb', '#51435f', night * .45);
+    ctx.fillRect(0, bTop, 1280, Math.max(0, ceilY - bTop));
     ctx.fillStyle = lerpColor('#f8e6f3', '#554662', night * .46);
-    ctx.fillRect(0, bTop, 1280, floorY - bTop);
+    ctx.fillRect(0, ceilY, 1280, floorY - ceilY);
     ctx.fillStyle = lerpColor('#ead4eb', '#51435f', night * .45);
     ctx.beginPath(); ctx.moveTo(0, ceilY + 38); ctx.quadraticCurveTo(640, ceilY - 74, 1280, ceilY + 38);
     ctx.lineTo(1280, ceilY + 62); ctx.quadraticCurveTo(640, ceilY - 48, 0, ceilY + 62); ctx.closePath(); ctx.fill();
@@ -513,7 +553,7 @@ export class InteriorRenderer {
       ctx.fillStyle = x < 500 ? '#622b68' : '#294b75'; ctx.beginPath(); ctx.arc(x, y - 30, 19, Math.PI, Math.PI * 2); ctx.fill();
       drawInteriorSparkle(ctx, x + 26, y - 34, 5, '#fff1af');
     }
-    ctx.strokeStyle = gold; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(640, bTop + 20); ctx.lineTo(640, 195); ctx.stroke();
+    ctx.strokeStyle = gold; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(640, ceilY); ctx.lineTo(640, 195); ctx.stroke();
     ctx.fillStyle = lerpColor('#fff1be', '#d19acb', night * .4); ctx.strokeStyle = gold; ctx.lineWidth = 3;
     ctx.beginPath(); ctx.arc(640, 205, 30 + Math.sin(elapsed * 2) * 1.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     for (const dx of [-70, -38, 38, 70]) { ctx.beginPath(); ctx.moveTo(640, 205); ctx.lineTo(640 + dx, 234); ctx.stroke(); ctx.beginPath(); ctx.arc(640 + dx, 238, 10, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
@@ -844,8 +884,8 @@ export class InteriorRenderer {
 
   /** Рисователь комнат замка: кэшированные каменные стены + свод, затем окна/люстра. */
   _drawCastleWalls(ctx, room, floorY, pal, night, elapsed, bTop, viewport) {
-    // Замок: фиксированный потолок в мировых координатах (не зависит от viewport/зума).
-    const ceilY = room.castle ? 50 : Math.min(128, bTop + 230);
+    // Замок: фиксированный верх стены/потолок в мировых координатах (не зависит от viewport/зума).
+    const ceilY = room.castle ? CASTLE_CEIL_Y : Math.min(128, bTop + 230);
     const y0 = -850;
     const h = floorY - y0;
     const ws = viewport.worldScale * viewport.dpr;
@@ -879,9 +919,9 @@ export class InteriorRenderer {
     ctx.fillStyle = wash;
     ctx.fillRect(0, y0, 1280, floorY - y0);
 
-    // Факелы: пламя с мерцанием (поверх кэша).
+    // Факелы: пламя с мерцанием (поверх кэша). Ряды факелов привязаны к линии пола.
     const torchesDyn = Array.isArray(room.torches) ? room.torches : [];
-    const wallStart2 = ceilY + 19;
+    const wallStart2 = floorY - 440;
     for (const t of torchesDyn) {
       const tx = t.x;
       const ty = wallStart2 + (t.offsetY || 50);
@@ -925,32 +965,266 @@ export class InteriorRenderer {
       this._drawCastleWindow(ctx, room, wx, night, viewport);
     }
 
-    // Люстра под сводом.
-    const gold = lerpColor(room.trimColor || '#b88a54', '#fff1be', night * 0.25);
-    ctx.strokeStyle = gold;
-    ctx.lineWidth = 4;
+    // Средневековая люстра под сводом: кованая цепь, обруч, свечи с тёплым мерцанием.
+    this._drawCastleChandelier(ctx, 640, ceilY, elapsed, night);
+    for (const x of [335, 560, 800, 1010]) drawInteriorSparkle(ctx, x, 420 + Math.sin(elapsed * 1.7 + x) * 2, 5, '#fff0ab');
+  }
+
+  /** Средневековая кованая люстра: цепь к своду, обруч, свечи в чашах с мерцающим пламенем. */
+  _drawCastleChandelier(ctx, cx, ceilY, elapsed, night) {
+    const N = (col, k = 0.45) => lerpColor(col, '#2f2a40', night * k);
+    const ink = N('#231f1d', 0.35);
+    const iron = N('#4b433b', 0.35);
+    const ironHi = N('#93897a', 0.35);
+    const gold = N('#c9a45a', 0.35);
+    const ringY = 172;
+    const rx = 62;
+    const ry = 16;
+    const hubY = 104;
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    // Потолочная розетка у свода.
+    ctx.fillStyle = ink;
     ctx.beginPath();
-    ctx.moveTo(640, ceilY + 16);
-    ctx.lineTo(640, 176);
-    ctx.stroke();
-    ctx.fillStyle = lerpColor('#fff1be', '#d19acb', night * 0.4);
-    ctx.strokeStyle = gold;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(640, 186, 28 + Math.sin(elapsed * 2) * 1.5, 0, Math.PI * 2);
+    ctx.ellipse(cx, ceilY + 20, 11, 5, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.stroke();
-    for (const dx of [-64, -34, 34, 64]) {
+    ctx.fillStyle = iron;
+    ctx.beginPath();
+    ctx.ellipse(cx, ceilY + 19, 7, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Цепь: чередующиеся звенья (вертикальные/горизонтальные).
+    const chainTop = ceilY + 22;
+    const linkH = 21;
+    const linkStep = 14;
+    let li = 0;
+    for (let y = chainTop; y < hubY - 6; y += linkStep, li++) {
+      const cy = y + linkH * 0.5;
+      const long = li % 2 === 0;
+      const lrx = long ? 3.6 : 2.2;
+      const lry = long ? linkH * 0.5 : linkH * 0.34;
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 4.6;
       ctx.beginPath();
-      ctx.moveTo(640, 186);
-      ctx.lineTo(640 + dx, 214);
+      ctx.ellipse(cx, cy, lrx, lry, 0, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.strokeStyle = long ? iron : ironHi;
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(640 + dx, 218, 9, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.ellipse(cx, cy, lrx, lry, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
-    for (const x of [335, 560, 800, 1010]) drawInteriorSparkle(ctx, x, 420 + Math.sin(elapsed * 1.7 + x) * 2, 5, '#fff0ab');
+
+    // Тёплое сияние вокруг люстры (сильнее ночью).
+    const glowA = 0.14 + 0.16 * night;
+    const glow = ctx.createRadialGradient(cx, ringY - 6, 8, cx, ringY - 6, 150);
+    glow.addColorStop(0, `rgba(255, 196, 104, ${glowA.toFixed(3)})`);
+    glow.addColorStop(0.55, `rgba(255, 160, 80, ${(glowA * 0.4).toFixed(3)})`);
+    glow.addColorStop(1, 'rgba(255, 140, 60, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(cx - 150, ringY - 156, 300, 300);
+
+    // Центральный стержень с кованой шишкой и кольцом-обоймой.
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(cx, hubY - 4);
+    ctx.lineTo(cx, ringY - ry + 4);
+    ctx.stroke();
+    ctx.strokeStyle = iron;
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(cx, hubY - 4);
+    ctx.lineTo(cx, ringY - ry + 4);
+    ctx.stroke();
+    ctx.strokeStyle = ironHi;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(cx - 1.4, hubY - 2);
+    ctx.lineTo(cx - 1.4, ringY - ry);
+    ctx.stroke();
+    ctx.fillStyle = ink;
+    ctx.beginPath();
+    ctx.ellipse(cx, hubY + 2, 8.5, 11, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = iron;
+    ctx.beginPath();
+    ctx.ellipse(cx, hubY + 2, 6, 8.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = ironHi;
+    ctx.beginPath();
+    ctx.ellipse(cx - 2, hubY - 1.5, 2.2, 3.4, -0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = gold;
+    ctx.fillRect(cx - 5, hubY + 12, 10, 3.4);
+
+    // Кованые спицы-плечики от стержня к обручу.
+    for (const s of [-1, 1]) {
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(cx + s * 5, hubY + 8);
+      ctx.quadraticCurveTo(cx + s * 34, hubY + 18, cx + s * rx * 0.92, ringY - 2);
+      ctx.stroke();
+      ctx.strokeStyle = iron;
+      ctx.lineWidth = 3.6;
+      ctx.beginPath();
+      ctx.moveTo(cx + s * 5, hubY + 8);
+      ctx.quadraticCurveTo(cx + s * 34, hubY + 18, cx + s * rx * 0.92, ringY - 2);
+      ctx.stroke();
+    }
+
+    // Свечи по обручу: задние (выше по эллипсу) — за обручем, передние — перед ним.
+    const candles = [];
+    for (let i = 0; i < 8; i++) {
+      const a = (Math.PI * (i + 0.5)) / 4;
+      candles.push({ x: cx + Math.cos(a) * rx, y: ringY + Math.sin(a) * ry, back: Math.sin(a) < 0, i });
+    }
+    candles.sort((p, q) => p.y - q.y);
+    const drawCandle = (cd) => {
+      const { x: px, y: py, i } = cd;
+      // Чаша-подсвечник.
+      ctx.fillStyle = ink;
+      ctx.beginPath();
+      ctx.moveTo(px - 6.5, py - 2);
+      ctx.lineTo(px + 6.5, py - 2);
+      ctx.lineTo(px + 4.2, py + 5);
+      ctx.lineTo(px - 4.2, py + 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = iron;
+      ctx.beginPath();
+      ctx.moveTo(px - 5, py - 1);
+      ctx.lineTo(px + 5, py - 1);
+      ctx.lineTo(px + 3.4, py + 3.4);
+      ctx.lineTo(px - 3.4, py + 3.4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 236, 200, 0.35)';
+      ctx.fillRect(px - 5, py - 2, 10, 1.4);
+      // Восковая свеча с потёком.
+      ctx.fillStyle = N('#f1e2c2', 0.35);
+      ctx.beginPath();
+      ctx.roundRect(px - 2.8, py - 17, 5.6, 15.4, 1.6);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(120, 90, 60, 0.35)';
+      ctx.fillRect(px + 0.8, py - 16, 1.8, 14);
+      ctx.fillStyle = N('#fbf2da', 0.35);
+      ctx.beginPath();
+      ctx.ellipse(px - 0.4, py - 12.5, 1.4, 3.6, 0.1, 0, Math.PI * 2);
+      ctx.fill();
+      // Фитиль.
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(px, py - 17);
+      ctx.lineTo(px + 0.4, py - 19.4);
+      ctx.stroke();
+      // Пламя: лёгкое мерцание и покачивание (дёшево, без частиц).
+      const fl = 0.86 + 0.14 * Math.sin(elapsed * 9.5 + i * 1.9);
+      const sway = Math.sin(elapsed * 6.8 + i * 2.3) * 0.9;
+      const fy = py - 20;
+      const fh = 13 * fl;
+      const fw = 4.2 * (0.9 + 0.1 * fl);
+      ctx.fillStyle = 'rgba(255, 150, 60, 0.92)';
+      ctx.beginPath();
+      ctx.moveTo(px + sway, fy - fh);
+      ctx.quadraticCurveTo(px - fw, fy - fh * 0.35, px - fw * 0.62, fy);
+      ctx.quadraticCurveTo(px, fy + 1.8, px + fw * 0.62, fy);
+      ctx.quadraticCurveTo(px + fw, fy - fh * 0.35, px + sway, fy - fh);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 238, 170, 0.95)';
+      ctx.beginPath();
+      ctx.moveTo(px + sway * 0.6, fy - fh * 0.62);
+      ctx.quadraticCurveTo(px - fw * 0.42, fy - fh * 0.2, px - fw * 0.28, fy);
+      ctx.quadraticCurveTo(px, fy + 0.8, px + fw * 0.28, fy);
+      ctx.quadraticCurveTo(px + fw * 0.42, fy - fh * 0.2, px + sway * 0.6, fy - fh * 0.62);
+      ctx.closePath();
+      ctx.fill();
+      // Маленький тёплый ореол вокруг пламени.
+      const hg = ctx.createRadialGradient(px, fy - 5, 1, px, fy - 5, 18);
+      hg.addColorStop(0, 'rgba(255, 214, 130, 0.34)');
+      hg.addColorStop(1, 'rgba(255, 170, 70, 0)');
+      ctx.fillStyle = hg;
+      ctx.beginPath();
+      ctx.arc(px, fy - 5, 18, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    for (const cd of candles) if (cd.back) drawCandle(cd);
+
+    // Кованый обруч (эллипс в лёгкой перспективе) с бликом и заклёпками.
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.ellipse(cx, ringY, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = iron;
+    ctx.lineWidth = 5.2;
+    ctx.beginPath();
+    ctx.ellipse(cx, ringY, rx, ry, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = ironHi;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.ellipse(cx, ringY - 1.4, rx - 1, ry, 0, Math.PI * 1.08, Math.PI * 1.92);
+    ctx.stroke();
+    for (let i = 0; i < 8; i++) {
+      const a = (Math.PI * i) / 4;
+      const bx = cx + Math.cos(a) * rx;
+      const by = ringY + Math.sin(a) * ry;
+      ctx.fillStyle = ink;
+      ctx.beginPath();
+      ctx.arc(bx, by, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = gold;
+      ctx.beginPath();
+      ctx.arc(bx, by, 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 246, 220, 0.7)';
+      ctx.beginPath();
+      ctx.arc(bx - 0.6, by - 0.7, 0.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const cd of candles) if (!cd.back) drawCandle(cd);
+
+    // Нижнее навершие-подвеска под обручем.
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(cx, ringY + ry - 2);
+    ctx.lineTo(cx, ringY + ry + 20);
+    ctx.stroke();
+    ctx.strokeStyle = iron;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(cx, ringY + ry - 2);
+    ctx.lineTo(cx, ringY + ry + 20);
+    ctx.stroke();
+    ctx.fillStyle = ink;
+    ctx.beginPath();
+    ctx.moveTo(cx, ringY + ry + 34);
+    ctx.lineTo(cx - 7, ringY + ry + 18);
+    ctx.lineTo(cx + 7, ringY + ry + 18);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = gold;
+    ctx.beginPath();
+    ctx.moveTo(cx, ringY + ry + 31);
+    ctx.lineTo(cx - 4.4, ringY + ry + 20);
+    ctx.lineTo(cx + 4.4, ringY + ry + 20);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 246, 220, 0.45)';
+    ctx.beginPath();
+    ctx.moveTo(cx - 0.6, ringY + ry + 28);
+    ctx.lineTo(cx - 3.4, ringY + ry + 21);
+    ctx.lineTo(cx - 1.2, ringY + ry + 21);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
   }
 
   /** Статичная каменная стена + свод для offscreen-кэша. */
@@ -962,9 +1236,9 @@ export class InteriorRenderer {
     const ceilTop = lerpColor(room.ceilingTop || room.wallBot, '#3f3859', night * 0.5);
     c.clearRect(0, y0, 1280, floorY - y0 + 100);
 
-    // Фон стены.
+    // Фон стены (от самого верха кэша, чтобы не было щели над высокой стеной).
     c.fillStyle = lerpColor(room.wallBot, '#3a3556', night * 0.5);
-    c.fillRect(0, 0, 1280, floorY);
+    c.fillRect(0, y0, 1280, floorY - y0);
 
     // Свод: глубокий арочный потолок (сокращённая высота).
     const vaultBottom = ceilY + 25;
@@ -1062,60 +1336,34 @@ export class InteriorRenderer {
 
     // Каменная стена.
     const wallStart = vaultBottom - 6;
-    const wg = c.createLinearGradient(0, wallStart, 0, floorY);
-    wg.addColorStop(0, wallTop);
-    wg.addColorStop(1, wallBot);
-    c.fillStyle = wg;
-    c.fillRect(0, wallStart, 1280, floorY - wallStart);
-
-    // Кладка: блоки с объёмом.
-    const blockW = 112, blockH = 48;
-    for (let y = wallStart; y < floorY; y += blockH) {
-      const row = Math.floor((y - wallStart) / blockH);
-      const off = (row % 2) * (blockW / 2);
-      for (let x = -blockW; x < 1280 + blockW; x += blockW) {
-        const bx = x + off;
-        const by = y;
-        const h = castleHash(bx * 37 + by * 13);
-        const v = (h % 100) / 100;
-        const warm = (h % 2) === 0;
-        const colBase = warm ? mixColor(wallTop, '#d8c8a8', v * 0.12) : mixColor(wallTop, '#a8b8c8', v * 0.12);
-        const col = mixColor(colBase, wallBot, 0.32 + v * 0.22);
-        c.fillStyle = col;
-        c.fillRect(bx + 2, by + 2, blockW - 4, blockH - 4);
-        // Фаска: светлый верхний/левый край.
-        c.fillStyle = 'rgba(255,255,255,0.10)';
-        c.fillRect(bx + 2, by + 2, blockW - 4, 4);
-        c.fillRect(bx + 2, by + 2, 4, blockH - 4);
-        // Тёмный нижний/правый край.
-        c.fillStyle = 'rgba(30,24,50,0.14)';
-        c.fillRect(bx + 2, by + blockH - 6, blockW - 4, 4);
-        c.fillRect(bx + blockW - 6, by + 2, 4, blockH - 4);
-        // Редкие сколы.
-        if (h % 9 === 0) {
-          c.fillStyle = 'rgba(30,24,50,0.10)';
-          c.beginPath();
-          c.moveTo(bx + blockW - 4, by + 2);
-          c.lineTo(bx + blockW - 4, by + 12);
-          c.lineTo(bx + blockW - 14, by + 2);
-          c.closePath();
-          c.fill();
-        }
+    const wallImg = getCastleWallImage();
+    if (wallImg && wallImg.complete && wallImg.naturalWidth > 0) {
+      const pattern = c.createPattern(wallImg, 'repeat');
+      if (pattern) {
+        c.fillStyle = pattern;
+        c.fillRect(0, wallStart, 1280, floorY - wallStart);
+      } else {
+        const wg = c.createLinearGradient(0, wallStart, 0, floorY);
+        wg.addColorStop(0, wallTop);
+        wg.addColorStop(1, wallBot);
+        c.fillStyle = wg;
+        c.fillRect(0, wallStart, 1280, floorY - wallStart);
       }
-    }
-
-    // Швы (углублённые).
-    c.strokeStyle = 'rgba(40,30,60,0.32)';
-    c.lineWidth = 2.2;
-    for (let y = wallStart; y <= floorY; y += blockH) {
-      c.beginPath(); c.moveTo(0, y); c.lineTo(1280, y); c.stroke();
-    }
-    for (let y = wallStart; y < floorY; y += blockH) {
-      const row = Math.floor((y - wallStart) / blockH);
-      const off = (row % 2) * (blockW / 2);
-      for (let x = -blockW + off; x < 1280; x += blockW) {
-        c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + blockH); c.stroke();
-      }
+      // Лёгкий вертикальный градиент для объёма поверх текстуры.
+      c.save();
+      c.globalAlpha = 0.22;
+      const wg2 = c.createLinearGradient(0, wallStart, 0, floorY);
+      wg2.addColorStop(0, wallTop);
+      wg2.addColorStop(1, wallBot);
+      c.fillStyle = wg2;
+      c.fillRect(0, wallStart, 1280, floorY - wallStart);
+      c.restore();
+    } else {
+      const wg = c.createLinearGradient(0, wallStart, 0, floorY);
+      wg.addColorStop(0, wallTop);
+      wg.addColorStop(1, wallBot);
+      c.fillStyle = wg;
+      c.fillRect(0, wallStart, 1280, floorY - wallStart);
     }
 
     // Бордюр под сводом.
@@ -1126,26 +1374,33 @@ export class InteriorRenderer {
     c.fillStyle = 'rgba(255,255,255,0.18)';
     c.fillRect(0, wallStart - 2, 1280, 3);
 
-    // Пилоны/колонны (2-4 на комнату).
+    // Пилоны/колонны (2-4 на комнату). Высокая стена — шире ствол и база, пропорции сохранены.
     const pylonXs = room.id === 'castle_hall' ? [300, 640, 980] : [320, 640, 960];
     for (const x of pylonXs) {
       // База.
       c.fillStyle = lerpColor(room.wallBot, '#2b2440', night * 0.5);
-      c.fillRect(x - 26, floorY - 30, 52, 30);
+      c.fillRect(x - 31, floorY - 34, 62, 34);
       c.fillStyle = 'rgba(255,255,255,0.14)';
-      c.fillRect(x - 26, floorY - 30, 52, 4);
+      c.fillRect(x - 31, floorY - 34, 62, 4);
+      c.fillStyle = 'rgba(0,0,0,0.20)';
+      c.fillRect(x - 31, floorY - 4, 62, 4);
       // Ствол.
-      const pg = c.createLinearGradient(x - 18, 0, x + 18, 0);
+      const pg = c.createLinearGradient(x - 22, 0, x + 22, 0);
       pg.addColorStop(0, lerpColor(room.wallTop, '#564f78', night * 0.45));
       pg.addColorStop(0.5, lerpColor(room.wallTop, '#ffffff', 0.12));
       pg.addColorStop(1, lerpColor(room.wallTop, '#564f78', night * 0.45));
       c.fillStyle = pg;
-      c.fillRect(x - 18, wallStart + 20, 36, floorY - wallStart - 50);
+      c.fillRect(x - 22, wallStart + 20, 44, floorY - wallStart - 54);
+      // Вертикальная грань ствола (объём).
+      c.fillStyle = 'rgba(255,255,255,0.10)';
+      c.fillRect(x - 15, wallStart + 24, 4, floorY - wallStart - 62);
       // Капитель.
       c.fillStyle = gold;
-      c.fillRect(x - 30, wallStart + 8, 60, 14);
+      c.fillRect(x - 36, wallStart + 8, 72, 15);
       c.fillStyle = 'rgba(255,255,255,0.22)';
-      c.fillRect(x - 30, wallStart + 8, 60, 4);
+      c.fillRect(x - 36, wallStart + 8, 72, 4);
+      c.fillStyle = trim;
+      c.fillRect(x - 30, wallStart + 23, 60, 8);
       // Поддержка свода.
       c.strokeStyle = trim;
       c.lineWidth = 4;
@@ -1184,7 +1439,7 @@ export class InteriorRenderer {
     const winXs = Array.isArray(room.windowXs) ? room.windowXs : [420, 735];
     const spotAlpha = night < 0.25 ? 0.22 : night < 0.5 ? 0.18 : night < 0.75 ? 0.14 : 0.10;
     for (const wx of winXs) {
-      const gy = wallStart + 40;
+      const gy = CASTLE_WIN.topY + 96;
       const gr = c.createRadialGradient(wx, gy, 30, wx, gy, 200);
       gr.addColorStop(0, `rgba(255, 220, 140, ${spotAlpha})`);
       gr.addColorStop(0.5, `rgba(255, 200, 100, ${spotAlpha * 0.5})`);
@@ -1198,7 +1453,7 @@ export class InteriorRenderer {
     const torchAlpha = night < 0.25 ? 0.3 : night < 0.5 ? 0.5 : night < 0.75 ? 0.7 : 0.9;
     for (const t of torches) {
       const tx = t.x;
-      const ty = wallStart + (t.offsetY || 50);
+      const ty = floorY - 440 + (t.offsetY || 50);
       // Пятно света.
       const spotR = 150;
       const gr = c.createRadialGradient(tx, ty, 8, tx, ty, spotR);
@@ -1239,48 +1494,346 @@ export class InteriorRenderer {
     }
   }
 
-  _drawCastleFloor(ctx, room, floorY, bBot, night) {
-    const tileA = lerpColor(room.floorTop, '#514459', night * 0.42);
-    const tileB = lerpColor(room.floorBot, '#382f42', night * 0.45);
-    const trim = lerpColor(room.trimColor || '#b88a54', '#5b4a68', night * 0.4);
-    // Шахматная мраморная плитка в перспективе.
-    const size = 80;
-    const rows = Math.ceil((bBot - floorY) / 40) + 1;
-    for (let row = 0; row < rows; row++) {
-      for (let col = -1; col < 18; col++) {
-        ctx.fillStyle = (row + col) % 2 === 0 ? tileA : tileB;
-        ctx.fillRect(col * size, floorY + row * 40, size, 40);
+  _drawCastleFloor(ctx, room, floorY, bBot, night, pal, viewport) {
+    // Текстура пола ещё не загрузилась или недоступна — процедурный фолбэк без кэша.
+    const floorImg = getCastleFloorImage();
+    if (!isCastleTextureReady(floorImg)) {
+      this._drawCastleFloorFallback(ctx, room, floorY, bBot, night);
+      return;
+    }
+    // Кэш статики пола + ковровой дорожки в offscreen-canvas.
+    const ws = viewport ? (viewport.worldScale * viewport.dpr) : 1;
+    const ps = ws >= 1.5 ? 2 : ws >= 1.05 ? 1.5 : 1;
+    const bucket = night < 0.25 ? 0 : night < 0.5 ? 1 : night < 0.75 ? 2 : 3;
+    const sizeKey = viewport ? `${viewport.cssWidth}x${viewport.cssHeight}` : '0x0';
+    // Высота полотна пола закрывает весь низ экрана (bBot), но не меньше 640.
+    const H = Math.max(640, Math.ceil((Math.max(0, bBot - floorY) + 40) / 40) * 40);
+    const floorVariant = getCastleFloorVariantId();
+    const key = `${room.id}|b${bucket}|z${ps}|${sizeKey}|h${H}|f${floorVariant}`;
+    let entry = this._castleFloorCache.get(key);
+    if (!entry) {
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(1280 * ps));
+      canvas.height = Math.max(1, Math.round(H * ps));
+      const c = canvas.getContext('2d');
+      c.setTransform(ps, 0, 0, ps, 0, -floorY * ps);
+      c.lineJoin = 'round';
+      c.lineCap = 'round';
+      c.clearRect(0, 0, 1280, H + 10);
+      let ok = false;
+      try {
+        ok = this._drawCastleFloorStatic(c, room, floorY, H, night, bucket, floorVariant);
+      } catch (err) {
+        ok = false;
       }
+      if (!ok) {
+        // Не кэшируем пустой/битый результат: рисуем фолбэк и пробуем текстуру в следующем кадре.
+        this._drawCastleFloorFallback(ctx, room, floorY, bBot, night);
+        return;
+      }
+      entry = { canvas, x: 0, y: floorY, w: 1280, h: H };
+      if (this._castleFloorCache.size >= 6) {
+        const first = this._castleFloorCache.keys().next().value;
+        this._castleFloorCache.delete(first);
+      }
+      this._castleFloorCache.set(key, entry);
     }
-    // Лёгкие швы.
-    ctx.strokeStyle = `rgba(90, 70, 110, ${(0.18 * (1 - night * 0.4)).toFixed(3)})`;
-    ctx.lineWidth = 1.6;
-    for (let y = floorY; y < bBot; y += 40) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(1280, y);
-      ctx.stroke();
-    }
-    // Золотая дорожка-ковёр к дверям.
-    ctx.fillStyle = lerpColor(room.wallBot, '#564663', night * 0.4);
-    ctx.beginPath();
-    ctx.roundRect(392, floorY + 14, 496, bBot - floorY - 14, 86);
-    ctx.fill();
-    ctx.strokeStyle = trim;
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.roundRect(412, floorY + 28, 456, bBot - floorY - 42, 72);
-    ctx.stroke();
-    ctx.fillStyle = '#fff4d2';
-    ctx.beginPath();
-    ctx.moveTo(640, floorY + 58);
-    ctx.bezierCurveTo(615, floorY + 31, 594, floorY + 63, 640, floorY + 101);
-    ctx.bezierCurveTo(686, floorY + 63, 665, floorY + 31, 640, floorY + 58);
-    ctx.fill();
+    ctx.drawImage(entry.canvas, entry.x, entry.y, entry.w, entry.h);
   }
 
+  /** Фолбэк пола: плиты-трапеции в мягкой перспективе (сплошной цвет + швы), если текстура не готова. */
+  _drawCastleFloorFallback(ctx, room, floorY, bBot, night) {
+    const h = Math.max(0, bBot - floorY);
+    if (h <= 0) return;
+    const base = lerpColor('#8a6c54', '#2e2738', night * 0.6);
+    const tileFill = lerpColor('#c8a57e', '#4a3d50', night * 0.55);
+    const seam = lerpColor('#57402f', '#1c1628', night * 0.6);
+    const hi = lerpColor('#fff1d6', '#8a7f98', night * 0.6);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, floorY, 1280, h);
+    ctx.clip();
+    ctx.fillStyle = base;
+    ctx.fillRect(0, floorY, 1280, h);
+    // Та же геометрия, что и у основного пола: точка схода над полом, ряды в перевязку.
+    const VX = 640;
+    const VY = floorY - 470;
+    const SPAN = floorY - VY;
+    const N = 14;
+    const STEP = 1280 / N;
+    const Q = 1.12;
+    let t0 = 1;
+    let r = 0;
+    while (r < 40) {
+      const t1 = t0 * Q;
+      const y0 = VY + t0 * SPAN;
+      const y1 = VY + t1 * SPAN;
+      if (y0 > bBot + 4) break;
+      const yA = Math.max(y0 + 2, floorY + 2);
+      const yB = y1 - 2.8;
+      if (yB > yA + 3) {
+        const tA = (yA - VY) / SPAN;
+        const tB = (yB - VY) / SPAN;
+        const off = (r % 2) * (STEP / 2);
+        const hw = STEP / 2 - 1.6;
+        for (let ci = -5; ci <= N + 4; ci++) {
+          const Xc = off + (ci + 0.5) * STEP;
+          const xLT = VX + (Xc - hw - VX) * tA;
+          const xRT = VX + (Xc + hw - VX) * tA;
+          const xLB = VX + (Xc - hw - VX) * tB;
+          const xRB = VX + (Xc + hw - VX) * tB;
+          if (xRT < -24 || xLT > 1304 || xRB < -24 || xLB > 1304) continue;
+          ctx.beginPath();
+          ctx.moveTo(xLT, yA);
+          ctx.lineTo(xRT, yA);
+          ctx.lineTo(xRB, yB);
+          ctx.lineTo(xLB, yB);
+          ctx.closePath();
+          ctx.fillStyle = tileFill;
+          ctx.fill();
+          ctx.strokeStyle = seam;
+          ctx.lineWidth = 1.0 + 1.0 * tB;
+          ctx.stroke();
+          ctx.strokeStyle = hi;
+          ctx.globalAlpha = 0.30;
+          ctx.lineWidth = 1 + 0.9 * tA;
+          ctx.beginPath();
+          ctx.moveTo(xLT + 1.5, yA + 1.4);
+          ctx.lineTo(xRT - 1.5, yA + 1.4);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+        }
+      }
+      t0 = t1;
+      r++;
+    }
+    // Тень-зазор под плинтусом.
+    const sh = ctx.createLinearGradient(0, floorY, 0, floorY + 32);
+    sh.addColorStop(0, 'rgba(18,12,10,0.45)');
+    sh.addColorStop(1, 'rgba(18,12,10,0)');
+    ctx.fillStyle = sh;
+    ctx.fillRect(0, floorY, 1280, 32);
+    ctx.restore();
+  }
+
+  /** Статичные каменные плиты (текстура) + ковровая дорожка (текстура) (offscreen). Возвращает false, если паттерн не создан. */
+  _drawCastleFloorStatic(c, room, floorY, H, night, bucket, floorVariant) {
+    const nb = [0.12, 0.32, 0.62, 0.88][bucket];
+    const tileA = lerpColor(room.floorTop, '#514459', nb * 0.42);
+    const tileB = lerpColor(room.floorBot, '#382f42', nb * 0.45);
+    const trim = lerpColor(room.trimColor || '#b88a54', '#5b4a68', nb * 0.4);
+    const mortar = lerpColor('#3a2f4a', '#1f1a2e', nb * 0.5);
+
+    c.fillStyle = mortar;
+    c.fillRect(0, floorY, 1280, H);
+
+    const floorImg = getCastleFloorImage();
+    if (!isCastleTextureReady(floorImg)) return false;
+    {
+      const seed = castleHash((room.id || 'castle').split('').reduce((a, ch) => a + ch.charCodeAt(0), 0) + 999);
+      const size = getCastleTextureSize(floorImg);
+      const tw = size.w || 128;
+      const th = size.h || 128;
+      const offX = seed % tw;
+      const offY = (seed >> 9) % th;
+      const scales = [0.85, 1.0, 1.15];
+      // Бесшовная текстура-основа (мягкие пятна камня); сетку плит в перспективе рисует paintCastleFloorPerspective.
+      const sc = scales[seed % 3];
+      let pattern = null;
+      try {
+        pattern = c.createPattern(floorImg, 'repeat');
+        if (pattern && pattern.setTransform) {
+          pattern.setTransform(new DOMMatrix().translate(offX, offY).scale(sc, sc));
+        }
+      } catch (err) {
+        pattern = null;
+      }
+      if (!pattern) return false;
+      // Пол в мягкой перспективе по области комнаты (x 0..1280, y floorY..floorY+H).
+      if (!paintCastleFloorPerspective(c, pattern, room, floorY, H)) return false;
+    }
+
+    // Тень-зазор под плинтусом: пол визуально «отходит» от стены.
+    const contact = c.createLinearGradient(0, floorY, 0, floorY + 36);
+    contact.addColorStop(0, `rgba(22, 14, 10, ${(0.46 + nb * 0.10).toFixed(3)})`);
+    contact.addColorStop(1, 'rgba(22, 14, 10, 0)');
+    c.fillStyle = contact;
+    c.fillRect(0, floorY, 1280, 36);
+
+    const aoTop = c.createLinearGradient(0, floorY, 0, floorY + 150);
+    aoTop.addColorStop(0, `rgba(20, 15, 40, ${(0.26 + nb * 0.10).toFixed(3)})`);
+    aoTop.addColorStop(1, 'rgba(20, 15, 40, 0)');
+    c.fillStyle = aoTop;
+    c.fillRect(0, floorY, 1280, 150);
+    const aoLeft = c.createLinearGradient(0, 0, 100, 0);
+    aoLeft.addColorStop(0, 'rgba(20, 15, 40, 0.20)');
+    aoLeft.addColorStop(1, 'rgba(20, 15, 40, 0)');
+    c.fillStyle = aoLeft;
+    c.fillRect(0, floorY, 100, H);
+    const aoRight = c.createLinearGradient(1280, 0, 1180, 0);
+    aoRight.addColorStop(0, 'rgba(20, 15, 40, 0.20)');
+    aoRight.addColorStop(1, 'rgba(20, 15, 40, 0)');
+    c.fillStyle = aoRight;
+    c.fillRect(1180, floorY, 100, H);
+    const aoBot = c.createLinearGradient(0, floorY + H - 90, 0, floorY + H);
+    aoBot.addColorStop(0, 'rgba(20, 15, 40, 0)');
+    aoBot.addColorStop(1, `rgba(20, 15, 40, ${(0.14 + nb * 0.08).toFixed(3)})`);
+    c.fillStyle = aoBot;
+    c.fillRect(0, floorY + H - 90, 1280, 90);
+    const floorGrad = c.createLinearGradient(0, floorY, 0, floorY + H);
+    floorGrad.addColorStop(0, `rgba(255, 255, 255, ${(0.07 * (1 - nb)).toFixed(3)})`);
+    floorGrad.addColorStop(1, 'rgba(0, 0, 0, 0.04)');
+    c.fillStyle = floorGrad;
+    c.fillRect(0, floorY, 1280, H);
+
+    // Свет от окон и факелов — вытянутые вдоль пола пятна (горизонтальность плоскости).
+    const winXs = Array.isArray(room.windowXs) ? room.windowXs : [];
+    for (const wx of winXs) {
+      const cx = wx;
+      const cy = floorY + 96;
+      const rx = 250;
+      const ry = 104;
+      const dayAlpha = 0.16 * (1 - nb * 0.7);
+      c.save();
+      c.translate(cx, cy);
+      c.scale(1, ry / rx);
+      const glow = c.createRadialGradient(0, 0, 16, 0, 0, rx);
+      glow.addColorStop(0, `rgba(255, 246, 206, ${dayAlpha.toFixed(3)})`);
+      glow.addColorStop(1, 'rgba(255, 246, 206, 0)');
+      c.fillStyle = glow;
+      c.fillRect(-rx, -rx, rx * 2, rx * 2);
+      c.restore();
+    }
+    const seenX = new Set();
+    const torches = Array.isArray(room.torches) ? room.torches : [];
+    for (const t of torches) {
+      if (seenX.has(t.x)) continue;
+      seenX.add(t.x);
+      const tx = t.x;
+      const rx = 150;
+      const ry = 60;
+      const a = 0.14 * (0.35 + nb * 0.65);
+      c.save();
+      c.translate(tx, floorY + 84);
+      c.scale(1, ry / rx);
+      const glow = c.createRadialGradient(0, 0, 8, 0, 0, rx);
+      glow.addColorStop(0, `rgba(255, 176, 96, ${a.toFixed(3)})`);
+      glow.addColorStop(1, 'rgba(255, 176, 96, 0)');
+      c.fillStyle = glow;
+      c.fillRect(-rx, -rx, rx * 2, rx * 2);
+      c.restore();
+    }
+
+    if (nb > 0) {
+      c.fillStyle = `rgba(10, 8, 24, ${(nb * 0.35).toFixed(3)})`;
+      c.fillRect(0, floorY, 1280, H);
+    }
+
+    // Ковровая дорожка в мягкой перспективе пола: дальний край уже, ближний шире,
+    // боковые стороны сходятся к точке схода (той же, что у плит пола).
+    const carpetBody = lerpColor('#6a3f52', '#2a1828', nb * 0.85);
+    const carpetBorder = trim;
+    const cvx = 640;
+    const cvy = floorY - 470;
+    const cspan = floorY - cvy;
+    const trackW = 370;   // ширина в плоскости дальнего края (u)
+    const trackH = 290;   // длина по глубине
+    const halfFar = trackW * 0.5;
+    const yFar = floorY + 12;
+    const yNear = yFar + trackH;
+    const tFar = (yFar - cvy) / cspan;
+    const tNear = (yNear - cvy) / cspan;
+    const xFL = cvx - halfFar * tFar;
+    const xFR = cvx + halfFar * tFar;
+    const xNL = cvx - halfFar * tNear;
+    const xNR = cvx + halfFar * tNear;
+    const carpetTrap = () => {
+      c.beginPath();
+      c.moveTo(xFL, yFar);
+      c.lineTo(xFR, yFar);
+      c.lineTo(xNR, yNear);
+      c.lineTo(xNL, yNear);
+      c.closePath();
+    };
+
+    // Мягкая тень под ковром (по форме трапеции).
+    c.save();
+    c.shadowColor = 'rgba(20, 15, 40, 0.34)';
+    c.shadowBlur = 16;
+    c.shadowOffsetY = 5;
+    c.shadowOffsetX = 0;
+    c.fillStyle = carpetBody;
+    carpetTrap();
+    c.fill();
+    c.restore();
+
+    // Плоская развёртка ковра (координаты пола): форма, кант, паттерн Kenney.
+    const flatW = trackW;
+    const flatH = trackH;
+    const flat = document.createElement('canvas');
+    flat.width = flatW;
+    flat.height = flatH;
+    const fc = flat.getContext('2d');
+    fc.lineJoin = 'round';
+    fc.save();
+    fc.beginPath();
+    fc.roundRect(0, 0, flatW, flatH, 26);
+    fc.clip();
+    fc.fillStyle = carpetBody;
+    fc.fillRect(0, 0, flatW, flatH);
+    const carpetImg = getCarpetPatternImage();
+    if (carpetImg && carpetImg.complete && carpetImg.naturalWidth > 0) {
+      fc.globalCompositeOperation = 'multiply';
+      const pat = fc.createPattern(carpetImg, 'repeat');
+      if (pat && pat.setTransform) {
+        pat.setTransform(new DOMMatrix().scale(0.52, 0.52));
+      }
+      fc.fillStyle = pat;
+      fc.globalAlpha = 0.62;
+      fc.fillRect(0, 0, flatW, flatH);
+      fc.globalAlpha = 1;
+      fc.globalCompositeOperation = 'source-over';
+    }
+    // Лёгкий блик у дальнего края и тень у ближнего — ковёр «лежит» на полу.
+    const cloth = fc.createLinearGradient(0, 0, 0, flatH);
+    cloth.addColorStop(0, 'rgba(255, 238, 214, 0.14)');
+    cloth.addColorStop(0.22, 'rgba(255, 238, 214, 0)');
+    cloth.addColorStop(0.8, 'rgba(18, 10, 18, 0)');
+    cloth.addColorStop(1, 'rgba(18, 10, 18, 0.20)');
+    fc.fillStyle = cloth;
+    fc.fillRect(0, 0, flatW, flatH);
+    fc.restore();
+    // Тонкий кант для читаемости (по форме ковра, в той же развёртке).
+    fc.strokeStyle = carpetBorder;
+    fc.lineWidth = 4.5;
+    fc.beginPath();
+    fc.roundRect(2, 2, flatW - 4, flatH - 4, 25);
+    fc.stroke();
+    fc.strokeStyle = 'rgba(255, 240, 200, 0.30)';
+    fc.lineWidth = 1.4;
+    fc.beginPath();
+    fc.roundRect(8, 8, flatW - 16, flatH - 16, 20);
+    fc.stroke();
+
+    // Проекция на пол построчно: строка развёртки на глубине t растягивается в t раз по ширине.
+    c.save();
+    carpetTrap();
+    c.clip();
+    const strip = 2;
+    for (let sy = 0; sy < flatH; sy += strip) {
+      const sh = Math.min(strip, flatH - sy);
+      const t0 = tFar + (sy / flatH) * (tNear - tFar);
+      const t1 = tFar + ((sy + sh) / flatH) * (tNear - tFar);
+      const yA = cvy + t0 * cspan;
+      const yB = cvy + t1 * cspan;
+      const tm = (t0 + t1) * 0.5;
+      c.drawImage(flat, 0, sy, flatW, sh, cvx - halfFar * tm, yA - 0.5, flatW * tm, (yB - yA) + 1.1);
+    }
+    c.restore();
+    return true;
+  }
   _drawCastleDoors(ctx, room, night, elapsed) {
-    const floorY = INTERIOR_Z_MIN - 14;
+    const floorY = CASTLE_FLOOR_Y;
     const trim = lerpColor(room.trimColor || '#b88a54', '#3b2e4d', night * 0.45);
     const doors = Array.isArray(room.doors) ? room.doors : [];
     ctx.save();
@@ -1289,104 +1842,82 @@ export class InteriorRenderer {
     for (const d of doors) {
       const hw = d.width * 0.5;
       if (d.kind === 'stairs') {
-        // Лестница на верхний этаж (пока заглушка «Скоро»).
-        const baseX = d.x - hw;
-        const stepN = 7;
-        for (let i = 0; i < stepN; i++) {
-          const sx = baseX + (i * d.width) / stepN;
-          const sy = floorY - 16 - i * 20;
-          ctx.fillStyle = lerpColor(i % 2 === 0 ? room.floorTop : room.floorBot, '#3d3456', night * 0.45);
-          ctx.strokeStyle = trim;
-          ctx.lineWidth = 2.4;
-          ctx.beginPath();
-          ctx.roundRect(sx, sy, d.width - (i * d.width) / stepN + 4, 20, 4);
-          ctx.fill();
-          ctx.stroke();
-        }
-        // Перила-столбик и мягкое сияние-заглушка.
-        ctx.strokeStyle = lerpColor(room.trimColor || '#b88a54', '#fff1be', night * 0.3);
-        ctx.lineWidth = 6;
-        ctx.beginPath();
-        ctx.moveTo(baseX + 6, floorY - 16);
-        ctx.lineTo(baseX + d.width + 6, floorY - 152);
-        ctx.stroke();
-        ctx.fillStyle = lerpColor(trim, '#2a2440', night * 0.3);
-        ctx.strokeStyle = '#ffe28a';
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.roundRect(d.x - 46, d.y - 30, 92, 34, 12);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#fff3c4';
-        ctx.font = '700 17px "Nunito", "Segoe UI", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('Скоро', d.x, d.y - 12);
-        ctx.textAlign = 'start';
-        ctx.textBaseline = 'alphabetic';
-        const sp = 7 + Math.sin(elapsed * 3.8 + d.x) * 2.2;
-        drawInteriorSparkle(ctx, d.x, d.y + 22, sp, d.accent || '#c9b6ff');
+        // Каменная лестница замка (заглушка «Скоро»: хит-зона та же — d.x, d.y, d.width, d.height).
+        this._drawCastleStairs(ctx, d, floorY, night, elapsed);
         continue;
       }
-      // Коврик у двери.
-      ctx.fillStyle = lerpColor('#8fe060', '#386e42', night * 0.5);
-      ctx.beginPath();
-      ctx.ellipse(d.x, floorY + 12, hw + 10, 12, 0, 0, Math.PI * 2);
-      ctx.fill();
-      // Арочная рама.
       const doorH = d.height || 148;
-      ctx.fillStyle = trim;
-      ctx.beginPath();
-      ctx.roundRect(d.x - hw - 8, d.y - doorH * 0.5 - 6, d.width + 16, floorY - (d.y - doorH * 0.5) + 6, [hw + 8, hw + 8, 2, 2]);
-      ctx.fill();
-      const doorFill = d.kind === 'exit' ? '#c9884c' : '#b56fb8';
-      ctx.fillStyle = lerpColor(doorFill, '#56436e', night * 0.42);
-      ctx.strokeStyle = lerpColor(room.trimColor || '#f5dda0', '#8c7ea8', night * 0.3);
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.roundRect(d.x - hw, d.y - doorH * 0.5, d.width, floorY - (d.y - doorH * 0.5), [hw, hw, 2, 2]);
-      ctx.fill();
-      ctx.stroke();
-      // Окошко-арка и ручка.
-      ctx.fillStyle = d.kind === 'exit'
-        ? lerpColor('#9ee8ff', '#ffe28a', Math.min(1, night * 1.4))
-        : lerpColor('#fff1c4', '#e9c6a0', night * 0.4);
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.arc(d.x, d.y - 22, 20, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      if (d.kind === 'room') {
-        // Створки и герб-искорка.
+      const baseY = floorY + 3;
+      const topY = baseY - doorH;
+      // Каменный порог в перспективе пола (вместо зелёного коврика) + тень у порога.
+      this._drawCastleThreshold(ctx, d.x, hw, floorY, night);
+      // Каменная арка с замковым камнем — общая для всех дверей замка.
+      this._drawCastleStoneArch(ctx, d.x, topY, baseY, hw, night);
+      if (d.kind === 'exit') {
+        // Замковая деревянная дверь: доски, кованые полосы, заклёпки, кольцо, замок.
+        this._drawCastleExitDoor(ctx, d, topY, baseY, hw, night, elapsed);
+      } else {
+        // Дверь в соседнюю комнату: полотно фиолетовое с золотом, в той же каменной арке.
+        const x0 = d.x - hw + 3;
+        const x1 = d.x + hw - 3;
+        const leafTop = topY + 10;
+        const springY = topY + 58;
+        const doorFill = lerpColor('#b56fb8', '#56436e', night * 0.42);
+        const dg = ctx.createLinearGradient(x0, leafTop, x0, baseY);
+        dg.addColorStop(0, lerpColor(doorFill, '#e9c6ef', 0.20));
+        dg.addColorStop(0.55, doorFill);
+        dg.addColorStop(1, lerpColor(doorFill, '#3c2545', 0.24));
+        ctx.fillStyle = dg;
+        castleArchPath(ctx, x0, x1, springY, leafTop, baseY);
+        ctx.fill();
+        ctx.strokeStyle = lerpColor(room.trimColor || '#f5dda0', '#8c7ea8', night * 0.3);
+        ctx.lineWidth = 3;
+        castleArchPath(ctx, x0, x1, springY, leafTop, baseY);
+        ctx.stroke();
+        // Створки.
         ctx.strokeStyle = 'rgba(255, 245, 220, 0.5)';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(d.x, d.y - doorH * 0.5 + 8);
-        ctx.lineTo(d.x, floorY - 2);
+        ctx.moveTo(d.x, leafTop + 12);
+        ctx.lineTo(d.x, baseY - 2);
         ctx.stroke();
-        drawInteriorSparkle(ctx, d.x, d.y - 22, 7 + Math.sin(elapsed * 3.2) * 1.8, '#ffe28a');
+        // Окошко-арка с гербом-искоркой.
+        const wy = topY + 68;
+        ctx.fillStyle = lerpColor('#fff1c4', '#e9c6a0', night * 0.4);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.arc(d.x, wy, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = lerpColor(room.trimColor || '#f5dda0', '#8c7ea8', night * 0.3);
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.arc(d.x, wy, 19, 0, Math.PI * 2);
+        ctx.stroke();
+        drawInteriorSparkle(ctx, d.x, wy, 6.5 + Math.sin(elapsed * 3.2) * 1.6, '#ffe28a');
+        // Золотая ручка и пульсирующая искорка.
+        ctx.fillStyle = '#ffe052';
+        ctx.beginPath();
+        ctx.arc(d.x + hw - 16, topY + 106, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        const sPulse = 7 + Math.sin(elapsed * 4.2 + d.x) * 2.2;
+        drawInteriorSparkle(ctx, d.x + hw - 16, topY + 92, sPulse, d.accent || '#fff280');
       }
-      ctx.fillStyle = '#ffe052';
-      ctx.beginPath();
-      ctx.arc(d.x + hw - 16, d.y + 18, 6, 0, Math.PI * 2);
-      ctx.fill();
-      const sPulse = 7.5 + Math.sin(elapsed * 4.2 + d.x) * 2.5;
-      drawInteriorSparkle(ctx, d.x + hw - 16, d.y + 4, sPulse, d.accent || '#fff280');
-      // Табличка с названием двери.
+      // Табличка с названием двери (над замковым камнем арки).
       if (d.label) {
         ctx.fillStyle = lerpColor(trim, '#2a2440', night * 0.3);
         ctx.strokeStyle = d.accent || '#ffe28a';
         ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.roundRect(d.x - hw - 6, d.y - doorH * 0.5 - 40, d.width + 12, 28, 10);
+        ctx.roundRect(d.x - hw - 6, topY - 64, d.width + 12, 28, 10);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#fff3c4';
         ctx.font = '700 15px "Nunito", "Segoe UI", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(d.label, d.x, d.y - doorH * 0.5 - 26);
+        ctx.fillText(d.label, d.x, topY - 50);
         ctx.textAlign = 'start';
         ctx.textBaseline = 'alphabetic';
       }
@@ -1394,9 +1925,606 @@ export class InteriorRenderer {
     ctx.restore();
   }
 
-  _drawFloorDetails(ctx, interior, floorY, bBot, night) {
+  /** Каменная лестница замка: ступени с фаской, тенью и бликом, каменное ограждение, тёмный арочный проём и табличка «Скоро». */
+  _drawCastleStairs(ctx, d, floorY, night, elapsed) {
+    const N = (col, k = 0.5) => lerpColor(col, '#3f3a56', night * k);
+    const cx = d.x;
+    const xL = cx - 62;
+    const xR = cx + 48;
+    const nSteps = 5;
+    const landW = 46;
+    const xLandL = xR - landW;
+    const stepRun = (xLandL - xL) / nSteps;
+    const rise = 20;
+    const bottomTop = floorY - 12;
+    const topTop = bottomTop - (nSteps - 1) * rise;
+    const archCx = xR - 25;
+    const outerHw = 32;
+    const openHw = 22;
+    const archBase = topTop;
+    const archSpring = archBase - 62;
+    const archApex = archBase - 150;
+    const stoneHi = N('#ddd6c6');
+    const stoneMid = N('#b6ae9d');
+    const stoneLo = N('#827c72');
+    const ink = 'rgba(44, 37, 40, 0.8)';
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    // Тень-контакт на полу.
+    const sh = ctx.createLinearGradient(0, floorY - 8, 0, floorY + 18);
+    sh.addColorStop(0, 'rgba(16, 11, 12, 0.4)');
+    sh.addColorStop(1, 'rgba(16, 11, 12, 0)');
+    ctx.fillStyle = sh;
+    ctx.beginPath();
+    ctx.ellipse(cx - 6, floorY + 4, 72, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Тёмный арочный проём на верхней площадке + каменный наличник с замковым камнем.
+    ctx.save();
+    ctx.shadowColor = 'rgba(18, 13, 28, 0.45)';
+    ctx.shadowBlur = 12;
+    ctx.shadowOffsetY = 4;
+    const og = ctx.createLinearGradient(archCx - outerHw, 0, archCx + outerHw, 0);
+    og.addColorStop(0, stoneLo);
+    og.addColorStop(0.28, stoneHi);
+    og.addColorStop(0.62, stoneMid);
+    og.addColorStop(1, N('#736e66'));
+    ctx.fillStyle = og;
+    castleArchPath(ctx, archCx - outerHw, archCx + outerHw, archSpring, archApex - 10, archBase);
+    ctx.fill();
+    ctx.restore();
+    // Швы клинчатых камней и стоек.
+    ctx.save();
+    castleArchPath(ctx, archCx - outerHw, archCx + outerHw, archSpring, archApex - 10, archBase);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(52, 46, 52, 0.5)';
+    ctx.lineWidth = 1.8;
+    const inRy2 = archSpring - (archApex + 2);
+    const outRy2 = archSpring - (archApex - 10) - 4;
+    for (let k = 1; k <= 5; k++) {
+      const a = Math.PI + (k * Math.PI) / 6;
+      ctx.beginPath();
+      ctx.moveTo(archCx + Math.cos(a) * (openHw + 1), archSpring + Math.sin(a) * inRy2);
+      ctx.lineTo(archCx + Math.cos(a) * outerHw, archSpring + Math.sin(a) * outRy2);
+      ctx.stroke();
+    }
+    for (const yy of [archSpring + 18, archSpring + 46]) {
+      if (yy < archBase - 4) {
+        ctx.beginPath();
+        ctx.moveTo(archCx - outerHw, yy);
+        ctx.lineTo(archCx - openHw - 1, yy);
+        ctx.moveTo(archCx + openHw + 1, yy);
+        ctx.lineTo(archCx + outerHw, yy);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+    // Тёмная глубина проёма.
+    const dg = ctx.createLinearGradient(0, archApex, 0, archBase);
+    dg.addColorStop(0, N('#120f1c', 0.2));
+    dg.addColorStop(1, N('#2a2338', 0.2));
+    ctx.fillStyle = dg;
+    castleArchPath(ctx, archCx - openHw, archCx + openHw, archSpring + 2, archApex + 6, archBase + 2);
+    ctx.fill();
+    // Контур внешней арки и замковый камень.
+    ctx.strokeStyle = 'rgba(44, 37, 40, 0.85)';
+    ctx.lineWidth = 2.6;
+    castleArchPath(ctx, archCx - outerHw, archCx + outerHw, archSpring, archApex - 10, archBase);
+    ctx.stroke();
+    ctx.fillStyle = N('#e2dbc9');
+    ctx.strokeStyle = 'rgba(44, 37, 40, 0.85)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(archCx - 8, archApex - 2);
+    ctx.lineTo(archCx - 11, archApex - 27);
+    ctx.lineTo(archCx + 11, archApex - 27);
+    ctx.lineTo(archCx + 8, archApex - 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 252, 240, 0.4)';
+    ctx.beginPath();
+    ctx.moveTo(archCx - 9, archApex - 24);
+    ctx.lineTo(archCx - 6.4, archApex - 4);
+    ctx.lineTo(archCx - 3.4, archApex - 4);
+    ctx.lineTo(archCx - 5, archApex - 24);
+    ctx.closePath();
+    ctx.fill();
+
+    // Ступени: снизу вверх, каждая следующая перекрывает предыдущую.
+    for (let i = 0; i < nSteps; i++) {
+      const xi = xL + i * stepRun;
+      const yi = bottomTop - i * rise;
+      const sw = xR - xi;
+      // Тень под выступом ступени.
+      ctx.fillStyle = 'rgba(18, 12, 14, 0.35)';
+      ctx.beginPath();
+      ctx.roundRect(xi + 1, yi + 19, sw - 2, 7, 3);
+      ctx.fill();
+      // Каменный блок ступени: верхняя грань светлее, передняя — темнее.
+      const sg = ctx.createLinearGradient(0, yi, 0, yi + 22);
+      sg.addColorStop(0, stoneHi);
+      sg.addColorStop(0.28, stoneMid);
+      sg.addColorStop(0.62, N('#9d9686'));
+      sg.addColorStop(1, stoneLo);
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.roundRect(xi, yi, sw, 21, [4, 4, 3, 3]);
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      // Блик на кромке ступени.
+      ctx.strokeStyle = `rgba(255, 250, 238, ${(0.55 * (1 - night * 0.4)).toFixed(3)})`;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(xi + 4, yi + 2.2);
+      ctx.lineTo(xR - 3, yi + 2.2);
+      ctx.stroke();
+      // Фаска-тень под верхней гранью.
+      ctx.strokeStyle = 'rgba(40, 32, 36, 0.32)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(xi + 3, yi + 7.4);
+      ctx.lineTo(xR - 3, yi + 7.4);
+      ctx.stroke();
+      // Швы каменной кладки на передней грани.
+      ctx.strokeStyle = 'rgba(48, 41, 46, 0.3)';
+      ctx.lineWidth = 1.2;
+      for (let j = 1; j <= 3; j++) {
+        const jx = xi + (sw * j) / 4 + (i % 2 ? 4 : -3);
+        if (jx < xi + 8 || jx > xR - 8) continue;
+        ctx.beginPath();
+        ctx.moveTo(jx, yi + 8.6);
+        ctx.lineTo(jx, yi + 19);
+        ctx.stroke();
+      }
+      // Светлая левая грань и тёмный правый торец.
+      ctx.strokeStyle = `rgba(255, 248, 232, ${(0.3 * (1 - night * 0.4)).toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(xi + 2.2, yi + 4);
+      ctx.lineTo(xi + 2.2, yi + 18.5);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(30, 22, 24, 0.35)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(xR - 1.6, yi + 8);
+      ctx.lineTo(xR - 1.6, yi + 20);
+      ctx.stroke();
+    }
+
+    // Каменное ограждение слева: ступенчатые тумбы с карнизом и золочёными шарами.
+    for (let i = 0; i < nSteps; i++) {
+      const xi = xL + i * stepRun;
+      const yi = bottomTop - i * rise;
+      const px = xi - 10 + i * 1.2;
+      const pw = 19;
+      const pTop = yi - 34;
+      const pBot = yi + 12;
+      // Тень от тумбы на ступени.
+      ctx.fillStyle = 'rgba(16, 11, 14, 0.3)';
+      ctx.beginPath();
+      ctx.roundRect(px + 2, pBot - 3, pw + 2, 6, 3);
+      ctx.fill();
+      // Тело тумбы.
+      const pg = ctx.createLinearGradient(px, 0, px + pw, 0);
+      pg.addColorStop(0, stoneHi);
+      pg.addColorStop(0.45, stoneMid);
+      pg.addColorStop(1, N('#7b756b'));
+      ctx.fillStyle = pg;
+      ctx.beginPath();
+      ctx.roundRect(px, pTop, pw, pBot - pTop, 3);
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      // Карниз-шапка тумбы со светлой кромкой.
+      ctx.fillStyle = stoneHi;
+      ctx.beginPath();
+      ctx.roundRect(px - 3.5, pTop - 7, pw + 7, 9, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = `rgba(255, 250, 238, ${(0.6 * (1 - night * 0.4)).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.roundRect(px - 2, pTop - 6, pw + 4, 2, 1);
+      ctx.fill();
+      // Резные пояски на тумбе.
+      ctx.strokeStyle = 'rgba(48, 41, 46, 0.36)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(px + 3, pTop + 14);
+      ctx.lineTo(px + pw - 3, pTop + 14);
+      ctx.moveTo(px + 3, pTop + 24);
+      ctx.lineTo(px + pw - 3, pTop + 24);
+      ctx.stroke();
+      // Золочёные шары-навершия на нижней и верхней тумбе.
+      if (i === 0 || i === nSteps - 1) {
+        const bx = px + pw * 0.5;
+        const by = pTop - 15;
+        const ball = ctx.createRadialGradient(bx - 2, by - 2.4, 1, bx, by, 7);
+        ball.addColorStop(0, N('#fff1be'));
+        ball.addColorStop(0.55, N('#d9b25f'));
+        ball.addColorStop(1, N('#6f5320'));
+        ctx.fillStyle = ball;
+        ctx.beginPath();
+        ctx.arc(bx, by, 6.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(46, 34, 14, 0.8)';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+      }
+    }
+
+    // Табличка «Скоро» на проёме (читаемая, в золотой рамке).
+    const plaqueW = 86;
+    const plaqueH = 34;
+    const plaqueTop = floorY - 198;
+    ctx.fillStyle = N('#2f2738', 0.3);
+    ctx.strokeStyle = N('#f0c75e', 0.3);
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.roundRect(archCx - plaqueW * 0.5, plaqueTop, plaqueW, plaqueH, 12);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = N('#d9b25f', 0.3);
+    for (const sx of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(archCx + sx * (plaqueW * 0.5 - 9), plaqueTop + plaqueH * 0.5, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#fff3c4';
+    ctx.font = '700 17px "Nunito", "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Скоро', archCx, plaqueTop + plaqueH * 0.5 + 1);
+    ctx.textAlign = 'start';
+    ctx.textBaseline = 'alphabetic';
+    // Тёплая искорка в проёме над площадкой.
+    const sp = 7 + Math.sin(elapsed * 3.8 + d.x) * 2.2;
+    drawInteriorSparkle(ctx, archCx, floorY - 138 + Math.sin(elapsed * 2.6 + d.x) * 2, sp, d.accent || '#ffd166');
+    ctx.restore();
+  }
+
+  /** Каменный порог двери в мягкой перспективе пола + тень у порога (вместо коврика). */
+  _drawCastleThreshold(ctx, cx, hw, floorY, night) {
+    const VX = 640;
+    const VY = floorY - 470;
+    const SPAN = floorY - VY;
+    const yFar = floorY - 2;
+    const yNear = floorY + 26;
+    const tFar = (yFar - VY) / SPAN;
+    const tNear = (yNear - VY) / SPAN;
+    const halfU = hw + 20;
+    const xFL = VX + (cx - halfU - VX) * tFar;
+    const xFR = VX + (cx + halfU - VX) * tFar;
+    const xNL = VX + (cx - halfU - VX) * tNear;
+    const xNR = VX + (cx + halfU - VX) * tNear;
+    const stoneTop = lerpColor('#c9c2b4', '#4c4660', night * 0.5);
+    const stoneBot = lerpColor('#8d877d', '#35304a', night * 0.5);
+    ctx.save();
+    // Тень под порогом.
+    const sh = ctx.createLinearGradient(0, yNear, 0, yNear + 12);
+    sh.addColorStop(0, 'rgba(18, 12, 10, 0.42)');
+    sh.addColorStop(1, 'rgba(18, 12, 10, 0)');
+    ctx.fillStyle = sh;
+    ctx.fillRect(xNL - 4, yNear, xNR - xNL + 8, 12);
+    // Ступень-плита (трапеция, стороны сходятся к точке схода пола).
+    const g = ctx.createLinearGradient(0, yFar, 0, yNear);
+    g.addColorStop(0, stoneTop);
+    g.addColorStop(0.55, lerpColor(stoneTop, stoneBot, 0.55));
+    g.addColorStop(1, stoneBot);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(xFL, yFar);
+    ctx.lineTo(xFR, yFar);
+    ctx.lineTo(xNR, yNear);
+    ctx.lineTo(xNL, yNear);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(40, 32, 34, 0.6)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    // Светлый дальний край и тёмный ближний — объём ступени.
+    ctx.strokeStyle = `rgba(255, 250, 238, ${(0.42 * (1 - night * 0.4)).toFixed(3)})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(xFL + 2, yFar + 1.5);
+    ctx.lineTo(xFR - 2, yFar + 1.5);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(30, 22, 22, 0.42)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(xNL + 2, yNear - 1.5);
+    ctx.lineTo(xNR - 2, yNear - 1.5);
+    ctx.stroke();
+    // Шов посередине ступени.
+    ctx.strokeStyle = 'rgba(50, 42, 46, 0.38)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(VX + (cx - VX) * tFar, yFar + 3);
+    ctx.lineTo(VX + (cx - VX) * tNear, yNear - 3);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** Каменная готическая арка двери: наличник, клинчатые камни, замковый камень, проём. */
+  _drawCastleStoneArch(ctx, cx, topY, baseY, hw, night) {
+    const N = (col) => lerpColor(col, '#3f3a56', night * 0.5);
+    const ox = hw + 19;
+    const oS = topY + 54;
+    const oA = topY - 22;
+    // Тень на стене вокруг арки.
+    ctx.save();
+    ctx.shadowColor = 'rgba(24, 18, 34, 0.4)';
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetY = 4;
+    castleArchPath(ctx, cx - ox, cx + ox, oS, oA, baseY - 1);
+    const sg = ctx.createLinearGradient(cx - ox, 0, cx + ox, 0);
+    sg.addColorStop(0, N('#8d867c'));
+    sg.addColorStop(0.3, N('#d3ccbd'));
+    sg.addColorStop(0.62, N('#b1a99a'));
+    sg.addColorStop(1, N('#7d776f'));
+    ctx.fillStyle = sg;
+    ctx.fill();
+    ctx.restore();
+    // Швы клинчатых камней (радиальные) и швы на стойках.
+    ctx.save();
+    castleArchPath(ctx, cx - ox, cx + ox, oS, oA, baseY - 1);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(52, 46, 52, 0.5)';
+    ctx.lineWidth = 2;
+    const inRx = hw + 2;
+    const inRy = oS - (topY + 8);
+    const outRx = ox;
+    const outRy = oS - oA - 6;
+    for (let k = 1; k <= 7; k++) {
+      const a = Math.PI + (k * Math.PI) / 8;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * inRx, oS + Math.sin(a) * inRy);
+      ctx.lineTo(cx + Math.cos(a) * outRx, oS + Math.sin(a) * outRy);
+      ctx.stroke();
+    }
+    for (const yy of [oS + 26, oS + 62, oS + 98]) {
+      if (yy < baseY - 6) {
+        ctx.beginPath();
+        ctx.moveTo(cx - ox, yy);
+        ctx.lineTo(cx - hw - 1, yy);
+        ctx.moveTo(cx + hw + 1, yy);
+        ctx.lineTo(cx + ox, yy);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+    // Проём (тёмная глубина за полотном).
+    castleArchPath(ctx, cx - hw - 1, cx + hw + 1, oS + 4, topY + 7, baseY);
+    ctx.fillStyle = N('#2a2333');
+    ctx.fill();
+    // Контур внешней арки.
+    ctx.strokeStyle = N('#3d3944');
+    ctx.lineWidth = 3;
+    castleArchPath(ctx, cx - ox, cx + ox, oS, oA, baseY - 1);
+    ctx.stroke();
+    // Замковый камень с гранью и золотой искоркой-гравировкой.
+    ctx.fillStyle = N('#dcd5c5');
+    ctx.strokeStyle = N('#3d3944');
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(cx - 11, topY + 4);
+    ctx.lineTo(cx - 15, topY - 30);
+    ctx.lineTo(cx + 15, topY - 30);
+    ctx.lineTo(cx + 11, topY + 4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,252,240,0.4)';
+    ctx.beginPath();
+    ctx.moveTo(cx - 12, topY - 26);
+    ctx.lineTo(cx - 9, topY + 1);
+    ctx.lineTo(cx - 5, topY + 1);
+    ctx.lineTo(cx - 7, topY - 26);
+    ctx.closePath();
+    ctx.fill();
+    drawInteriorSparkle(ctx, cx, topY - 13, 5, lerpColor('#f3d27a', '#8c7ea8', night * 0.4));
+  }
+
+  /** Замковая деревянная дверь: доски, волокна, кованые полосы, заклёпки, петли, кольцо, замок. */
+  _drawCastleExitDoor(ctx, d, topY, baseY, hw, night, elapsed) {
+    const cx = d.x;
+    const N = (col, k = 0.5) => lerpColor(col, '#2f2a40', night * k);
+    const x0 = cx - hw + 2;
+    const x1 = cx + hw - 2;
+    const springY = topY + 58;
+    const apexY = topY + 8;
+    const hash = (n) => {
+      let h = n | 0;
+      h = Math.imul(h ^ (h >>> 16), 0x45d9f3b);
+      h = Math.imul(h ^ (h >>> 13), 0x45d9f3b);
+      return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+    };
+    ctx.save();
+    castleArchPath(ctx, x0, x1, springY, apexY, baseY);
+    ctx.clip();
+    // 1. Доски: вертикальные, разного тёплого тона, со швами и волокнами.
+    const planks = 6;
+    const pw = (x1 - x0) / planks;
+    const wood = ['#8a5a33', '#7d502c', '#94623a', '#845530', '#8f5d36', '#7a4d2a'];
+    for (let i = 0; i < planks; i++) {
+      const px = x0 + i * pw;
+      const base = wood[i % wood.length];
+      const pg = ctx.createLinearGradient(px, 0, px + pw, 0);
+      pg.addColorStop(0, N(base, 0.42));
+      pg.addColorStop(0.35, lerpColor(N(base, 0.42), '#f2c48e', 0.16));
+      pg.addColorStop(1, N(base, 0.45));
+      ctx.fillStyle = pg;
+      ctx.fillRect(px, apexY - 4, pw + 0.5, baseY - apexY + 6);
+      const vg = ctx.createLinearGradient(0, apexY, 0, baseY);
+      vg.addColorStop(0, 'rgba(255, 226, 176, 0.16)');
+      vg.addColorStop(0.45, 'rgba(255, 226, 176, 0)');
+      vg.addColorStop(1, 'rgba(22, 12, 16, 0.34)');
+      ctx.fillStyle = vg;
+      ctx.fillRect(px, apexY - 4, pw + 0.5, baseY - apexY + 6);
+      if (i > 0) {
+        ctx.fillStyle = 'rgba(34, 20, 14, 0.72)';
+        ctx.fillRect(px - 1, apexY - 4, 2, baseY - apexY + 6);
+        ctx.fillStyle = 'rgba(255, 220, 170, 0.16)';
+        ctx.fillRect(px + 1, apexY - 4, 1, baseY - apexY + 6);
+      }
+      for (let k = 0; k < 7; k++) {
+        const gx = px + 3 + hash(i * 97 + k * 13 + 5) * (pw - 6);
+        const gy = apexY + 14 + hash(i * 57 + k * 29 + 11) * (baseY - apexY - 30);
+        const gl = 8 + hash(i * 31 + k * 17 + 3) * 16;
+        ctx.strokeStyle = k % 2 ? 'rgba(58, 34, 18, 0.30)' : 'rgba(255, 214, 158, 0.14)';
+        ctx.lineWidth = 1 + hash(i + k * 7) * 0.8;
+        ctx.beginPath();
+        ctx.moveTo(gx, gy);
+        ctx.quadraticCurveTo(gx + (hash(i * 5 + k) - 0.5) * 3, gy + gl * 0.5, gx + (hash(i * 9 + k) - 0.5) * 2, gy + gl);
+        ctx.stroke();
+      }
+      if (hash(i * 41 + 7) > 0.6) {
+        const kx = px + pw * 0.5;
+        const ky = apexY + 60 + hash(i * 23 + 9) * (baseY - apexY - 110);
+        ctx.fillStyle = 'rgba(52, 30, 16, 0.45)';
+        ctx.beginPath();
+        ctx.ellipse(kx, ky, 2.6, 4.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(40, 22, 12, 0.4)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.ellipse(kx, ky, 4.6, 7, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    // Тёплый блик сверху-слева по полотну.
+    const hl = ctx.createLinearGradient(x0, apexY, x1, baseY);
+    hl.addColorStop(0, 'rgba(255, 232, 184, 0.16)');
+    hl.addColorStop(0.45, 'rgba(255, 232, 184, 0)');
+    hl.addColorStop(1, 'rgba(20, 12, 16, 0.18)');
+    ctx.fillStyle = hl;
+    ctx.fillRect(x0, apexY - 4, x1 - x0, baseY - apexY + 6);
+
+    // 2. Кованые железные полосы с заклёпками.
+    const bandY = [topY + 48, topY + 110];
+    const iron = N('#453e38', 0.45);
+    for (const by of bandY) {
+      const bg = ctx.createLinearGradient(0, by, 0, by + 12);
+      bg.addColorStop(0, lerpColor(iron, '#cfc6b8', 0.30));
+      bg.addColorStop(0.4, iron);
+      bg.addColorStop(1, lerpColor(iron, '#120e12', 0.42));
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.roundRect(x0 - 2, by, (x1 - x0) + 4, 12, 3);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(20, 14, 12, 0.7)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      for (let r = 0; r < 6; r++) {
+        const rx = x0 + 8 + r * ((x1 - x0 - 16) / 5);
+        ctx.fillStyle = 'rgba(18, 14, 12, 0.65)';
+        ctx.beginPath();
+        ctx.arc(rx, by + 6.4, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = N('#9a9184', 0.4);
+        ctx.beginPath();
+        ctx.arc(rx, by + 6, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 246, 228, 0.55)';
+        ctx.beginPath();
+        ctx.arc(rx - 0.7, by + 5.3, 0.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // 3. Тёмные петли слева (на полосах).
+    for (const by of bandY) {
+      ctx.fillStyle = N('#2c2622', 0.4);
+      ctx.strokeStyle = 'rgba(16, 12, 10, 0.75)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(x0 - 3, by - 5, 16, 22, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(190, 180, 160, 0.35)';
+      ctx.beginPath();
+      ctx.arc(x0 + 5, by + 6, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // 4. Кольцо-ручка на накладке (левее центра).
+    const ringX = cx - 10;
+    const ringY = topY + 82;
+    ctx.fillStyle = 'rgba(16, 12, 12, 0.55)';
+    ctx.beginPath();
+    ctx.arc(ringX + 1, ringY + 2, 8.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = N('#4b433b', 0.4);
+    ctx.strokeStyle = 'rgba(20, 14, 12, 0.75)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(ringX, ringY, 8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = N('#8f8578', 0.4);
+    ctx.beginPath();
+    ctx.arc(ringX, ringY, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(18, 13, 12, 0.75)';
+    ctx.lineWidth = 5.2;
+    ctx.beginPath();
+    ctx.arc(ringX, ringY + 7, 9.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = N('#5c534a', 0.35);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(ringX, ringY + 7, 9.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 240, 214, 0.45)';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.arc(ringX, ringY + 7, 9.5, Math.PI * 1.05, Math.PI * 1.55);
+    ctx.stroke();
+    // 5. Накладка-замок с замочной скважиной (правее центра).
+    const lx = cx + 19;
+    const ly = topY + 86;
+    ctx.fillStyle = N('#443d36', 0.42);
+    ctx.strokeStyle = 'rgba(18, 13, 12, 0.75)';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(lx - 9, ly - 13, 18, 26, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 240, 214, 0.28)';
+    ctx.fillRect(lx - 6, ly - 10.5, 12, 2);
+    ctx.fillStyle = '#171218';
+    ctx.beginPath();
+    ctx.arc(lx, ly - 2, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(lx - 1.6, ly - 1);
+    ctx.lineTo(lx + 1.6, ly - 1);
+    ctx.lineTo(lx + 2.2, ly + 8);
+    ctx.lineTo(lx - 2.2, ly + 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = N('#8a8175', 0.4);
+    ctx.beginPath();
+    ctx.arc(lx, ly - 10, 1.4, 0, Math.PI * 2);
+    ctx.arc(lx, ly + 10, 1.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    // Контур полотна.
+    ctx.strokeStyle = 'rgba(28, 18, 14, 0.85)';
+    ctx.lineWidth = 3;
+    castleArchPath(ctx, x0, x1, springY, apexY, baseY);
+    ctx.stroke();
+    // Мягкая тёплая искорка-подсветка у двери.
+    const sp = 6.5 + Math.sin(elapsed * 4.2 + cx) * 2.2;
+    drawInteriorSparkle(ctx, cx + hw - 8, topY + 26, sp, d.accent || '#ffe28a');
+  }
+
+  _drawFloorDetails(ctx, interior, floorY, bBot, night, pal, viewport) {
     if (interior.castle) {
-      this._drawCastleFloor(ctx, interior, floorY, bBot, night);
+      this._drawCastleFloor(ctx, interior, floorY, bBot, night, pal, viewport);
       return;
     }
     if (interior.id === 'canterlot_palace') {
@@ -1463,7 +2591,7 @@ export class InteriorRenderer {
   _drawExitDoor(ctx, interior, night, elapsed) {
     const d = interior.exitDoor;
     const hw = d.width * 0.5;
-    const floorY = INTERIOR_Z_MIN - 14;
+    const floorY = INTERIOR_FLOOR_Y;
     ctx.save();
     // Коврик у выхода.
     ctx.fillStyle = lerpColor('#8fe060', '#386e42', night * 0.5);
@@ -1507,6 +2635,12 @@ export class InteriorRenderer {
     const { x, width: w, visual } = plat;
     ctx.save();
     ctx.lineWidth = 2.6;
+    // Мебель замка: скамья и каменный подиум в средневековом стиле (геометрия/верх на py — как раньше).
+    if (String(plat.id || '').startsWith('in_castle_')) {
+      this._drawCastlePlatform(ctx, plat, py, night);
+      ctx.restore();
+      return;
+    }
     if (visual === 'sofa_cloud') {
       ctx.fillStyle = lerpColor('#ffffff', '#8da8cc', night * 0.4);
       ctx.strokeStyle = '#7ecae8';
@@ -1593,6 +2727,751 @@ export class InteriorRenderer {
     ctx.restore();
   }
 
+  /** Мебель замка: скамья (тёмное резное дерево, каменные основания, бордовая обивка) и каменный подиум. */
+  _drawCastlePlatform(ctx, plat, py, night) {
+    const N = (col, k = 0.5) => lerpColor(col, '#2f2a40', night * k);
+    const { x, width: w, visual } = plat;
+    const ink = 'rgba(26, 18, 16, 0.85)';
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    if (visual === 'stage_bt' || String(plat.id).includes('dais')) {
+      // Каменный подиум-ступень: верхняя грань в лёгкой перспективе, резной пояс, бордовый коврик с золотым кантом.
+      const sh = ctx.createLinearGradient(0, py + 38, 0, py + 54);
+      sh.addColorStop(0, 'rgba(16, 11, 14, 0.42)');
+      sh.addColorStop(1, 'rgba(16, 11, 14, 0)');
+      ctx.fillStyle = sh;
+      ctx.beginPath();
+      ctx.roundRect(x - 4, py + 38, w + 8, 16, 6);
+      ctx.fill();
+      // Передняя грань (каменные блоки).
+      const fg = ctx.createLinearGradient(0, py + 12, 0, py + 42);
+      fg.addColorStop(0, N('#a8a090'));
+      fg.addColorStop(0.45, N('#8d867a'));
+      fg.addColorStop(1, N('#655f57'));
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.roundRect(x, py + 10, w, 32, [0, 0, 4, 4]);
+      ctx.fill();
+      // Швы кладки.
+      ctx.strokeStyle = 'rgba(44, 38, 42, 0.45)';
+      ctx.lineWidth = 1.4;
+      for (let j = 1; j < 4; j++) {
+        const jx = x + (w * j) / 4;
+        ctx.beginPath();
+        ctx.moveTo(jx, py + 14);
+        ctx.lineTo(jx, py + 40);
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.moveTo(x + 2, py + 27);
+      ctx.lineTo(x + w - 2, py + 27);
+      ctx.stroke();
+      // Верхняя грань (трапеция: дальний край уже) + блик.
+      const tg = ctx.createLinearGradient(0, py, 0, py + 13);
+      tg.addColorStop(0, N('#e0d9c9'));
+      tg.addColorStop(0.6, N('#c2baa8'));
+      tg.addColorStop(1, N('#a29b8b'));
+      ctx.fillStyle = tg;
+      ctx.beginPath();
+      ctx.moveTo(x + 9, py);
+      ctx.lineTo(x + w - 9, py);
+      ctx.lineTo(x + w + 2, py + 13);
+      ctx.lineTo(x - 2, py + 13);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(255, 250, 238, ${(0.55 * (1 - night * 0.4)).toFixed(3)})`;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(x + 11, py + 2.2);
+      ctx.lineTo(x + w - 11, py + 2.2);
+      ctx.stroke();
+      // Бордовый коврик на верхней грани с золотым кантом.
+      ctx.fillStyle = N('#6d2634', 0.5);
+      ctx.beginPath();
+      ctx.moveTo(x + w * 0.5 - 42, py + 2.4);
+      ctx.lineTo(x + w * 0.5 + 42, py + 2.4);
+      ctx.lineTo(x + w * 0.5 + 48, py + 10.4);
+      ctx.lineTo(x + w * 0.5 - 48, py + 10.4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = N('#d9b25f', 0.4);
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      // Золотые розетки-заклёпки на передней грани.
+      for (const sx of [x + 14, x + w - 14]) {
+        ctx.fillStyle = N('#d9b25f', 0.4);
+        ctx.beginPath();
+        ctx.arc(sx, py + 26, 3.4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 246, 220, 0.55)';
+        ctx.beginPath();
+        ctx.arc(sx - 1, py + 25, 1.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Центральная геральдическая бляха.
+      const mx = x + w * 0.5;
+      ctx.fillStyle = N('#d9b25f', 0.4);
+      ctx.strokeStyle = 'rgba(46, 34, 14, 0.8)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(mx, py + 15.5);
+      ctx.lineTo(mx + 7, py + 26);
+      ctx.lineTo(mx, py + 37);
+      ctx.lineTo(mx - 7, py + 26);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = N('#7a1f30', 0.4);
+      ctx.beginPath();
+      ctx.moveTo(mx, py + 19.5);
+      ctx.lineTo(mx + 3.6, py + 26);
+      ctx.lineTo(mx, py + 32.5);
+      ctx.lineTo(mx - 3.6, py + 26);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    // Скамья: тёмное резное дерево, каменные основания, бордовая подушка, кованые накладки.
+    // Тень под скамьёй.
+    const sh = ctx.createLinearGradient(0, py + 52, 0, py + 78);
+    sh.addColorStop(0, 'rgba(16, 11, 14, 0.42)');
+    sh.addColorStop(1, 'rgba(16, 11, 14, 0)');
+    ctx.fillStyle = sh;
+    ctx.beginPath();
+    ctx.roundRect(x + 4, py + 52, w - 8, 26, 10);
+    ctx.fill();
+    // Каменные основания-лапы по краям.
+    for (const fx of [x + 12, x + w - 46]) {
+      const sg = ctx.createLinearGradient(0, py + 28, 0, py + 66);
+      sg.addColorStop(0, N('#c9c2b2'));
+      sg.addColorStop(0.4, N('#9d9686'));
+      sg.addColorStop(1, N('#615c55'));
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.roundRect(fx, py + 28, 34, 38, [3, 3, 7, 7]);
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 250, 238, 0.35)';
+      ctx.beginPath();
+      ctx.roundRect(fx + 3, py + 31, 28, 3, 1.5);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(44, 38, 42, 0.4)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(fx + 3, py + 46);
+      ctx.lineTo(fx + 31, py + 46);
+      ctx.stroke();
+    }
+    // Спинка: резная деревянная рама с бордовой обивкой.
+    const backTop = py - 48;
+    const bgr = ctx.createLinearGradient(x, backTop, x, py + 4);
+    bgr.addColorStop(0, N('#6a4529'));
+    bgr.addColorStop(0.5, N('#55351f'));
+    bgr.addColorStop(1, N('#3a2213'));
+    ctx.fillStyle = bgr;
+    ctx.beginPath();
+    ctx.roundRect(x + 4, backTop, w - 8, 52, [16, 16, 4, 4]);
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+    // Верхний резной карниз с бликом.
+    ctx.fillStyle = N('#7d5431');
+    ctx.beginPath();
+    ctx.roundRect(x + 6, backTop + 2, w - 12, 8, [12, 12, 2, 2]);
+    ctx.fill();
+    ctx.strokeStyle = `rgba(255, 226, 176, ${(0.32 * (1 - night * 0.35)).toFixed(3)})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x + 16, backTop + 4);
+    ctx.lineTo(x + w - 16, backTop + 4);
+    ctx.stroke();
+    // Бордовая обивка-панель с золотой окантовкой и стёжкой.
+    const padX = x + 22;
+    const padW = w - 44;
+    const padY = backTop + 14;
+    const padH = 30;
+    const vg = ctx.createLinearGradient(0, padY, 0, padY + padH);
+    vg.addColorStop(0, N('#8a2f40'));
+    vg.addColorStop(0.55, N('#6d2233'));
+    vg.addColorStop(1, N('#45141f'));
+    ctx.fillStyle = vg;
+    ctx.beginPath();
+    ctx.roundRect(padX, padY, padW, padH, [9, 9, 3, 3]);
+    ctx.fill();
+    ctx.strokeStyle = N('#c9a45a', 0.4);
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 236, 200, 0.22)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(padX + 4, padY + 4, padW - 8, padH - 8, [7, 7, 2, 2]);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(30, 12, 16, 0.4)';
+    ctx.lineWidth = 1.2;
+    for (let dx = padX + 20; dx < padX + padW - 8; dx += 22) {
+      ctx.beginPath();
+      ctx.moveTo(dx, padY + 4);
+      ctx.lineTo(dx + 9, padY + padH * 0.5);
+      ctx.lineTo(dx, padY + padH - 4);
+      ctx.stroke();
+    }
+    // Золотая бляха-корона в центре спинки.
+    const emX = x + w * 0.5;
+    const emY = padY + padH * 0.5;
+    ctx.fillStyle = N('#d9b25f', 0.35);
+    ctx.strokeStyle = 'rgba(46, 34, 14, 0.8)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(emX - 11, emY + 5);
+    ctx.lineTo(emX - 12, emY - 6);
+    ctx.lineTo(emX - 5.5, emY - 1);
+    ctx.lineTo(emX, emY - 9);
+    ctx.lineTo(emX + 5.5, emY - 1);
+    ctx.lineTo(emX + 12, emY - 6);
+    ctx.lineTo(emX + 11, emY + 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // Кованые заклёпки на спинке по углам.
+    for (const [sx, sy] of [[x + 13, backTop + 12], [x + w - 13, backTop + 12], [x + 13, backTop + 40], [x + w - 13, backTop + 40]]) {
+      ctx.fillStyle = ink;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = N('#9a9082', 0.35);
+      ctx.beginPath();
+      ctx.arc(sx, sy - 0.4, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Сиденье: тёмные доски с резным передним поясом.
+    const seatG = ctx.createLinearGradient(0, py - 3, 0, py + 30);
+    seatG.addColorStop(0, N('#7a5233'));
+    seatG.addColorStop(0.35, N('#5e3c22'));
+    seatG.addColorStop(1, N('#33200f'));
+    ctx.fillStyle = seatG;
+    ctx.beginPath();
+    ctx.roundRect(x, py - 2, w, 32, 8);
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+    // Бордовая подушечка на сиденье (её верх на уровне py — пони стоит на ней).
+    ctx.fillStyle = N('#7a2635', 0.45);
+    ctx.beginPath();
+    ctx.roundRect(x + 8, py - 2, w - 16, 9, 4);
+    ctx.fill();
+    ctx.strokeStyle = N('#d9b25f', 0.4);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x + 11, py + 5.4);
+    ctx.lineTo(x + w - 11, py + 5.4);
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(255, 232, 190, ${(0.34 * (1 - night * 0.35)).toFixed(3)})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x + 10, py + 0.4);
+    ctx.lineTo(x + w - 10, py + 0.4);
+    ctx.stroke();
+    // Резьба на переднем поясе: ромбы.
+    ctx.strokeStyle = 'rgba(28, 16, 10, 0.55)';
+    ctx.lineWidth = 1.6;
+    for (let dx = x + 24; dx < x + w - 16; dx += 26) {
+      ctx.beginPath();
+      ctx.moveTo(dx, py + 14);
+      ctx.lineTo(dx + 6.5, py + 21);
+      ctx.lineTo(dx, py + 28);
+      ctx.lineTo(dx - 6.5, py + 21);
+      ctx.closePath();
+      ctx.stroke();
+    }
+    // Золотые гвоздики-розетки на поясе.
+    ctx.fillStyle = N('#d9b25f', 0.4);
+    for (const gx of [x + 10, x + w - 10]) {
+      ctx.beginPath();
+      ctx.arc(gx, py + 14, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Подлокотники-стойки с завитками и железными обоймами.
+    for (const sideX of [x + 1, x + w - 17]) {
+      const ag = ctx.createLinearGradient(sideX, 0, sideX + 16, 0);
+      ag.addColorStop(0, N('#74492a'));
+      ag.addColorStop(0.5, N('#56351e'));
+      ag.addColorStop(1, N('#35200f'));
+      ctx.fillStyle = ag;
+      ctx.beginPath();
+      ctx.roundRect(sideX, py - 30, 16, 54, 6);
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      // Завиток-навершие.
+      ctx.fillStyle = N('#6d4528');
+      ctx.beginPath();
+      ctx.arc(sideX + 8, py - 30, 9.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 226, 176, 0.28)';
+      ctx.beginPath();
+      ctx.arc(sideX + 6, py - 32.5, 3, 0, Math.PI * 2);
+      ctx.fill();
+      // Кованая обойма с заклёпкой.
+      ctx.fillStyle = N('#4b433b', 0.35);
+      ctx.beginPath();
+      ctx.roundRect(sideX - 1.5, py - 6, 19, 8, 2.5);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(18, 13, 12, 0.75)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = N('#9a9082', 0.35);
+      ctx.beginPath();
+      ctx.arc(sideX + 8, py - 2, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /** Королевские предметы замка в средневековом стиле: гербовый портрет, корона, фолианты, букет. Возвращает true, если предмет нарисован. */
+  _drawCastleProp(ctx, prop, pulse, elapsed, night) {
+    if (!String(prop.id || '').startsWith('castle_')) return false;
+    const N = (col, k = 0.45) => lerpColor(col, '#2f2a40', night * k);
+    const ink = 'rgba(28, 20, 18, 0.85)';
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    if (prop.kind === 'royal_portrait') {
+      // Гербовый портрет в резной деревянной раме с готическим верхом, золотым кантом и щитом-гербом.
+      const frame = () => {
+        ctx.beginPath();
+        ctx.moveTo(-44, 22);
+        ctx.lineTo(-44, -46);
+        ctx.quadraticCurveTo(-44, -74, 0, -90);
+        ctx.quadraticCurveTo(44, -74, 44, -46);
+        ctx.lineTo(44, 22);
+        ctx.closePath();
+      };
+      ctx.save();
+      ctx.shadowColor = 'rgba(18, 13, 26, 0.45)';
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 4;
+      const fg = ctx.createLinearGradient(-44, -90, 44, 22);
+      fg.addColorStop(0, N('#6b4526'));
+      fg.addColorStop(0.5, N('#4c2e18'));
+      fg.addColorStop(1, N('#2e1a0d'));
+      ctx.fillStyle = fg;
+      frame();
+      ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 3;
+      frame();
+      ctx.stroke();
+      const inner = () => {
+        ctx.beginPath();
+        ctx.moveTo(-33, 13);
+        ctx.lineTo(-33, -44);
+        ctx.quadraticCurveTo(-33, -64, 0, -77);
+        ctx.quadraticCurveTo(33, -64, 33, -44);
+        ctx.lineTo(33, 13);
+        ctx.closePath();
+      };
+      ctx.save();
+      inner();
+      ctx.clip();
+      const cg = ctx.createLinearGradient(0, -78, 0, 14);
+      cg.addColorStop(0, N('#cdb88c'));
+      cg.addColorStop(0.55, N('#a8906a'));
+      cg.addColorStop(1, N('#7c6848'));
+      ctx.fillStyle = cg;
+      ctx.fillRect(-36, -82, 72, 100);
+      const lig = ctx.createRadialGradient(-14, -40, 4, -14, -40, 70);
+      lig.addColorStop(0, 'rgba(255, 244, 214, 0.3)');
+      lig.addColorStop(1, 'rgba(255, 244, 214, 0)');
+      ctx.fillStyle = lig;
+      ctx.fillRect(-36, -82, 72, 100);
+      for (const [bx, by, col, mane] of [[-13, -22, '#8a2f40', '#4f1a24'], [15, -20, '#3f5580', '#243553']]) {
+        ctx.fillStyle = N(col, 0.4);
+        ctx.beginPath();
+        ctx.ellipse(bx, by + 8, 17, 21, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = N(mane, 0.4);
+        ctx.beginPath();
+        ctx.ellipse(bx - 2, by - 10, 14, 12, -0.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = N('#e6cf9a', 0.4);
+        ctx.beginPath();
+        ctx.ellipse(bx + 2, by + 4, 9.5, 11.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = N('#e8c05a', 0.35);
+        ctx.beginPath();
+        ctx.moveTo(bx - 7, by - 9);
+        ctx.lineTo(bx - 8, by - 16);
+        ctx.lineTo(bx - 3.5, by - 12.5);
+        ctx.lineTo(bx, by - 18);
+        ctx.lineTo(bx + 3.5, by - 12.5);
+        ctx.lineTo(bx + 8, by - 16);
+        ctx.lineTo(bx + 7, by - 9);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+      ctx.strokeStyle = N('#c9a45a', 0.35);
+      ctx.lineWidth = 3;
+      inner();
+      ctx.stroke();
+      // Герб-щит на макушке рамы.
+      ctx.fillStyle = N('#e0b955', 0.35);
+      ctx.strokeStyle = 'rgba(46, 34, 14, 0.85)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(0, -96);
+      ctx.lineTo(10, -86);
+      ctx.lineTo(10, -76);
+      ctx.lineTo(0, -68);
+      ctx.lineTo(-10, -76);
+      ctx.lineTo(-10, -86);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = N('#7a1f30', 0.35);
+      ctx.beginPath();
+      ctx.moveTo(0, -91);
+      ctx.lineTo(5, -85);
+      ctx.lineTo(5, -78);
+      ctx.lineTo(0, -73);
+      ctx.lineTo(-5, -78);
+      ctx.lineTo(-5, -85);
+      ctx.closePath();
+      ctx.fill();
+      drawInteriorSparkle(ctx, 33, -66 + Math.sin(elapsed * 3) * 2, 6, '#ffe9a8');
+      return true;
+    }
+
+    if (prop.kind === 'royal_crown') {
+      // Королевская корона: золотой обруч с самоцветами, бордовая бархатная шапка, пять зубцов с шарами.
+      const capG = ctx.createLinearGradient(0, -58, 0, -12);
+      capG.addColorStop(0, N('#9a2c40'));
+      capG.addColorStop(1, N('#5c1725'));
+      ctx.fillStyle = capG;
+      ctx.beginPath();
+      ctx.moveTo(-28, -12);
+      ctx.quadraticCurveTo(-32, -44, 0, -60);
+      ctx.quadraticCurveTo(32, -44, 28, -12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(34, 16, 18, 0.8)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 190, 190, 0.22)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-18, -20);
+      ctx.quadraticCurveTo(-16, -42, -2, -53);
+      ctx.stroke();
+      // Зубцы короны (5 пиков) с золотыми шарами.
+      const peaks = [[-29, -44], [-15, -62], [0, -78], [15, -62], [29, -44]];
+      ctx.fillStyle = N('#e2b955', 0.35);
+      ctx.strokeStyle = 'rgba(46, 32, 12, 0.88)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-32, -12);
+      ctx.lineTo(peaks[0][0], peaks[0][1]);
+      ctx.lineTo(-22, -18);
+      ctx.lineTo(peaks[1][0], peaks[1][1]);
+      ctx.lineTo(-7.5, -18);
+      ctx.lineTo(peaks[2][0], peaks[2][1]);
+      ctx.lineTo(7.5, -18);
+      ctx.lineTo(peaks[3][0], peaks[3][1]);
+      ctx.lineTo(22, -18);
+      ctx.lineTo(peaks[4][0], peaks[4][1]);
+      ctx.lineTo(32, -12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 246, 214, 0.5)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-29, -15);
+      ctx.lineTo(-28, -40);
+      ctx.moveTo(-15, -20);
+      ctx.lineTo(-14, -57);
+      ctx.moveTo(0, -21);
+      ctx.lineTo(0, -72);
+      ctx.stroke();
+      for (const [px, py2] of peaks) {
+        ctx.fillStyle = N('#f3d27c', 0.35);
+        ctx.beginPath();
+        ctx.arc(px, py2 - 2, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(46, 32, 12, 0.88)';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+      }
+      // Обруч.
+      const band = ctx.createLinearGradient(0, -16, 0, 14);
+      band.addColorStop(0, N('#f3d27c'));
+      band.addColorStop(0.45, N('#d4a84a'));
+      band.addColorStop(1, N('#8b6424'));
+      ctx.fillStyle = band;
+      ctx.beginPath();
+      ctx.roundRect(-33, -16, 66, 31, 8);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(46, 32, 12, 0.88)';
+      ctx.lineWidth = 2.8;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 250, 226, 0.45)';
+      ctx.beginPath();
+      ctx.roundRect(-29, -13, 58, 3.4, 1.7);
+      ctx.fill();
+      // Самоцветы на обруче: рубин, сапфир, изумруд в золотых кастах.
+      for (const [gx, col] of [[-18, '#b9243a'], [0, '#2f5fa8'], [18, '#2f7a4a']]) {
+        ctx.fillStyle = N('#f7e2a0', 0.3);
+        ctx.beginPath();
+        ctx.ellipse(gx, 0, 6.8, 8.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(46, 32, 12, 0.85)';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.fillStyle = N(col, 0.3);
+        ctx.beginPath();
+        ctx.ellipse(gx, 0, 4.4, 5.6, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+        ctx.beginPath();
+        ctx.ellipse(gx - 1.5, -2, 1.3, 1.9, -0.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      drawInteriorSparkle(ctx, 0, -88 + Math.sin(elapsed * 4) * 3, 7, '#fff5ae');
+      return true;
+    }
+
+    if (prop.kind === 'magic_books') {
+      // Стопка старинных фолиантов: кожаные переплёты, золотое тиснение, застёжки, закладка.
+      const tome = (bx, by, bw, bh, cover, tilt = 0, hasClasp = true) => {
+        ctx.save();
+        ctx.translate(bx + bw * 0.5, by + bh * 0.5);
+        if (tilt) ctx.rotate(tilt);
+        ctx.translate(-bw * 0.5, -bh * 0.5);
+        // Страничный блок справа.
+        ctx.fillStyle = N('#e6d6ae', 0.4);
+        ctx.beginPath();
+        ctx.roundRect(bw - 9, 2, 10, bh - 4, [0, 3, 3, 0]);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(70, 52, 30, 0.45)';
+        ctx.lineWidth = 1;
+        for (let yy = 3; yy < bh - 3; yy += 2.6) {
+          ctx.beginPath();
+          ctx.moveTo(bw - 8, yy);
+          ctx.lineTo(bw + 0.4, yy);
+          ctx.stroke();
+        }
+        // Обложка.
+        const cg = ctx.createLinearGradient(0, 0, 0, bh);
+        cg.addColorStop(0, N(cover, 0.35));
+        cg.addColorStop(0.5, N(cover, 0.45));
+        cg.addColorStop(1, lerpColor(N(cover, 0.5), '#140b0c', 0.35));
+        ctx.fillStyle = cg;
+        ctx.beginPath();
+        ctx.roundRect(0, 0, bw - 7, bh, [3, 2, 2, 3]);
+        ctx.fill();
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        // Корешок с золотыми полосками.
+        ctx.fillStyle = lerpColor(N(cover, 0.4), '#120a0a', 0.3);
+        ctx.beginPath();
+        ctx.roundRect(0, 0, 9, bh, [3, 0, 0, 3]);
+        ctx.fill();
+        ctx.strokeStyle = N('#d9b25f', 0.35);
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(1.6, 4.6);
+        ctx.lineTo(7.4, 4.6);
+        ctx.moveTo(1.6, bh - 4.6);
+        ctx.lineTo(7.4, bh - 4.6);
+        ctx.stroke();
+        // Золотое тиснение на крышке.
+        ctx.strokeStyle = N('#d9b25f', 0.4);
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(15, 3.2, bw - 27, bh - 6.4);
+        ctx.fillStyle = N('#e2bd63', 0.35);
+        ctx.beginPath();
+        ctx.moveTo(bw * 0.5 - 2, bh * 0.5 - 4.6);
+        ctx.lineTo(bw * 0.5 + 4.2, bh * 0.5);
+        ctx.lineTo(bw * 0.5 - 2, bh * 0.5 + 4.6);
+        ctx.lineTo(bw * 0.5 - 8.2, bh * 0.5);
+        ctx.closePath();
+        ctx.fill();
+        // Кованая застёжка.
+        if (hasClasp) {
+          ctx.fillStyle = N('#9a9082', 0.35);
+          ctx.strokeStyle = 'rgba(20, 14, 12, 0.8)';
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.roundRect(bw - 14, bh * 0.5 - 3.4, 12, 6.8, 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+        ctx.restore();
+      };
+      tome(-26, 10, 54, 17, '#6d2634', 0, true);
+      tome(-23, -6, 51, 16, '#2f4a35', 0.02, false);
+      tome(-18, -22, 43, 15, '#3a2c4e', -0.06, true);
+      // Алая закладка-лента.
+      ctx.fillStyle = N('#a62a38', 0.35);
+      ctx.beginPath();
+      ctx.moveTo(8, -8);
+      ctx.lineTo(13, -8);
+      ctx.lineTo(12, 20);
+      ctx.lineTo(10, 16);
+      ctx.lineTo(8, 21);
+      ctx.closePath();
+      ctx.fill();
+      drawInteriorSparkle(ctx, 0, -38 + Math.sin(elapsed * 4) * 3, 9, '#ffe08a');
+      return true;
+    }
+
+    if (prop.kind === 'royal_bouquet') {
+      // Бронзовая ваза с золотым поясом и букет из бордовых, алых и кремовых роз.
+      // Тень у основания.
+      ctx.fillStyle = 'rgba(16, 11, 14, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(0, 42, 26, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Стебли и листья.
+      ctx.strokeStyle = N('#3f6b3f', 0.4);
+      ctx.lineWidth = 4;
+      for (const [ex, ey] of [[-16, -54], [0, -70], [16, -56], [-6, -44], [9, -42]]) {
+        ctx.beginPath();
+        ctx.moveTo(0, -8);
+        ctx.quadraticCurveTo(ex * 0.4, -26, ex, ey);
+        ctx.stroke();
+      }
+      ctx.fillStyle = N('#4a7a45', 0.4);
+      for (const [lx, ly, rot] of [[-17, -30, -0.7], [17, -32, 0.7], [-9, -20, -0.9], [11, -18, 0.9]]) {
+        ctx.beginPath();
+        ctx.ellipse(lx, ly, 10, 4.4, rot, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(24, 36, 22, 0.5)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+      // Ваза: тёмная бронза с золотым поясом.
+      const vase = () => {
+        ctx.beginPath();
+        ctx.moveTo(-14, -12);
+        ctx.lineTo(14, -12);
+        ctx.quadraticCurveTo(16, -6, 26, -2);
+        ctx.quadraticCurveTo(30, 22, 14, 38);
+        ctx.quadraticCurveTo(0, 44, -14, 38);
+        ctx.quadraticCurveTo(-30, 22, -26, -2);
+        ctx.quadraticCurveTo(-16, -6, -14, -12);
+        ctx.closePath();
+      };
+      const vg = ctx.createLinearGradient(-28, 0, 28, 0);
+      vg.addColorStop(0, N('#8d7a5f'));
+      vg.addColorStop(0.35, N('#6a5843'));
+      vg.addColorStop(0.7, N('#4a3c2d'));
+      vg.addColorStop(1, N('#2f251b'));
+      ctx.fillStyle = vg;
+      vase();
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+      // Боковой блик вазы.
+      ctx.strokeStyle = `rgba(255, 238, 204, ${(0.32 * (1 - night * 0.35)).toFixed(3)})`;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-19, 4);
+      ctx.quadraticCurveTo(-22, 18, -13, 32);
+      ctx.stroke();
+      // Золотой пояс с заклёпками.
+      ctx.fillStyle = N('#d9b25f', 0.35);
+      ctx.beginPath();
+      ctx.roundRect(-25, 6, 50, 7, 3);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(46, 32, 12, 0.8)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 246, 220, 0.4)';
+      ctx.beginPath();
+      ctx.roundRect(-22, 7.4, 44, 1.8, 0.9);
+      ctx.fill();
+      for (const gx of [-16, 0, 16]) {
+        ctx.fillStyle = N('#7a1f30', 0.35);
+        ctx.beginPath();
+        ctx.arc(gx, 9.6, 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Горлышко с золотым ободком.
+      ctx.fillStyle = N('#5a4a38');
+      ctx.beginPath();
+      ctx.roundRect(-17, -14, 34, 8, 3);
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      ctx.fillStyle = N('#e2bd63', 0.35);
+      ctx.beginPath();
+      ctx.roundRect(-18, -15, 36, 4.4, 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(46, 32, 12, 0.8)';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      // Розы: бордовые, алые, кремовые.
+      const rose = (fx, fy, r, outer, mid, inner) => {
+        ctx.fillStyle = N(outer, 0.4);
+        for (let k = 0; k < 6; k++) {
+          const a = (k * Math.PI) / 3 + fx * 0.05;
+          ctx.beginPath();
+          ctx.arc(fx + Math.cos(a) * r * 0.62, fy + Math.sin(a) * r * 0.62, r * 0.62, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.strokeStyle = 'rgba(30, 12, 16, 0.45)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(fx, fy, r * 1.16, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = N(mid, 0.4);
+        ctx.beginPath();
+        ctx.arc(fx, fy, r * 0.66, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = N(inner, 0.35);
+        ctx.beginPath();
+        ctx.arc(fx - r * 0.1, fy - r * 0.1, r * 0.36, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 240, 214, 0.35)';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.arc(fx, fy, r * 0.5, Math.PI * 0.9, Math.PI * 1.6);
+        ctx.stroke();
+      };
+      rose(-16, -56, 11, '#7a1f30', '#a8303f', '#c85a5e');
+      rose(16, -58, 11, '#8a2434', '#b23a48', '#d06a68');
+      rose(0, -72, 12, '#c9b98f', '#e6d9b8', '#f7efd8');
+      rose(-5, -43, 9, '#6d2634', '#98303e', '#c2565a');
+      rose(10, -43, 9, '#c9b98f', '#e2d3ae', '#f5ebd0');
+      // Золотые ягодки-бусины.
+      ctx.fillStyle = N('#e2bd63', 0.35);
+      for (const [bx, by] of [[-2, -58], [7, -66], [-10, -68]]) {
+        ctx.beginPath();
+        ctx.arc(bx, by, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return true;
+    }
+    return false;
+  }
+
   _drawProp(ctx, prop, pulse, elapsed, night, ceilY = 128) {
     const hop = pulse > 0 ? Math.sin(pulse * Math.PI) * 16 : 0;
     const sc = 1 + Math.sin(pulse * Math.PI) * 0.14;
@@ -1600,6 +3479,11 @@ export class InteriorRenderer {
     ctx.translate(prop.x, prop.y - hop);
     ctx.scale(sc, sc);
     ctx.lineWidth = 2.4;
+    // Предметы замка — своя средневековая отрисовка.
+    if (this._drawCastleProp(ctx, prop, pulse, elapsed, night)) {
+      ctx.restore();
+      return;
+    }
 
     if (prop.kind === 'royal_bed') {
       // Shared canopy bed in blush velvet, pearl pillows, gold finials and a heart quilt.

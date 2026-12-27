@@ -2,9 +2,9 @@ import {
   GROUND_Z_MAX,
   GROUND_Z_MIN,
   INTERIOR_MARGIN,
+  INTERIOR_FLOOR_Y,
   INTERIOR_MAX_ALT,
   INTERIOR_Z_MAX,
-  INTERIOR_Z_MIN,
   PONY_STATE,
   STAR_GOAL,
   WORLD_LEFT_MARGIN,
@@ -15,7 +15,7 @@ import { PONY_DEFINITIONS } from './config/ponies.js';
 import { NPC_DEFINITIONS } from './config/npcs.js';
 import { APPLE_TREES, OUTDOOR_DOORS, PLATFORMS, WISHING_WELL, WORLD_PROPS } from './config/world.js';
 import { INTERIORS } from './config/interiors.js';
-import { CASTLE_ROOMS, CASTLE_TOWER } from './config/castle.js';
+import { CASTLE_ROOMS, CASTLE_TOWER, CASTLE_FLOOR_Y } from './config/castle.js';
 import { EventBus } from './core/EventBus.js';
 import { Viewport } from './core/Viewport.js?v=pony-5-42-full-res';
 import { Camera } from './core/Camera.js?v=camera-pan-2';
@@ -238,7 +238,8 @@ function bootstrap() {
     return {
       minX: INTERIOR_MARGIN,
       maxX: room.width - INTERIOR_MARGIN,
-      minZ: INTERIOR_Z_MIN,
+      // Предел ходьбы вглубь привязан к линии пола комнаты (фиксированные мировые константы).
+      minZ: CASTLE_ROOMS[loc] ? CASTLE_FLOOR_Y + 14 : INTERIOR_FLOOR_Y + 14,
       maxZ: INTERIOR_Z_MAX,
       maxAlt: INTERIOR_MAX_ALT,
       floorSurface: 'wood',

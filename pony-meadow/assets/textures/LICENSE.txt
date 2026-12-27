@@ -1,0 +1,40 @@
+Castle interior textures (CC0)
+
+Wall (castle_wall.png):
+- Source: OpenGameArt.org — "Ancient Civ. in the Jungle - 200+ Seamless textures" by DevEarley
+- Page: https://opengameart.org/content/ancient-civ-in-the-jungle-200-seamless-textures
+- File: fm_ml-stone-tile-no-gap.png
+- URL: https://opengameart.org/sites/default/files/oga-textures/182757/fm_ml-stone-tile-no-gap.png
+- Size: 128x128, 29.2 KB
+- Used on: castle walls
+- License: CC0 (Creative Commons Zero) — https://creativecommons.org/publicdomain/zero/1.0/
+
+Floor (castle floor in the game) — procedural, drawn in code:
+- Generated at runtime in src/render/CastleTextures.js (makeProceduralFloorTile, canvas 256x256)
+- No external PNG or base64 in the offline bundle
+- Style: hand-painted warm stone slabs (4x4 slabs, 64px each, running bond), bevels, joints, highlights
+- License: original code of this project
+
+Floor reserve asset (castle_floor.png) — NOT imported into the offline bundle:
+- Source: OpenGameArt.org — "Handpainted Stone Tiles" (OpenGameArt content 147063)
+- Page: https://opengameart.org/content/handpainted-stone-tiles
+- File: tiles.png
+- URL: https://opengameart.org/sites/default/files/oga-textures/147063/tiles.png
+- Original size: 512x512; resized to 256x256 (no visual edits)
+- Size: 256x256, 101.4 KB
+- Used on: reserve asset only (not bundled); old working castle floor
+- License: CC0 (Creative Commons Zero) — https://creativecommons.org/publicdomain/zero/1.0/
+
+Removed floor candidates (not in assets/textures/, not in the bundle):
+- "Stone tiles" by Pavel Kutejnikov (OpenGameArt "stone-tiles-0", tiles_0.7z) — 512x512, 367.6 KB
+- "Handpainted Stone Tile Textures" by PamNawi (textureStone_0.png) — 512x512, 323.4 KB
+- "Ancient Civ. at_stone.png" by DevEarley — 128x128, 4.3 KB
+
+Carpet:
+- carpet_pattern.png
+  Source: Kenney — "Pattern Pack" (CC0)
+  Origin page: https://kenney.nl/assets/pattern-pack
+  File: PNG/Retina/pattern34.png (original 512x512, resized to 256x256)
+  License: CC0 (Creative Commons Zero) — https://creativecommons.org/publicdomain/zero/1.0/
+
+All assets are free for personal and commercial use. No attribution required.
