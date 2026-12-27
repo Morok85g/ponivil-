@@ -51,3 +51,9 @@
 | Документ | Что это | Статус | Связанные |
 |---|---|---|---|
 | pony-meadow/docs/REFACTOR_PLAN.md | распил god-модулей по этапам | план | BACKLOG, ARCHITECTURE |
+
+## Замок
+| Документ | Что это | Статус | Связанные |
+|---|---|---|---|
+| pony-meadow/docs/CASTLE_DECOR_PLAN.md | план Этапа 2 замка (отделка) | план | CASTLE_DECOR_2B_PLAN, BACKLOG |
+| pony-meadow/docs/CASTLE_DECOR_2B_PLAN.md | механика «зона → карточки → цвет» | план | CASTLE_DECOR_PLAN, CACHES |
