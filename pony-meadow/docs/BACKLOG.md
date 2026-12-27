@@ -76,3 +76,5 @@
 - Распил god-модулей — план в `docs/REFACTOR_PLAN.md`, выполнять на Powerful по этапам. P2, L.
 
 - Этап 2b замка — план готов в `docs/CASTLE_DECOR_2B_PLAN.md`, реализация на Powerful по этапам. P2, L.
+
+- Иконки профессий — план в `docs/UNIFORM_ICONS_PLAN.md`, реализация на Powerful. P2, M.

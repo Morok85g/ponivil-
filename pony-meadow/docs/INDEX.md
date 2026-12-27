@@ -57,3 +57,8 @@
 |---|---|---|---|
 | pony-meadow/docs/CASTLE_DECOR_PLAN.md | план Этапа 2 замка (отделка) | план | CASTLE_DECOR_2B_PLAN, BACKLOG |
 | pony-meadow/docs/CASTLE_DECOR_2B_PLAN.md | механика «зона → карточки → цвет» | план | CASTLE_DECOR_PLAN, CACHES |
+
+## Одевалка
+| Документ | Что это | Статус | Связанные |
+|---|---|---|---|
+| pony-meadow/docs/UNIFORM_ICONS_PLAN.md | SVG-иконки профессий вместо эмодзи | план | BACKLOG, REFACTOR_PLAN |
