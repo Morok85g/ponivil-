@@ -1,0 +1,48 @@
+# Индекс документации — Понивилль
+
+Пути относительно корня репозитория. Только документация; код не меняется без отдельной команды.
+
+## Как читать
+1. GAME_VISION.md (идея/цели) → INDEX.md → профильный план → ARCHITECTURE.md и CACHES.md (факты кода).
+2. Каждый план — только план; код не меняется без отдельной команды.
+3. Новые модули — в IIFE; аудиты и проверки перед коммитом — README.md (разделы «Сборка и область видимости модулей», «Скрипты-аудиты», «Проверка перед коммитом»).
+
+## Мастер-план / видение
+| Документ | Что это | Статус | Связанные |
+|---|---|---|---|
+| pony-meadow/docs/GAME_VISION.md | мастер-список целей и хотелок | мастер-план | INDEX, планы |
+| pony-meadow/docs/QUALITY_REFERENCES.md | ориентиры качества (мини-игры, модели) | справочник | GAME_VISION |
+
+## Планы фич
+| Документ | Что это | Статус | Связанные |
+|---|---|---|---|
+| pony-meadow/docs/CASTLE_DECOR_PLAN.md | Этап 2 замка: смена отделки по зонам | план | ARCHITECTURE, CACHES, BACKLOG |
+| pony-meadow/docs/BEACH_SEA_PLAN.md | локация пляж и море | план | ARCHITECTURE, CACHES, BACKLOG |
+| pony-meadow/docs/MUD_PUDDLE_PLAN.md | грязевая лужа + водопад + озерцо | план | ARCHITECTURE, CACHES, BACKLOG |
+| pony-meadow/docs/WEATHER_SEASONS_PLAN.md | погода/сезоны/ветер/меню действий | план | WEATHER_ACTIONS_ROADMAP, TREES_GRASS_SEASONS, CACHES |
+| pony-meadow/docs/WEATHER_ACTIONS_ROADMAP.md | меню действий/погода/сезоны/ветер — дорожная карта | план | WEATHER_SEASONS_PLAN |
+| pony-meadow/docs/TREES_GRASS_SEASONS.md | деревья/трава/сезоны/ветер — концепция и план | план | WEATHER_SEASONS_PLAN |
+| pony-meadow/docs/FIREWORKS_ROADMAP.md | салюты: типы, пул, UI, комбинации | план | GAME_VISION, CACHES |
+| pony-meadow/docs/MINIGAME_ISKRA_COLORS.md | мини-игра Искорки «мастерская красок» | план | GAME_VISION |
+
+## Карты / факты
+| Документ | Что это | Статус | Связанные |
+|---|---|---|---|
+| pony-meadow/docs/ARCHITECTURE.md | локации, геометрия, переходы, чек-лист | карта | CACHES, README |
+| docs/CACHES.md | карта offscreen/логических кэшей | карта | ARCHITECTURE |
+
+## Бэклог и техдолг
+| Документ | Что это | Статус | Связанные |
+|---|---|---|---|
+| pony-meadow/docs/BACKLOG.md | будущие фичи и техдолг аудитов | бэклог | CASTLE_DECOR_PLAN, планы локаций |
+
+## Аудиты / скрипты
+| Документ/скрипт | Что это | Статус | Связанные |
+|---|---|---|---|
+| pony-meadow/README.md | запуск, сборка, IIFE, аудиты, проверка перед коммитом | аудит | ARCHITECTURE |
+| pony-meadow/scripts/check-globals.mjs | дубли верхнеуровневых имён в IIFE | аудит | README |
+| pony-meadow/scripts/check-emoji.mjs | Unicode-эмодзи в src/ | аудит | README |
+| pony-meadow/scripts/find-geometry-literals.mjs | магические числа геометрии | аудит | README |
+| pony-meadow/scripts/check-todos.mjs | TODO/FIXME/console./закомментированный код | аудит | README |
+| pony-meadow/scripts/find-dead-exports.mjs | неиспользуемые экспорты (кандидаты) | аудит | README |
+| pony-meadow/scripts/run-audits.mjs | общая сводка аудитов | аудит | README |
