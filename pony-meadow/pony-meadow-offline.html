@@ -26082,14 +26082,14 @@ const FBX_UI = {
 
 /** Разные весёлые надписи для фото-режима салона: [крупный заголовок, подпись]. */
 const FBX_PHOTO_PHRASES = [
-  ['Ты настоящая красавица!', 'Флаттершай в восторге ✨'],
-  ['Какая красота!', 'Глаз не отвести 💖'],
-  ['Просто королева!', 'Тебе очень идёт 👑'],
-  ['Волшебный образ!', 'Флаттершай рада за тебя 🦋'],
-  ['Неотразимо!', 'Макияж и ноготки — супер 💅'],
-  ['Ты сияешь!', 'Настоящая звёздочка 🌟'],
-  ['Ах, как мило!', 'Улыбка — твоё украшение 😊'],
-  ['Ты чудо!', 'Флаттершай в восторге 🦋'],
+  ['Ты настоящая красавица!', 'Флаттершай в восторге!'],
+  ['Какая красота!', 'Глаз не отвести!'],
+  ['Просто королева!', 'Тебе очень идёт!'],
+  ['Волшебный образ!', 'Флаттершай рада за тебя!'],
+  ['Неотразимо!', 'Макияж и ноготки — супер!'],
+  ['Ты сияешь!', 'Настоящая звёздочка!'],
+  ['Ах, как мило!', 'Улыбка — твоё украшение!'],
+  ['Ты чудо!', 'Флаттершай в восторге!'],
 ];
 
 const fbxIcon = (id) => `<svg viewBox="0 0 48 48" aria-hidden="true">${FBX_ICON[id] || ''}</svg>`;
@@ -26160,7 +26160,7 @@ class FluttershyBeautyGame {
     this._setPhoto(false);
     this.render();
     window.addEventListener('keydown', this._key);
-    this._hint('Привет! Я Флаттершай 🦋 Выбери инструмент слева, а стиль и цвет — в панели.', 4200);
+    this._hint('Привет! Я Флаттершай. Выбери инструмент слева, а стиль и цвет — в панели.', 4200);
   }
 
   close() {
@@ -26221,7 +26221,7 @@ class FluttershyBeautyGame {
       </div>
       <div class="fbx-photo">
         <div class="fbx-confetti"></div>
-        <div class="fbx-banner"><b>Ты настоящая красавица!</b><span>Флаттершай в восторге ✨</span></div>
+        <div class="fbx-banner"><b>Ты настоящая красавица!</b><span>Флаттершай в восторге!</span></div>
         <div class="fbx-photo-tools">
           <button class="fbx-photo-btn" data-action="photo-next" aria-label="Другая надпись" title="Другая надпись">${fbxUi('dice')}<span>Другая надпись</span></button>
           <button class="fbx-photo-btn" data-action="photo-clean" aria-label="Скрыть надпись" title="Скрыть надпись">${fbxUi('eyeoff')}<span>Без надписи</span></button>
@@ -26441,7 +26441,7 @@ class FluttershyBeautyGame {
       this.render();
       this._snd('playMagic', 820);
       this._burstModel(this.mode === 'makeup' ? [240, 280] : [240, 200], '#f7a8cb', 26);
-      this._toast('Сюрприз! 🎲');
+      this._toast('Сюрприз!');
       return;
     }
     if (a === 'reset') {
@@ -26452,7 +26452,7 @@ class FluttershyBeautyGame {
       this.state = next;
       this.render();
       this._snd('playPop', 380);
-      this._toast(this.mode === 'makeup' ? 'Макияж смыт 🫧' : 'Ноготки очищены 🫧');
+      this._toast(this.mode === 'makeup' ? 'Макияж смыт' : 'Ноготки очищены');
     }
   }
 
@@ -26462,7 +26462,7 @@ class FluttershyBeautyGame {
     this.cat = FBX_CATS[m][0];
     this._snd('playTap', m === 'makeup' ? 700 : 820);
     this.render();
-    this._hint(m === 'makeup' ? 'Займёмся макияжем! 💄' : 'Время маникюра! Покажи свои ноготки 💅', 2200);
+    this._hint(m === 'makeup' ? 'Займёмся макияжем!' : 'Время маникюра! Покажи свои ноготки', 2200);
   }
 
   _setCat(cat) {
