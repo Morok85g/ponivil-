@@ -47,3 +47,7 @@
 | pony-meadow/scripts/find-dead-exports.mjs | неиспользуемые экспорты (кандидаты) | аудит | README |
 | pony-meadow/scripts/minify-bundle.mjs | минификация выходного бандла (JS/CSS), флаг MINIFY=0 | сборка | README |
 | pony-meadow/scripts/run-audits.mjs | общая сводка аудитов | аудит | README |
+## Рефакторинг
+| Документ | Что это | Статус | Связанные |
+|---|---|---|---|
+| pony-meadow/docs/REFACTOR_PLAN.md | распил god-модулей по этапам | план | BACKLOG, ARCHITECTURE |
