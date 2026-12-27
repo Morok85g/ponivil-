@@ -3,6 +3,7 @@
  */
 
 const _hexCache = new Map();
+const HEX_CACHE_LIMIT = 256;
 
 /** Разбирает #rrggbb в [r, g, b]. */
 export function hexToRgb(hex) {
@@ -11,6 +12,10 @@ export function hexToRgb(hex) {
   const clean = hex.replace('#', '');
   const n = parseInt(clean, 16);
   cached = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  if (_hexCache.size >= HEX_CACHE_LIMIT) {
+    const oldest = _hexCache.keys().next().value;
+    if (oldest !== undefined) _hexCache.delete(oldest);
+  }
   _hexCache.set(hex, cached);
   return cached;
 }

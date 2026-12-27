@@ -668,7 +668,10 @@ export class InteriorRenderer {
     c.lineCap = 'round';
     this._drawCastleWindowStatic(c, wx, nb / 20);
     const entry = { canvas, x: ox0, y: oy0, w: R.w, h: R.h };
-    if (this._castleWinCache.size >= 16) this._castleWinCache.clear();
+    if (this._castleWinCache.size >= 16) {
+      const oldest = this._castleWinCache.keys().next().value;
+      if (oldest !== undefined) this._castleWinCache.delete(oldest);
+    }
     this._castleWinCache.set(key, entry);
     return entry;
   }

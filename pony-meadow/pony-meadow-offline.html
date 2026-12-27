@@ -7102,6 +7102,7 @@ break;
 
 
 const _hexCache = new Map();
+const HEX_CACHE_LIMIT = 256;
  
 function hexToRgb(hex) {
 let cached = _hexCache.get(hex);
@@ -7109,6 +7110,10 @@ if (cached) return cached;
 const clean = hex.replace('#', '');
 const n = parseInt(clean, 16);
 cached = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+if (_hexCache.size >= HEX_CACHE_LIMIT) {
+const oldest = _hexCache.keys().next().value;
+if (oldest !== undefined) _hexCache.delete(oldest);
+}
 _hexCache.set(hex, cached);
 return cached;
 }
@@ -13715,7 +13720,10 @@ c.lineJoin = 'round';
 c.lineCap = 'round';
 this._drawCastleWindowStatic(c, wx, nb / 20);
 const entry = { canvas, x: ox0, y: oy0, w: R.w, h: R.h };
-if (this._castleWinCache.size >= 16) this._castleWinCache.clear();
+if (this._castleWinCache.size >= 16) {
+const oldest = this._castleWinCache.keys().next().value;
+if (oldest !== undefined) this._castleWinCache.delete(oldest);
+}
 this._castleWinCache.set(key, entry);
 return entry;
 }
@@ -23328,6 +23336,10 @@ this._gridEl.scrollTop = 0;
 _getThumb(cat, item) {
 const key = cat === 'hair' ? `${cat}:${item.id}:${this.outfit.hairColor}` : `${cat}:${item.id}`;
 if (!this.thumbCache.has(key)) {
+if (this.thumbCache.size >= 1024) {
+const oldest = this.thumbCache.keys().next().value;
+if (oldest !== undefined) this.thumbCache.delete(oldest);
+}
 this.thumbCache.set(key, duRenderItemThumb(cat, item, this.outfit.hairColor));
 }
 return this.thumbCache.get(key);

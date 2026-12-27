@@ -527,6 +527,10 @@ export class DressUpGame {
   _getThumb(cat, item) {
     const key = cat === 'hair' ? `${cat}:${item.id}:${this.outfit.hairColor}` : `${cat}:${item.id}`;
     if (!this.thumbCache.has(key)) {
+      if (this.thumbCache.size >= 1024) {
+        const oldest = this.thumbCache.keys().next().value;
+        if (oldest !== undefined) this.thumbCache.delete(oldest);
+      }
       this.thumbCache.set(key, duRenderItemThumb(cat, item, this.outfit.hairColor));
     }
     return this.thumbCache.get(key);
