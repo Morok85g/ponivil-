@@ -359,7 +359,7 @@ function bootstrap() {
 
       if (isCameraFollow) {
         activeLocation = targetLoc;
-        viewport.setZoomBounds(targetLoc !== 'outdoor');
+        viewport.setZoomBounds(targetLoc !== 'outdoor', String(targetLoc).startsWith('castle_'));
         const w = getLocationWidth(targetLoc);
         camera.setWorldWidth(w);
         camera.snapTo(pony, viewport);
@@ -404,7 +404,7 @@ function bootstrap() {
       // Подруга в другой комнате или на улице — мягко переносим камеру туда!
       startTransition(() => {
         activeLocation = pony.location;
-        viewport.setZoomBounds(activeLocation !== 'outdoor');
+        viewport.setZoomBounds(activeLocation !== 'outdoor', String(activeLocation).startsWith('castle_'));
         const w = getLocationWidth(activeLocation);
         camera.setWorldWidth(w);
         camera.snapTo(pony, viewport);

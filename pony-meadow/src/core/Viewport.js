@@ -57,12 +57,14 @@ export class Viewport {
     this.resize();
   }
 
-  setZoomBounds(isIndoors) {
+  setZoomBounds(isIndoors, isCastle) {
     this._isIndoors = Boolean(isIndoors);
+    this._isCastle = Boolean(isCastle);
     const uiW = this.cssWidth / this.scale;
     if (this._isIndoors) {
       // Внутри комнаты (1280 px): на телефоне разрешаем отдалить, чтобы увидеть почти всю комнату!
-      this.minZoom = Math.min(1.0, Math.max(ZOOM_MIN_OUTDOOR, Math.min(ZOOM_MIN_INDOOR, uiW / 1180)));
+      const indoorMin = isCastle ? 1.0 : ZOOM_MIN_INDOOR;
+      this.minZoom = Math.min(1.0, Math.max(ZOOM_MIN_OUTDOOR, Math.min(indoorMin, uiW / 1180)));
     } else {
       this.minZoom = ZOOM_MIN_OUTDOOR;
     }
@@ -172,7 +174,7 @@ export class Viewport {
     this.visTop = -this.offsetY / this.scale;
     this.visBottom = (h - this.offsetY) / this.scale;
 
-    this.setZoomBounds(this._isIndoors);
+    this.setZoomBounds(this._isIndoors, this._isCastle);
   }
 
   /** Трансформация мировых координат с учётом камеры и зума! */

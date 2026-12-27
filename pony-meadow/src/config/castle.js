@@ -38,6 +38,7 @@ export const CASTLE_ROOMS = Object.freeze({
     floorBot: '#decbe0',
     trimColor: '#b88a54',
     windowXs: [420, 735],
+    torches: [{ x: 265, offsetY: 30, side: 'left' }, { x: 265, offsetY: 130, side: 'left' }, { x: 335, offsetY: 30, side: 'right' }, { x: 335, offsetY: 130, side: 'right' }, { x: 605, offsetY: 30, side: 'left' }, { x: 605, offsetY: 130, side: 'left' }, { x: 670, offsetY: 30, side: 'right' }, { x: 670, offsetY: 130, side: 'right' }, { x: 945, offsetY: 30, side: 'left' }, { x: 945, offsetY: 130, side: 'left' }, { x: 1015, offsetY: 30, side: 'right' }, { x: 1015, offsetY: 130, side: 'right' }],
     enterSpawn: { x: 340, z: 620, facing: 1 },
     exitSpawnOutdoor: { x: 12485, z: 580, facing: 1 },
     // exitDoor — для совместимости с общими проверками; реальные двери холла лежат в doors.
@@ -75,6 +76,7 @@ export const CASTLE_ROOMS = Object.freeze({
     floorBot: '#c9bbda',
     trimColor: '#9a7a4a',
     windowXs: [455, 755],
+    torches: [{ x: 285, offsetY: 30, side: 'left' }, { x: 285, offsetY: 130, side: 'left' }, { x: 355, offsetY: 30, side: 'right' }, { x: 355, offsetY: 130, side: 'right' }, { x: 605, offsetY: 30, side: 'left' }, { x: 605, offsetY: 130, side: 'left' }, { x: 670, offsetY: 30, side: 'right' }, { x: 670, offsetY: 130, side: 'right' }, { x: 925, offsetY: 30, side: 'left' }, { x: 925, offsetY: 130, side: 'left' }, { x: 995, offsetY: 30, side: 'right' }, { x: 995, offsetY: 130, side: 'right' }],
     enterSpawn: { x: 290, z: 620, facing: 1 },
     exitSpawnOutdoor: { x: 12485, z: 580, facing: 1 },
     exitDoor: { x: 190, y: 472, width: 92, height: 148, approachZ: 562 },

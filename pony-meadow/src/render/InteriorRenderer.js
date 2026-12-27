@@ -86,11 +86,11 @@ export class InteriorRenderer {
   }
 
   renderRoom(ctx, interior, viewport, camera, pal, night, elapsed) {
+    const floorY = INTERIOR_Z_MIN - 14;
     const bTop = camera.y + viewport.worldVisTop - 80;
     const bBot = camera.y + viewport.worldVisBottom + 90;
     const bLeft = camera.x + viewport.worldVisLeft - 80;
     const bRight = camera.x + viewport.worldVisRight + 80;
-    const floorY = INTERIOR_Z_MIN - 14;
     const W = interior.width;
 
     ctx.save();
@@ -106,7 +106,8 @@ export class InteriorRenderer {
     wallGrad.addColorStop(0, lerpColor(interior.wallTop, '#564f78', night * 0.45));
     wallGrad.addColorStop(1, lerpColor(interior.wallBot, '#433c61', night * 0.45));
     ctx.fillStyle = wallGrad;
-    ctx.fillRect(0, bTop, W, floorY - bTop);
+    const wallFillTop = interior.castle ? 50 : bTop;
+    ctx.fillRect(0, wallFillTop, W, floorY - wallFillTop);
 
     // 3. Декор потолка и стен — уникальный для каждого из 5 домиков!
     if (interior.id === 'fluttershy') {
@@ -159,7 +160,9 @@ export class InteriorRenderer {
     }
 
     // 9. Живые интерактивные предметы и зверьки!
-    const ceilY = Math.min(128, bTop + 230);
+    // Замок: фиксированный потолок в мировых координатах (не зависит от viewport/зума).
+    let ceilY = Math.min(128, bTop + 230);
+    if (interior.castle) ceilY = 50;
     for (const prop of interior.props) {
       const pulse = this.propPulse.get(prop.id) || 0;
       this._drawProp(ctx, prop, pulse, elapsed, night, ceilY);
@@ -841,8 +844,9 @@ export class InteriorRenderer {
 
   /** Рисователь комнат замка: кэшированные каменные стены + свод, затем окна/люстра. */
   _drawCastleWalls(ctx, room, floorY, pal, night, elapsed, bTop, viewport) {
-    const ceilY = Math.min(128, bTop + 230);
-    const y0 = Math.floor(bTop / 16) * 16;
+    // Замок: фиксированный потолок в мировых координатах (не зависит от viewport/зума).
+    const ceilY = room.castle ? 50 : Math.min(128, bTop + 230);
+    const y0 = -850;
     const h = floorY - y0;
     const ws = viewport.worldScale * viewport.dpr;
     const ps = ws >= 1.5 ? 2 : ws >= 1.05 ? 1.5 : 1;
@@ -873,7 +877,46 @@ export class InteriorRenderer {
     wash.addColorStop(0, colorAlpha(lerpColor(room.ceilingTop || room.wallTop, '#3f3859', nb * 0.5), 0.16));
     wash.addColorStop(1, colorAlpha(lerpColor(room.wallBot, '#433c61', nb * 0.45), 0.12));
     ctx.fillStyle = wash;
-    ctx.fillRect(0, y0, 1280, h);
+    ctx.fillRect(0, y0, 1280, floorY - y0);
+
+    // Факелы: пламя с мерцанием (поверх кэша).
+    const torchesDyn = Array.isArray(room.torches) ? room.torches : [];
+    const wallStart2 = ceilY + 19;
+    for (const t of torchesDyn) {
+      const tx = t.x;
+      const ty = wallStart2 + (t.offsetY || 50);
+      const flicker = 0.85 + 0.15 * Math.sin(elapsed * 8 + tx * 0.1);
+      const flameH = (night < 0.25 ? 32 : night < 0.5 ? 38 : night < 0.75 ? 44 : 50) * flicker;
+      const flameW = (night < 0.25 ? 20 : night < 0.5 ? 24 : night < 0.75 ? 28 : 32) * flicker;
+      const cupShift = t.side === 'right' ? 6 : -6;
+      const flameX = tx + cupShift;
+      // Красно-оранжевое пламя.
+      const outerG = ctx.createRadialGradient(flameX, ty - 4, 4, flameX, ty - 4, flameW * 1.5);
+      outerG.addColorStop(0, `rgba(255, 180, 80, ${0.9})`);
+      outerG.addColorStop(0.6, `rgba(255, 100, 40, ${0.7})`);
+      outerG.addColorStop(1, 'rgba(220, 60, 30, 0)');
+      ctx.fillStyle = outerG;
+      ctx.beginPath();
+      ctx.moveTo(flameX, ty - 4 - flameH);
+      ctx.quadraticCurveTo(flameX - flameW, ty - 4 - flameH * 0.3, flameX - flameW * 0.6, ty - 4);
+      ctx.quadraticCurveTo(flameX, ty - 4 + 2, flameX + flameW * 0.6, ty - 4);
+      ctx.quadraticCurveTo(flameX + flameW, ty - 4 - flameH * 0.3, flameX, ty - 4 - flameH);
+      ctx.closePath();
+      ctx.fill();
+      // Жёлто-белое ядро.
+      const innerG = ctx.createRadialGradient(flameX, ty - 4, 2, flameX, ty - 4, flameW * 0.6);
+      innerG.addColorStop(0, `rgba(255, 250, 200, ${0.95})`);
+      innerG.addColorStop(0.7, `rgba(255, 220, 120, ${0.8})`);
+      innerG.addColorStop(1, 'rgba(255, 180, 80, 0)');
+      ctx.fillStyle = innerG;
+      ctx.beginPath();
+      ctx.moveTo(flameX, ty - 4 - flameH * 0.7);
+      ctx.quadraticCurveTo(flameX - flameW * 0.4, ty - 4 - flameH * 0.2, flameX - flameW * 0.25, ty - 4);
+      ctx.quadraticCurveTo(flameX, ty - 4 + 1, flameX + flameW * 0.25, ty - 4);
+      ctx.quadraticCurveTo(flameX + flameW * 0.4, ty - 4 - flameH * 0.2, flameX, ty - 4 - flameH * 0.7);
+      ctx.closePath();
+      ctx.fill();
+    }
 
     // Витражные окна (динамическое небо + кэш окна).
     const winXs = Array.isArray(room.windowXs) ? room.windowXs : [420, 735];
@@ -887,7 +930,7 @@ export class InteriorRenderer {
     ctx.strokeStyle = gold;
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.moveTo(640, bTop + 16);
+    ctx.moveTo(640, ceilY + 16);
     ctx.lineTo(640, 176);
     ctx.stroke();
     ctx.fillStyle = lerpColor('#fff1be', '#d19acb', night * 0.4);
@@ -917,14 +960,14 @@ export class InteriorRenderer {
     const wallTop = lerpColor(room.wallTop, '#564f78', night * 0.45);
     const wallBot = lerpColor(room.wallBot, '#433c61', night * 0.45);
     const ceilTop = lerpColor(room.ceilingTop || room.wallBot, '#3f3859', night * 0.5);
-    c.clearRect(0, 0, 1280, floorY - y0 + 100);
+    c.clearRect(0, y0, 1280, floorY - y0 + 100);
 
     // Фон стены.
     c.fillStyle = lerpColor(room.wallBot, '#3a3556', night * 0.5);
-    c.fillRect(0, y0, 1280, floorY - y0);
+    c.fillRect(0, 0, 1280, floorY);
 
-    // Свод: глубокий арочный потолок.
-    const vaultBottom = ceilY + 78;
+    // Свод: глубокий арочный потолок (сокращённая высота).
+    const vaultBottom = ceilY + 25;
     const vg = c.createLinearGradient(0, y0, 0, vaultBottom);
     vg.addColorStop(0, ceilTop);
     vg.addColorStop(0.45, lerpColor(ceilTop, wallTop, 0.5));
@@ -935,9 +978,9 @@ export class InteriorRenderer {
     c.fillStyle = wallTop;
     c.beginPath();
     c.moveTo(0, vaultBottom);
-    c.quadraticCurveTo(640, ceilY - 70, 1280, vaultBottom);
+    c.quadraticCurveTo(640, ceilY - 30, 1280, vaultBottom);
     c.lineTo(1280, vaultBottom + 24);
-    c.quadraticCurveTo(640, ceilY - 48, 0, vaultBottom + 24);
+    c.quadraticCurveTo(640, ceilY - 12, 0, vaultBottom + 24);
     c.closePath();
     c.fill();
 
@@ -960,19 +1003,19 @@ export class InteriorRenderer {
     c.lineWidth = 11;
     c.beginPath();
     c.moveTo(0, vaultBottom - 10);
-    c.quadraticCurveTo(640, ceilY - 82, 1280, vaultBottom - 10);
+    c.quadraticCurveTo(640, ceilY - 34, 1280, vaultBottom - 10);
     c.stroke();
     c.strokeStyle = gold;
     c.lineWidth = 4;
     c.beginPath();
     c.moveTo(0, vaultBottom - 22);
-    c.quadraticCurveTo(640, ceilY - 94, 1280, vaultBottom - 22);
+    c.quadraticCurveTo(640, ceilY - 46, 1280, vaultBottom - 22);
     c.stroke();
 
     // Боковые рёбра (арки) для глубины.
     c.strokeStyle = lerpColor(trim, '#4a3a55', 0.3);
     c.lineWidth = 6;
-    for (const [sx, ex, apex] of [[0, 640, ceilY - 50], [640, 1280, ceilY - 50]]) {
+    for (const [sx, ex, apex] of [[0, 640, ceilY - 20], [640, 1280, ceilY - 20]]) {
       c.beginPath();
       c.moveTo(sx, vaultBottom - 6);
       c.quadraticCurveTo((sx + ex) / 2, apex, ex, vaultBottom - 6);
@@ -984,13 +1027,13 @@ export class InteriorRenderer {
     c.lineWidth = 5;
     for (const bx of [190, 430, 750, 960, 1130]) {
       c.beginPath();
-      c.moveTo(bx, ceilY - 20);
+      c.moveTo(bx, ceilY - 10);
       c.lineTo(bx, vaultBottom - 18);
       c.stroke();
       c.strokeStyle = 'rgba(255,255,255,0.12)';
       c.lineWidth = 2;
       c.beginPath();
-      c.moveTo(bx - 2, ceilY - 20);
+      c.moveTo(bx - 2, ceilY - 10);
       c.lineTo(bx - 2, vaultBottom - 18);
       c.stroke();
       c.strokeStyle = lerpColor(room.trimColor || '#b88a54', '#4a3a55', night * 0.4);
@@ -1001,9 +1044,9 @@ export class InteriorRenderer {
     const ks = 18;
     c.fillStyle = gold;
     c.beginPath();
-    c.moveTo(640, ceilY - 86);
-    c.lineTo(640 - ks, ceilY - 58);
-    c.lineTo(640 + ks, ceilY - 58);
+    c.moveTo(640, ceilY - 38);
+    c.lineTo(640 - ks, ceilY - 10);
+    c.lineTo(640 + ks, ceilY - 10);
     c.closePath();
     c.fill();
     c.strokeStyle = trim;
@@ -1011,9 +1054,9 @@ export class InteriorRenderer {
     c.stroke();
     c.fillStyle = 'rgba(255,255,255,0.25)';
     c.beginPath();
-    c.moveTo(640, ceilY - 86);
-    c.lineTo(640 - ks / 2, ceilY - 72);
-    c.lineTo(640 + ks / 2, ceilY - 72);
+    c.moveTo(640, ceilY - 38);
+    c.lineTo(640 - ks / 2, ceilY - 24);
+    c.lineTo(640 + ks / 2, ceilY - 24);
     c.closePath();
     c.fill();
 
@@ -1036,21 +1079,21 @@ export class InteriorRenderer {
         const h = castleHash(bx * 37 + by * 13);
         const v = (h % 100) / 100;
         const warm = (h % 2) === 0;
-        const colBase = warm ? mixColor(wallTop, '#d8c8a8', v * 0.18) : mixColor(wallTop, '#a8b8c8', v * 0.18);
-        const col = mixColor(colBase, wallBot, 0.32 + v * 0.28);
+        const colBase = warm ? mixColor(wallTop, '#d8c8a8', v * 0.12) : mixColor(wallTop, '#a8b8c8', v * 0.12);
+        const col = mixColor(colBase, wallBot, 0.32 + v * 0.22);
         c.fillStyle = col;
         c.fillRect(bx + 2, by + 2, blockW - 4, blockH - 4);
         // Фаска: светлый верхний/левый край.
-        c.fillStyle = 'rgba(255,255,255,0.16)';
+        c.fillStyle = 'rgba(255,255,255,0.10)';
         c.fillRect(bx + 2, by + 2, blockW - 4, 4);
         c.fillRect(bx + 2, by + 2, 4, blockH - 4);
         // Тёмный нижний/правый край.
-        c.fillStyle = 'rgba(30,24,50,0.20)';
+        c.fillStyle = 'rgba(30,24,50,0.14)';
         c.fillRect(bx + 2, by + blockH - 6, blockW - 4, 4);
         c.fillRect(bx + blockW - 6, by + 2, 4, blockH - 4);
         // Редкие сколы.
         if (h % 9 === 0) {
-          c.fillStyle = 'rgba(30,24,50,0.14)';
+          c.fillStyle = 'rgba(30,24,50,0.10)';
           c.beginPath();
           c.moveTo(bx + blockW - 4, by + 2);
           c.lineTo(bx + blockW - 4, by + 12);
@@ -1062,7 +1105,7 @@ export class InteriorRenderer {
     }
 
     // Швы (углублённые).
-    c.strokeStyle = 'rgba(40,30,60,0.42)';
+    c.strokeStyle = 'rgba(40,30,60,0.32)';
     c.lineWidth = 2.2;
     for (let y = wallStart; y <= floorY; y += blockH) {
       c.beginPath(); c.moveTo(0, y); c.lineTo(1280, y); c.stroke();
@@ -1148,6 +1191,51 @@ export class InteriorRenderer {
       gr.addColorStop(1, 'rgba(255, 200, 100, 0)');
       c.fillStyle = gr;
       c.fillRect(wx - 200, gy - 200, 400, 400);
+    }
+
+    // Факелы (статика: кронштейн, чаша, тёплое пятно).
+    const torches = Array.isArray(room.torches) ? room.torches : [];
+    const torchAlpha = night < 0.25 ? 0.3 : night < 0.5 ? 0.5 : night < 0.75 ? 0.7 : 0.9;
+    for (const t of torches) {
+      const tx = t.x;
+      const ty = wallStart + (t.offsetY || 50);
+      // Пятно света.
+      const spotR = 150;
+      const gr = c.createRadialGradient(tx, ty, 8, tx, ty, spotR);
+      gr.addColorStop(0, `rgba(255, 180, 80, ${torchAlpha * 0.6})`);
+      gr.addColorStop(0.5, `rgba(255, 140, 60, ${torchAlpha * 0.3})`);
+      gr.addColorStop(1, 'rgba(255, 140, 60, 0)');
+      c.fillStyle = gr;
+      c.fillRect(tx - spotR, ty - spotR, spotR * 2, spotR * 2);
+      // Кронштейн: крепится к колонне (35px от факела), чаша наружу.
+      c.fillStyle = lerpColor('#3a3028', '#1a1420', night * 0.5);
+      const isRight = t.side === 'right';
+      const colX = isRight ? tx - 35 : tx + 35; // позиция колонны/пилона
+      const bracketX = isRight ? colX : tx;       // начало кронштейна от колонны к факелу
+      c.fillRect(bracketX, ty - 6, 35, 12);
+      c.fillRect(colX - 4, ty - 8, 8, 16);     // вертикальная опора на колонне
+      // Чаша смещена наружу от колонны.
+      const cupShift = isRight ? 6 : -6;
+      c.fillStyle = lerpColor('#5a4a3a', '#2b2440', night * 0.5);
+      c.beginPath();
+      c.moveTo(tx + cupShift - 14, ty - 10);
+      c.lineTo(tx + cupShift + 14, ty - 10);
+      c.lineTo(tx + cupShift + 10, ty + 12);
+      c.lineTo(tx + cupShift - 10, ty + 12);
+      c.closePath();
+      c.fill();
+      c.strokeStyle = lerpColor('#3a3028', '#1a1420', night * 0.5);
+      c.lineWidth = 3;
+      c.stroke();
+      // Огонь в чаше (смещён наружу).
+      const flameG = c.createRadialGradient(tx + cupShift, ty - 6, 2, tx + cupShift, ty - 6, 18);
+      flameG.addColorStop(0, `rgba(255, 220, 120, ${torchAlpha})`);
+      flameG.addColorStop(0.6, `rgba(255, 140, 60, ${torchAlpha * 0.7})`);
+      flameG.addColorStop(1, 'rgba(255, 100, 40, 0)');
+      c.fillStyle = flameG;
+      c.beginPath();
+      c.arc(tx + cupShift, ty - 6, 18, 0, Math.PI * 2);
+      c.fill();
     }
   }
 
