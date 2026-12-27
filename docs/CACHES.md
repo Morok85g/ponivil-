@@ -18,6 +18,10 @@ Source of truth: code in `pony-meadow/src/`. Read-only audit; no refactoring sug
 | 12 | `thumbCache` (Map) | `minigames/DressUpGame.js` (line ~58) | data URL thumbnails | `hair:${id}:${hairColor}` or `${cat}:${id}` | soft: if size>1600 delete `hair:*` keys | `_getThumb` | unbounded otherwise; hairColor changes add entries |
 | 13 | `_hexCache` (Map) | `render/colorUtils.js` (line ~5) | RGB array per hex | hex string | none (unbounded) | `hexToRgb` | grows with distinct hex inputs |
 | 14 | `propPulse` (Map) | `render/InteriorRenderer.js` ctor | animation state (not a render cache) | prop id | decayed in `update(dt)` | `pulseProp` | not a cache; listed for completeness |
+| 15 | `DU_SCENE_IMAGE_OBJECTS` (Map) | `minigames/DressUpRenderer.js` (~33) | Image objects for dress-up backgrounds | scene id | none; built on demand | `duGetSceneImage` | grows with distinct scene ids |
+| 16 | `npcProfilePaths` (Map) | `render/NPCSilhouetteRenderer.js` (~6) | Path2D for NPC silhouettes | descriptor object | none; built on demand | render functions | grows with distinct descriptors |
+| 17 | `spikeFireFrames` (array[10]) | `render/NPCSilhouetteRenderer.js` | offscreen canvas per animation frame | frame index | lazy bake, one per turn | `bakeSpikeFireFrame` | 10 canvases max |
+| 18 | `_platformBuckets` (WeakMap) | `systems/AISystem.js` ctor | split platforms into low/cloud arrays | platforms array | none (GC with platforms) | `AISystem.update` | logical cache, not render |
 
 Variant sources (not caches, but relevant): `CastleTextures.js` keeps `wallImages`, `floorImages`, `carpetImages` arrays built once at module load from `CASTLE_*_VARIANTS`; variant index (`wallVariantIndex` etc.) selects the active one. These are not invalidated at runtime except via `set*Variant`.
 

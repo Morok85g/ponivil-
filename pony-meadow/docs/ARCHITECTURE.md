@@ -70,18 +70,18 @@ src/config/castle.js:
 
 ## 4. Чек-лист добавления новой локации
 
-- src/config/interiors.js или src/config/castle.js: данные комнаты (id, width, enterSpawn, exitDoor/doors, platforms, props). Проверить: если замок — добавить в `CASTLE_ROOMS`.
+- src/config/interiors.js или src/config/castle.js: данные комнаты (id, width, enterSpawn, exitDoor/doors, platforms, props). Если замок — добавить в `CASTLE_ROOMS` (src/config/castle.js).
 - src/config/world.js: уличная дверь в `OUTDOOR_DOORS` (если домик с выходом на улицу).
 - src/main.js:
-  - `ALL_ROOMS` собирается из `INTERIORS` + `CASTLE_ROOMS` автоматически.
-  - `getLocationWidth`, `getBoundsFor`, `getPlatformsFor`, `getCurrentDoors`, `getExitTarget` — проверить ветки indoor/castle.
-  - `performDoorTransfer` — вход/выход (enterSpawn, exitSpawnOutdoor).
-  - `handleTapDoor`, `selectPony`.
-  - HUD exit и колбэки `InputSystem` (getDoors, getInteriorProps, onHitCastleTower при необходимости).
-  - `onRender`, `triggerPropEffect`, ИИ (`ai.update` с `WORLD_PROPS` на улице).
-  - `callFriends` (main.js ~1468), мини-карта `miniMap` (main.js ~1497), `explore` — проверить.
-  - `__PONY_GAME__` (main.js ~1870) — экспорт новых данных при необходимости.
-- src/render/InteriorRenderer.js: ветка рендера комнаты в `_drawFloorDetails` (и стены/пол при необходимости).
+  - `ALL_ROOMS` собирается из `INTERIORS` + `CASTLE_ROOMS` автоматически (main.js ~92).
+  - `getLocationWidth` (~94), `getBoundsFor` (~225), `getPlatformsFor` (~250), `getCurrentDoors` (~293), `getExitTarget` (~96): ветки outdoor/indoor/castle уже есть; при новой локации проверить, что indoor/castle ветки покрывают её.
+  - `performDoorTransfer` (~313) — вход/выход (enterSpawn, exitSpawnOutdoor).
+  - `handleTapDoor` (~512), `selectPony` (~376).
+  - HUD exit (~1399) и колбэки `InputSystem` (~1375-1388): `getDoors`, `getInteriorProps`, `onHitCastleTower` (только замок).
+  - `onRender` (~1759), `triggerPropEffect` (~569), ИИ (`ai.update` ~1648 с `WORLD_PROPS` только на улице).
+  - `callFriends` (~1468), мини-карта `miniMap` (~1497), `explore` (~1515) — проверить при новой локации.
+  - `__PONY_GAME__` (~1865) — экспорт новых данных при необходимости.
+- src/render/InteriorRenderer.js: `renderRoom` (~93) — основной рендер комнаты; ветки замка: `_drawCastleWalls` (~888), `_drawCastleFloor` (~1499), `_drawCastleDoors` (~191), окна `_drawCastleWindow` (~871)/`_drawCastleWindowSky` (~570); пол домиков `_drawFloorDetails` (~188); домики — отдельные `_draw*Walls` (~130-150).
 - src/render/UIRenderer.js: точка на мини-карте (если применимо).
 - Константы/зум: учесть `INTERIOR_CEIL_Y`/`INTERIOR_FLOOR_Y` или `CASTLE_CEIL_Y`/`CASTLE_FLOOR_Y`; `ZOOM_MIN_INDOOR`.
 - Проверить: `node build.mjs`, загрузка бандла, консоль.
