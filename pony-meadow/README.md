@@ -44,7 +44,7 @@
 ## Запуск и сборка
 - **Офлайн (1 файл):** откройте `pony-meadow-offline.html` в любом браузере (Chrome, Safari, Android).
 - **Из исходников:** запустите локальный сервер (`python3 -m http.server 8080`) в папке `pony-meadow/` и откройте `http://localhost:8080`.
-- **Пересборка бандла:** `node build.mjs` (без внешних зависимостей).
+- **Пересборка бандла:** `node build.mjs` (без внешних зависимостей). По умолчанию минифицирует JS/CSS; откат: `MINIFY=0 node build.mjs`. Помощник: `scripts/minify-bundle.mjs`.
 
 ## Сборка и область видимости модулей
 - `build.mjs` склеивает все модули в одну IIFE-область; `import`/`export` вырезаются.
@@ -67,7 +67,7 @@
 
 ## Проверка перед коммитом
 - `node --check` по изменённым `.js`.
-- `node build.mjs` → `pony-meadow-offline.html`, проверить размер (ожидается 2945.3 KB, 45 модулей).
+- `node build.mjs` → `pony-meadow-offline.html`, проверить размер (ожидается 2231.5 KB, 47 модулей; без минификации 2623.6 KB).
 - `node scripts/check-globals.mjs` (дубли имён — exit 1 = стоп).
 - `node scripts/run-audits.mjs` (общая сводка аудитов).
 - Открыть `pony-meadow-offline.html` в браузере: не синий экран, стартовый экран, домик/замок открываются, консоль без ошибок игры.

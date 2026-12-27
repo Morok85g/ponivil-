@@ -45,4 +45,5 @@
 | pony-meadow/scripts/find-geometry-literals.mjs | магические числа геометрии | аудит | README |
 | pony-meadow/scripts/check-todos.mjs | TODO/FIXME/console./закомментированный код | аудит | README |
 | pony-meadow/scripts/find-dead-exports.mjs | неиспользуемые экспорты (кандидаты) | аудит | README |
+| pony-meadow/scripts/minify-bundle.mjs | минификация выходного бандла (JS/CSS), флаг MINIFY=0 | сборка | README |
 | pony-meadow/scripts/run-audits.mjs | общая сводка аудитов | аудит | README |

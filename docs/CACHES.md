@@ -26,3 +26,5 @@ Source of truth: code in `pony-meadow/src/`. Read-only audit; no refactoring sug
 Variant sources (not caches, but relevant): `CastleTextures.js` keeps `wallImages`, `floorImages`, `carpetImages` arrays built once at module load from `CASTLE_*_VARIANTS`; variant index (`wallVariantIndex` etc.) selects the active one. These are not invalidated at runtime except via `set*Variant`.
 
 Risk summary: most offscreen caches use FIFO eviction (`delete(first)`) rather than LRU; window cache clears all on overflow; `_hexCache` and `thumbCache` have no hard cap; `_groundPatterns` keyed by ctx can go stale if context changes. Verify before changing.
+## Проверка после правок веса/сборки
+Ключи и лимиты кэшей не менялись. Карта выше остаётся актуальной; правки пола/ковра замка и минификация бандла не затронули кэши.
