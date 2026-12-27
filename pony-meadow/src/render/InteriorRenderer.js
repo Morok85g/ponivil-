@@ -1,6 +1,7 @@
 import { INTERIOR_CEIL_Y, INTERIOR_FLOOR_Y } from '../config/constants.js';
 import { CASTLE_CEIL_Y, CASTLE_FLOOR_Y } from '../config/castle.js';
 import { lerpColor, colorAlpha, hexToRgb } from './colorUtils.js';
+import { paintInteriorFloorPerspective } from './HouseFloor.js';
 import { getCastleFloorImage, getCastleFloorVariantId, getCarpetPatternImage, getCastleWallImage, isCastleTextureReady, getCastleTextureSize, paintCastleFloorPerspective } from './CastleTextures.js';
 
 /**
@@ -71,6 +72,7 @@ export class InteriorRenderer {
     this._castleWinCache = new Map();
     this._castleStaticCache = new Map();
     this._castleFloorCache = new Map();
+    this._houseFloorCache = new Map();
     this.mannequinColors = { primary: '#2f80ed', secondary: '#ffffff', accent: '#ffe066' };
   }
 
@@ -2527,6 +2529,10 @@ export class InteriorRenderer {
       this._drawCastleFloor(ctx, interior, floorY, bBot, night, pal, viewport);
       return;
     }
+    if (interior.id === 'fluttershy') {
+      // Пилот: перспективный деревянный пол + коврик (только fluttershy). Фолбэк — старый пол ниже.
+      if (this._drawHouseFloor(ctx, interior, floorY, bBot, night, viewport)) return;
+    }
     if (interior.id === 'canterlot_palace') {
       // Polished marble floor, repeating rose-and-gold inlay, and a royal-heart runner.
       ctx.strokeStyle = lerpColor('#c7a6c8', '#5b4a68', night * .4); ctx.lineWidth = 2;
@@ -2586,6 +2592,40 @@ export class InteriorRenderer {
     ctx.ellipse(640, 636, 225, 44, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+  }
+
+  _drawHouseFloor(ctx, interior, floorY, bBot, night, viewport) {
+    const ws = viewport ? (viewport.worldScale * viewport.dpr) : 1;
+    const ps = ws >= 1.5 ? 2 : ws >= 1.05 ? 1.5 : 1;
+    const bucket = night < 0.25 ? 0 : night < 0.5 ? 1 : night < 0.75 ? 2 : 3;
+    const sizeKey = viewport ? `${viewport.cssWidth}x${viewport.cssHeight}` : '0x0';
+    const H = Math.max(640, Math.ceil((Math.max(0, bBot - floorY) + 40) / 40) * 40);
+    const key = `${interior.id}|b${bucket}|z${ps}|${sizeKey}|h${H}`;
+    let entry = this._houseFloorCache.get(key);
+    if (!entry) {
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(1280 * ps));
+      canvas.height = Math.max(1, Math.round(H * ps));
+      const c = canvas.getContext('2d');
+      if (!c) return false;
+      c.setTransform(ps, 0, 0, ps, 0, -floorY * ps);
+      c.clearRect(0, 0, 1280, H + 10);
+      let ok = false;
+      try {
+        ok = paintInteriorFloorPerspective(c, interior, floorY, H, [0.12, 0.32, 0.62, 0.88][bucket]);
+      } catch (err) {
+        ok = false;
+      }
+      if (!ok) return false;
+      entry = { canvas, x: 0, y: floorY, w: 1280, h: H };
+      if (this._houseFloorCache.size >= 6) {
+        const first = this._houseFloorCache.keys().next().value;
+        this._houseFloorCache.delete(first);
+      }
+      this._houseFloorCache.set(key, entry);
+    }
+    ctx.drawImage(entry.canvas, entry.x, entry.y, entry.w, entry.h);
+    return true;
   }
 
   _drawExitDoor(ctx, interior, night, elapsed) {
