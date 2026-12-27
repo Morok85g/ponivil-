@@ -38,3 +38,10 @@ Carpet:
   License: CC0 (Creative Commons Zero) — https://creativecommons.org/publicdomain/zero/1.0/
 
 All assets are free for personal and commercial use. No attribution required.
+
+Runtime usage note:
+- The three PNG files in this folder are source assets only.
+- In the running game, the castle wall and carpet are inlined as base64 in src/render/CastleTextures.js.
+- The castle floor is generated at runtime (procedural canvas) in src/render/CastleTextures.js.
+- These PNGs are NOT loaded by src/ and are NOT part of the offline bundle (pony-meadow-offline.html).
+- They are kept here as editable sources for future replacement.
