@@ -16,6 +16,7 @@ import { NPC_DEFINITIONS } from './config/npcs.js';
 import { APPLE_TREES, OUTDOOR_DOORS, PLATFORMS, WISHING_WELL, WORLD_PROPS } from './config/world.js';
 import { INTERIORS } from './config/interiors.js';
 import { CASTLE_ROOMS, CASTLE_TOWER, CASTLE_FLOOR_Y } from './config/castle.js';
+import { CastleState } from './systems/CastleState.js';
 import { EventBus } from './core/EventBus.js';
 import { Viewport } from './core/Viewport.js?v=pony-5-42-full-res';
 import { Camera } from './core/Camera.js?v=camera-pan-2';
@@ -1855,6 +1856,7 @@ function bootstrap() {
     builderGame.open();
   }
 
+  try { CastleState.loadFromStorage(); } catch (e) {}
   const engine = new Engine({ onUpdate, onRender });
   document.addEventListener('visibilitychange', () => {
     engine.setPaused(document.hidden);
@@ -1897,6 +1899,7 @@ function bootstrap() {
     activateRideProp,
     getSelected: () => selectedPony,
     getActiveLocation: () => activeLocation,
+    CastleState,
     getStars: () => stars,
     addStar,
     liftPonyOnRainbow,
