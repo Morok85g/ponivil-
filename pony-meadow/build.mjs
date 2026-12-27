@@ -12,12 +12,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { minifyJs, minifyCss } from './scripts/minify-bundle.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ENTRY = path.join(__dirname, 'src', 'main.js');
 const CSS_PATH = path.join(__dirname, 'styles', 'main.css');
 const FAVICON_PATH = path.join(__dirname, 'favicon.svg');
 const OUT_PATH = path.join(__dirname, 'pony-meadow-offline.html');
+
+const MINIFY = process.env.MINIFY !== '0';
 
 const visited = new Set();
 const ordered = [];
@@ -42,7 +45,7 @@ function visit(filePath) {
 
 visit(ENTRY);
 
-const bundledJs = ordered
+const rawBundledJs = ordered
   .map(({ file, code }) => {
     const cleaned = code
       .replace(/^import\s+[\s\S]*?from\s+['"].+?['"];\s*$/gm, '')
@@ -51,7 +54,10 @@ const bundledJs = ordered
   })
   .join('\n');
 
-const css = fs.readFileSync(CSS_PATH, 'utf8').trim();
+const bundledJs = MINIFY ? minifyJs(rawBundledJs) : rawBundledJs;
+
+const rawCss = fs.readFileSync(CSS_PATH, 'utf8').trim();
+const css = MINIFY ? minifyCss(rawCss) : rawCss;
 const faviconHref = `data:image/svg+xml,${encodeURIComponent(fs.readFileSync(FAVICON_PATH, 'utf8').trim())}`;
 
 const html = `<!DOCTYPE html>
