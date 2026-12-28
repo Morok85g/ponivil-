@@ -31,6 +31,12 @@
 | pony-meadow/docs/ARCHITECTURE.md | локации, геометрия, переходы, чек-лист | карта | CACHES, README |
 | docs/CACHES.md | карта offscreen/логических кэшей | карта | ARCHITECTURE |
 
+## Эталоны и спеки
+| Документ | Что это | Статус | Связанные |
+|---|---|---|---|
+| pony-meadow/docs/ART_RULES.md | свод эталонов вида рендер-элементов | эталон | TREES_SPEC |
+| pony-meadow/docs/TREES_SPEC.md | детальная спека лиственных деревьев | спека | ART_RULES, TREES_GRASS_SEASONS |
+
 ## Бэклог и техдолг
 | Документ | Что это | Статус | Связанные |
 |---|---|---|---|
