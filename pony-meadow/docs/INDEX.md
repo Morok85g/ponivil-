@@ -64,6 +64,9 @@
 | pony-meadow/scripts/minify-bundle.mjs | минификация выходного бандла (JS/CSS), флаг MINIFY=0 | сборка | README |
 | pony-meadow/scripts/run-audits.mjs | общая сводка аудитов | аудит | README |
 | pony-meadow/scripts/pw/*.mjs | Playwright-проверки (замок, FPS, зум, шаги 2a/2b) | аудит | README |
+| pony-meadow/art-preview.html | витрина визуала: объекты в ряд, сезоны, время суток, зум/панорама — дев-инструмент приёмки (исходник, ES-модуль) | инструмент | ART_ACCEPTANCE, ART_RULES |
+| pony-meadow/scripts/build-art-preview.mjs | сборка art-preview-offline.html из art-preview.html | сборка | art-preview.html, README |
+| pony-meadow/art-preview-offline.html | собранная витрина для телефона (один файл, без сервера) | инструмент | art-preview.html, ART_ACCEPTANCE |
 ## Рефакторинг
 | Документ | Что это | Статус | Связанные |
 |---|---|---|---|
