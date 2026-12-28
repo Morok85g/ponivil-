@@ -12,6 +12,7 @@
 |---|---|---|---|
 | pony-meadow/docs/GAME_VISION.md | мастер-список целей и хотелок | мастер-план | INDEX, планы |
 | pony-meadow/docs/QUALITY_REFERENCES.md | ориентиры качества (мини-игры, модели) | справочник | GAME_VISION |
+| pony-meadow/docs/CHAT_MEMORY.md | как ведётся проект (роли, процесс, цикл Powerful/Free, правила, память) | регламент | GAME_VISION, INDEX |
 
 ## Планы фич
 | Документ | Что это | Статус | Связанные |
