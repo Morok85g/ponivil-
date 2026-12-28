@@ -60,9 +60,9 @@ function castleHash(n) {
 function mixColor(a, b, t) {
   const ra = hexToRgb(a);
   const rb = hexToRgb(b);
-  const r = Math.round(ra.r + (rb.r - ra.r) * t);
-  const g = Math.round(ra.g + (rb.g - ra.g) * t);
-  const bl = Math.round(ra.b + (rb.b - ra.b) * t);
+  const r = Math.round(ra[0] + (rb[0] - ra[0]) * t);
+  const g = Math.round(ra[1] + (rb[1] - ra[1]) * t);
+  const bl = Math.round(ra[2] + (rb[2] - ra[2]) * t);
   return `rgb(${r},${g},${bl})`;
 }
 

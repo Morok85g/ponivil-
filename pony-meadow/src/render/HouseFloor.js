@@ -21,7 +21,7 @@ const HouseFloorImpl = (() => {
     return { x: VX + (x - VX) * t, y };
   }
 
-  const hex = (h) => { const c = hexToRgb(h); return [c.r, c.g, c.b]; };
+  const hex = (h) => hexToRgb(h);
   const mul = (a, k, alpha = 1) => {
     const f = (v) => Math.max(0, Math.min(255, Math.round(v * k)));
     return `rgba(${f(a[0])},${f(a[1])},${f(a[2])},${alpha})`;

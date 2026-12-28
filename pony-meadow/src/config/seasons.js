@@ -3,7 +3,7 @@
  * Чистые данные и помощники смешивания цветов; состояние сезона живёт в WorldRenderer.
  * Все цвета — HEX; смешивание весов даёт плавный переход без мигания.
  */
-import { hexToRgb } from '../render/colorUtils.js';
+import { parseColor } from '../render/colorUtils.js';
 
 export const SEASON_KEYS = ['spring', 'summer', 'autumn', 'winter'];
 
@@ -97,13 +97,6 @@ function seasonHex(r, g, b) {
   return `#${to2(r)}${to2(g)}${to2(b)}`;
 }
 
-/** Разбор HEX или rgb(...) в [r, g, b]. */
-function parseRgbColor(color) {
-  if (typeof color !== 'string') return [0, 0, 0];
-  if (color.charAt(0) === '#') return hexToRgb(color);
-  const m = color.match(/[\d.]+/g);
-  return m ? [Number(m[0]), Number(m[1]), Number(m[2])] : [0, 0, 0];
-}
 
 /** Нормализует веса сезонов [весна, лето, осень, зима]; при сбое — лето. */
 export function safeWeights(weights) {
@@ -120,14 +113,22 @@ export function safeWeights(weights) {
   return out;
 }
 
-/** Смешивает 4 сезонных цвета [весна, лето, осень, зима] по весам. При полном весе отдаёт исходную строку. */
+/** Нормализует любой цвет (HEX или rgb()) в HEX — чтобы rgb(...) не утекал в поток HEX. */
+function toHexColor(color) {
+  if (typeof color !== 'string') return color;
+  if (color.charAt(0) === '#') return color;
+  const [r, g, b] = parseColor(color);
+  return seasonHex(r, g, b);
+}
+
+/** Смешивает 4 сезонных цвета [весна, лето, осень, зима] по весам. Всегда возвращает HEX. */
 export function mixSeason(weights, cols) {
   const w = safeWeights(weights);
-  for (let i = 0; i < 4; i++) if (w[i] >= 0.999) return cols[i];
+  for (let i = 0; i < 4; i++) if (w[i] >= 0.999) return toHexColor(cols[i]);
   let r = 0, g = 0, b = 0;
   for (let i = 0; i < 4; i++) {
     if (w[i] <= 0.0001) continue;
-    const rgb = parseRgbColor(cols[i]);
+    const rgb = parseColor(cols[i]);
     r += rgb[0] * w[i];
     g += rgb[1] * w[i];
     b += rgb[2] * w[i];
@@ -149,8 +150,8 @@ export function seasonGroundPalette(pal, weights, dayPal) {
       const base = pal[key];
       const day = dayPal && dayPal[key];
       if (typeof base !== 'string' || typeof day !== 'string') continue;
-      const [br, bg, bb] = parseRgbColor(day);
-      const [r, g, b] = parseRgbColor(base);
+      const [br, bg, bb] = parseColor(day);
+      const [r, g, b] = parseColor(base);
       const refLum = Math.max(1, 0.299 * br + 0.587 * bg + 0.114 * bb);
       const lum = 0.299 * r + 0.587 * g + 0.114 * b;
       const k = Math.max(0.16, Math.min(1.25, lum / refLum));
@@ -167,7 +168,7 @@ export function seasonGroundPalette(pal, weights, dayPal) {
           tr += r * ws; tg += g * ws; tb += b * ws;
           continue;
         }
-        const [sr, sg, sb] = parseRgbColor(sc);
+        const [sr, sg, sb] = parseColor(sc);
         tr += Math.min(255, sr * k) * ws;
         tg += Math.min(255, sg * k) * ws;
         tb += Math.min(255, sb * k) * ws;

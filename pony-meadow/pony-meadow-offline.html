@@ -7103,27 +7103,44 @@ break;
 
 const _hexCache = new Map();
 const HEX_CACHE_LIMIT = 256;
+
+
+function parseColor(color) {
+if (typeof color !== 'string') return [0, 0, 0];
+const s = color.trim();
+if (s.charAt(0) === '#') {
+let clean = s.slice(1);
+if (clean.length === 3) clean = clean.split('').map((c) => c + c).join('');
+if (!/^[0-9a-fA-F]{6}$/.test(clean)) return [0, 0, 0];
+const n = parseInt(clean, 16);
+return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+const m = s.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*[\d.]+)?\s*\)$/i);
+if (m) {
+const clamp = (v) => Math.max(0, Math.min(255, Math.round(Number(v))));
+return [clamp(m[1]), clamp(m[2]), clamp(m[3])];
+}
+return [0, 0, 0];
+}
  
 function hexToRgb(hex) {
 let cached = _hexCache.get(hex);
 if (cached) return cached;
-const clean = hex.replace('#', '');
-const n = parseInt(clean, 16);
-cached = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+const rgb = parseColor(hex);
 if (_hexCache.size >= HEX_CACHE_LIMIT) {
 const oldest = _hexCache.keys().next().value;
 if (oldest !== undefined) _hexCache.delete(oldest);
 }
-_hexCache.set(hex, cached);
-return cached;
+_hexCache.set(hex, rgb);
+return rgb;
 }
  
 function lerpColor(hexA, hexB, t) {
 const k = Math.max(0, Math.min(1, t));
 if (k <= 0.001) return hexA;
 if (k >= 0.999) return hexB;
-const a = hexToRgb(hexA);
-const b = hexToRgb(hexB);
+const a = parseColor(hexA);
+const b = parseColor(hexB);
 const r = Math.round(a[0] + (b[0] - a[0]) * k);
 const g = Math.round(a[1] + (b[1] - a[1]) * k);
 const bl = Math.round(a[2] + (b[2] - a[2]) * k);
@@ -7131,15 +7148,8 @@ return `rgb(${r},${g},${bl})`;
 }
  
 function hexAlpha(hex, alpha) {
-const [r, g, b] = hexToRgb(hex);
+const [r, g, b] = parseColor(hex);
 return `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
-}
- 
-function parseColor(color) {
-if (color.startsWith('#')) return hexToRgb(color);
-const m = color.match(/[\d.]+/g);
-if (!m) return [0, 0, 0];
-return [Number(m[0]), Number(m[1]), Number(m[2])];
 }
  
 function colorAlpha(color, alpha) {
@@ -7263,13 +7273,6 @@ const to2 = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padSta
 return `#${to2(r)}${to2(g)}${to2(b)}`;
 }
  
-function parseRgbColor(color) {
-if (typeof color !== 'string') return [0, 0, 0];
-if (color.charAt(0) === '#') return hexToRgb(color);
-const m = color.match(/[\d.]+/g);
-return m ? [Number(m[0]), Number(m[1]), Number(m[2])] : [0, 0, 0];
-}
- 
 function safeWeights(weights) {
 if (!Array.isArray(weights) || weights.length !== 4) return [0, 1, 0, 0];
 const out = [0, 0, 0, 0];
@@ -7284,13 +7287,20 @@ for (let i = 0; i < 4; i++) out[i] /= sum;
 return out;
 }
  
+function toHexColor(color) {
+if (typeof color !== 'string') return color;
+if (color.charAt(0) === '#') return color;
+const [r, g, b] = parseColor(color);
+return seasonHex(r, g, b);
+}
+ 
 function mixSeason(weights, cols) {
 const w = safeWeights(weights);
-for (let i = 0; i < 4; i++) if (w[i] >= 0.999) return cols[i];
+for (let i = 0; i < 4; i++) if (w[i] >= 0.999) return toHexColor(cols[i]);
 let r = 0, g = 0, b = 0;
 for (let i = 0; i < 4; i++) {
 if (w[i] <= 0.0001) continue;
-const rgb = parseRgbColor(cols[i]);
+const rgb = parseColor(cols[i]);
 r += rgb[0] * w[i];
 g += rgb[1] * w[i];
 b += rgb[2] * w[i];
@@ -7309,8 +7319,8 @@ for (const key of keys) {
 const base = pal[key];
 const day = dayPal && dayPal[key];
 if (typeof base !== 'string' || typeof day !== 'string') continue;
-const [br, bg, bb] = parseRgbColor(day);
-const [r, g, b] = parseRgbColor(base);
+const [br, bg, bb] = parseColor(day);
+const [r, g, b] = parseColor(base);
 const refLum = Math.max(1, 0.299 * br + 0.587 * bg + 0.114 * bb);
 const lum = 0.299 * r + 0.587 * g + 0.114 * b;
 const k = Math.max(0.16, Math.min(1.25, lum / refLum));
@@ -7327,7 +7337,7 @@ if (!sc) {
 tr += r * ws; tg += g * ws; tb += b * ws;
 continue;
 }
-const [sr, sg, sb] = parseRgbColor(sc);
+const [sr, sg, sb] = parseColor(sc);
 tr += Math.min(255, sr * k) * ws;
 tg += Math.min(255, sg * k) * ws;
 tb += Math.min(255, sb * k) * ws;
@@ -14497,7 +14507,7 @@ function projectFloorPoint(x, y, floorY) {
 const t = 1 + (y - floorY) / SPAN;
 return { x: VX + (x - VX) * t, y };
 }
-const hex = (h) => { const c = hexToRgb(h); return [c.r, c.g, c.b]; };
+const hex = (h) => hexToRgb(h);
 const mul = (a, k, alpha = 1) => {
 const f = (v) => Math.max(0, Math.min(255, Math.round(v * k)));
 return `rgba(${f(a[0])},${f(a[1])},${f(a[2])},${alpha})`;
@@ -15141,9 +15151,9 @@ return (h ^ (h >>> 16)) >>> 0;
 function mixColor(a, b, t) {
 const ra = hexToRgb(a);
 const rb = hexToRgb(b);
-const r = Math.round(ra.r + (rb.r - ra.r) * t);
-const g = Math.round(ra.g + (rb.g - ra.g) * t);
-const bl = Math.round(ra.b + (rb.b - ra.b) * t);
+const r = Math.round(ra[0] + (rb[0] - ra[0]) * t);
+const g = Math.round(ra[1] + (rb[1] - ra[1]) * t);
+const bl = Math.round(ra[2] + (rb[2] - ra[2]) * t);
 return `rgb(${r},${g},${bl})`;
 }
  
