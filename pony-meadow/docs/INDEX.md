@@ -44,6 +44,7 @@
 | pony-meadow/docs/CASTLE_TREE_HOUSE_SPEC.md | спека домика Искорки (дерево-дом) | спека | ART_RULES, CASTLE_DECOR_PLAN |
 | pony-meadow/docs/ART_ACCEPTANCE.md | чек-лист приёмки визуала по сезонам | эталон | ART_RULES, TREES_SPEC, PINES_SPEC, ROOF_SNOW_SPEC |
 | pony-meadow/docs/WIND_LEAVES_SPEC.md | спека ветра и падающих/летящих листьев | спека | WEATHER_SEASONS_PLAN, ARCHITECTURE |
+| pony-meadow/docs/WEATHER_SPEC.md | спека погоды (ясно/пасмурно/осадки) | спека | WEATHER_SEASONS_PLAN, WIND_LEAVES_SPEC, ARCHITECTURE |
 
 ## Бэклог и техдолг
 | Документ | Что это | Статус | Связанные |
