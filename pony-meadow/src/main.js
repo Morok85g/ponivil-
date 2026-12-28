@@ -145,6 +145,17 @@ function bootstrap() {
   let isFullscreen = false;
   let stars = 0;
 
+  // Меню «Действия» (этап 0): состояние живёт только в памяти, без localStorage.
+  const actionsState = { menuOpen: false, rainbow: true, butterflies: true };
+
+  function setActionsMenu(open, silent = false) {
+    if (actionsState.menuOpen === open) return;
+    actionsState.menuOpen = open;
+    if (silent) return;
+    if (open) sound.playSelect(660);
+    else sound.playTap(480);
+  }
+
   const ACCESSORIES = ['none', 'crown', 'bow', 'flower', 'glasses'];
   const BALLOON_PALETTE = [
     { color: '#ff5983', shade: '#a8224b' },
@@ -320,7 +331,10 @@ function bootstrap() {
 
     const entering = targetLoc !== 'outdoor';
     const isCameraFollow = pony === selectedPony;
-    if (isCameraFollow) sound.playDoor(entering);
+    if (isCameraFollow) {
+      sound.playDoor(entering);
+      setActionsMenu(false, true);
+    }
 
     const applyMove = () => {
       cancelPursuitsOf(pony);
@@ -404,6 +418,7 @@ function bootstrap() {
 
     if (pony.location !== activeLocation) {
       // Подруга в другой комнате или на улице — мягко переносим камеру туда!
+      setActionsMenu(false, true);
       startTransition(() => {
         activeLocation = pony.location;
         viewport.setZoomBounds(activeLocation !== 'outdoor', String(activeLocation).startsWith('castle_'));
@@ -1369,6 +1384,34 @@ function bootstrap() {
     }
   }
 
+  /** Пункты меню «Действия» (этап 0): только рабочие функции из существующего кода. */
+  function handleActionsMenu(menuAction) {
+    if (menuAction === 'firework') {
+      worldRenderer.launchFirework();
+      sound.playMagic(900);
+      setActionsMenu(false, true);
+    } else if (menuAction === 'rainbow') {
+      actionsState.rainbow = !actionsState.rainbow;
+      worldRenderer.rainbowVisible = actionsState.rainbow;
+      sound.playTap(actionsState.rainbow ? 700 : 420);
+    } else if (menuAction === 'time') {
+      worldRenderer.cycleTimeOfDay();
+      sound.playTimeSwitch(worldRenderer.getTimeMode());
+      setActionsMenu(false, true);
+    } else if (menuAction === 'bubbles') {
+      const here = selectedPony && selectedPony.location === activeLocation ? selectedPony : null;
+      const bx = here ? here.x : camera.x + (viewport.visLeft + viewport.visRight) * 0.5;
+      const by = here ? here.y - 84 * here.depthScale : camera.y + (viewport.visTop + viewport.visBottom) * 0.5;
+      particles.spawnPoppables('bubble', bx, by, 8);
+      sound.playPop(660);
+      setActionsMenu(false, true);
+    } else if (menuAction === 'butterflies') {
+      actionsState.butterflies = !actionsState.butterflies;
+      ambient.butterfliesVisible = actionsState.butterflies;
+      sound.playTap(actionsState.butterflies ? 700 : 420);
+    }
+  }
+
   // --- Сенсорный ввод (улица + 6 интерьеров) ---
   const input = new InputSystem(canvas, viewport, camera, {
     onFirstGesture: () => sound.unlock(),
@@ -1391,7 +1434,24 @@ function bootstrap() {
 
     onHitUI: (sx, sy) => {
       const btn = uiRenderer.hitTest(sx, sy);
+      if (actionsState.menuOpen) {
+        if (btn && btn.action === 'actions') {
+          setActionsMenu(false);
+          return true;
+        }
+        if (btn && btn.action === 'menu') {
+          handleActionsMenu(btn.menuAction);
+          return true;
+        }
+        // Клик мимо меню закрывает его и не уходит ни в HUD, ни в мир.
+        setActionsMenu(false);
+        return true;
+      }
       if (!btn) return false;
+      if (btn.action === 'actions') {
+        setActionsMenu(true);
+        return true;
+      }
       if (btn.action === 'select') {
         const target = ponies.find((p) => p.id === btn.ponyId);
         selectPony(target, true);
@@ -1830,6 +1890,7 @@ function bootstrap() {
       elapsed,
       stars,
       starGoal: STAR_GOAL,
+      actions: actionsState,
     });
 
     // 4. Мягкая сказочная кремово-лавандовая вуаль при входе/выходе из домика.

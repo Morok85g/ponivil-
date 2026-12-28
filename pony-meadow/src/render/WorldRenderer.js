@@ -142,6 +142,8 @@ export class WorldRenderer {
       }
     }
     this.wellGlow = 0;
+    // Фоновая радуга неба (этап 0: переключатель в меню «Действия»).
+    this.rainbowVisible = true;
     // Кеш градиентов фона: пересоздаём только при смене цветов/времени суток или размера вида.
     this._skyGrad = null;
     this._skyGradKey = '';
@@ -769,8 +771,10 @@ export class WorldRenderer {
     this._drawCelestial(ctx, celX, celBaseY, night, Math.max(sunset, morning * 0.62), elapsed, viewport.zoom);
 
     // 4. Нежная пастельная радуга (особенно свежая утром и днём!).
-    const rbAlpha = Math.max(0.06, 0.38 - night * 0.32 + sunset * 0.08 + morning * 0.14);
-    this._drawRainbow(ctx, 790 - (camX - 4480) * 0.032, this._adjustFarY(498, viewport.zoom), 465, rbAlpha, viewport.zoom);
+    if (this.rainbowVisible) {
+      const rbAlpha = Math.max(0.06, 0.38 - night * 0.32 + sunset * 0.08 + morning * 0.14);
+      this._drawRainbow(ctx, 790 - (camX - 4480) * 0.032, this._adjustFarY(498, viewport.zoom), 465, rbAlpha, viewport.zoom);
+    }
 
     // 5. Далёкие заснеженные горы и замок Кантерлот.
     this._drawMountainsAndCanterlot(ctx, pal, night, camX * 0.024, b, viewport.zoom);
@@ -992,6 +996,7 @@ export class WorldRenderer {
   }
 
   _drawRainbow(ctx, cx, cy, r, alpha, zoom = 1) {
+    if (!this.rainbowVisible) return;
     const fs = this._farVerticalScale(zoom);
     const R = r * fs;
     const band = 9.2 * fs;

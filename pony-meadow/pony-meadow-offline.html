@@ -8876,6 +8876,8 @@ this.seesawTarget.set(p.id, -0.2);
 }
 this.wellGlow = 0;
 
+this.rainbowVisible = true;
+
 this._skyGrad = null;
 this._skyGradKey = '';
 this._morningGrad = null;
@@ -9464,8 +9466,10 @@ const celBaseY = this._adjustFarY(celBaseYRaw, viewport.zoom);
 const celX = celBaseX - (camX - 4480) * 0.018 + morning * 90;
 this._drawCelestial(ctx, celX, celBaseY, night, Math.max(sunset, morning * 0.62), elapsed, viewport.zoom);
 
+if (this.rainbowVisible) {
 const rbAlpha = Math.max(0.06, 0.38 - night * 0.32 + sunset * 0.08 + morning * 0.14);
 this._drawRainbow(ctx, 790 - (camX - 4480) * 0.032, this._adjustFarY(498, viewport.zoom), 465, rbAlpha, viewport.zoom);
+}
 
 this._drawMountainsAndCanterlot(ctx, pal, night, camX * 0.024, b, viewport.zoom);
 
@@ -9664,6 +9668,7 @@ ctx.restore();
 }
 }
 _drawRainbow(ctx, cx, cy, r, alpha, zoom = 1) {
+if (!this.rainbowVisible) return;
 const fs = this._farVerticalScale(zoom);
 const R = r * fs;
 const band = 9.2 * fs;
@@ -16887,6 +16892,7 @@ isFullscreen,
 elapsed,
 stars = 0,
 starGoal = 5,
+actions = { menuOpen: false, rainbow: true, butterflies: true },
 } = state;
 const b = {
 left: viewport.visLeft,
@@ -16975,6 +16981,9 @@ this.buttons.push({ id: 'fullscreen', action: 'fullscreen', x: rightX, y: utilY,
 this._drawCircleButton(ctx, rightX - utilGap * 3, utilY, utilR, 'fireworks', 'on', '#ffe8f3');
 this.buttons.push({ id: 'fireworks', action: 'fireworks', x: rightX - utilGap * 3, y: utilY, hitR: utilR + 7 });
 
+this._drawCircleButton(ctx, rightX - utilGap * 4, utilY, utilR, 'actions', actions.menuOpen ? 'open' : 'closed', '#dcf7e6');
+this.buttons.push({ id: 'actions', action: 'actions', x: rightX - utilGap * 4, y: utilY, hitR: utilR + 7 });
+
 if (isIndoors) {
 const exR = isNarrow ? 26 : 30;
 const exX = b.left + exR + (isNarrow ? 16 : 24);
@@ -17036,6 +17045,13 @@ const cR = isNarrow ? 24 : 26;
 const cx = b.left + cR + (isNarrow ? 16 : 22);
 this._drawCircleButton(ctx, cx, my, cR, 'call', 'on', '#fff3c4');
 this.buttons.push({ id: 'call_friends', action: 'callFriends', x: cx, y: my, hitR: cR + 8 });
+}
+
+if (actions.menuOpen) {
+const cardW = isNarrow ? 300 : 340;
+const cardX = Math.max(b.left + 10, rightX + utilR - cardW);
+const cardY = utilY + utilR + 12;
+this._drawActionsMenu(ctx, cardX, cardY, cardW, 60, actions, timeMode);
 }
 ctx.restore();
 }
@@ -17355,6 +17371,32 @@ ctx.stroke();
 }
 ctx.fillStyle = '#ffffff';
 ctx.beginPath(); ctx.arc(0, -2, 2.6, 0, Math.PI * 2); ctx.fill();
+} else if (type === 'actions') {
+
+ctx.strokeStyle = '#7a4bd1';
+ctx.lineWidth = 3.4;
+ctx.beginPath();
+ctx.moveTo(-8, 9);
+ctx.lineTo(5, -5);
+ctx.stroke();
+ctx.fillStyle = mode === 'open' ? '#ff9f1c' : '#ffd23f';
+ctx.strokeStyle = '#c48400';
+ctx.lineWidth = 1.6;
+ctx.beginPath();
+for (let i = 0; i < 8; i++) {
+const rr = i % 2 === 0 ? 8.2 : 3.4;
+const a = -Math.PI / 2 + (i * Math.PI) / 4;
+const px = 7 + Math.cos(a) * rr;
+const py = -7 + Math.sin(a) * rr;
+if (i === 0) ctx.moveTo(px, py);
+else ctx.lineTo(px, py);
+}
+ctx.closePath();
+ctx.fill();
+ctx.stroke();
+ctx.fillStyle = '#2f9e6b';
+ctx.beginPath(); ctx.arc(-9, -6, 2.2, 0, Math.PI * 2); ctx.fill();
+ctx.beginPath(); ctx.arc(10, 7, 1.8, 0, Math.PI * 2); ctx.fill();
 }
 ctx.restore();
 }
@@ -17419,6 +17461,158 @@ else ctx.lineTo(px, py);
 }
 ctx.closePath();
 ctx.fill();
+ctx.restore();
+}
+ 
+_drawActionsMenu(ctx, x, y, width, rowH, actions, timeMode) {
+const pad = 14;
+const gap = 8;
+const rows = [
+{ id: 'firework', label: 'Салют', bg: '#fff1dc', icon: 'firework' },
+{ id: 'rainbow', label: 'Радуга', bg: '#ffe6f1', icon: 'rainbow', on: actions.rainbow },
+{ id: 'time', label: 'Время суток', bg: '#e6f2ff', icon: 'time' },
+{ id: 'bubbles', label: 'Пузыри', bg: '#e3fbf3', icon: 'bubble' },
+{ id: 'butterflies', label: 'Бабочки', bg: '#f1e8ff', icon: 'butterfly', on: actions.butterflies },
+];
+const cardH = pad * 2 + rows.length * rowH + (rows.length - 1) * gap;
+ctx.save();
+ctx.shadowColor = 'rgba(60, 40, 100, 0.22)';
+ctx.shadowBlur = 18;
+ctx.shadowOffsetY = 6;
+ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+ctx.strokeStyle = '#ffffff';
+ctx.lineWidth = 3;
+ctx.beginPath();
+ctx.roundRect(x, y, width, cardH, 24);
+ctx.fill();
+ctx.stroke();
+ctx.shadowColor = 'transparent';
+ctx.shadowBlur = 0;
+ctx.shadowOffsetY = 0;
+const rx = x + pad;
+const rw = width - pad * 2;
+for (let i = 0; i < rows.length; i++) {
+const row = rows[i];
+const ry = y + pad + i * (rowH + gap);
+const iy = ry + rowH * 0.5;
+ctx.fillStyle = row.bg;
+ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+ctx.lineWidth = 2;
+ctx.beginPath();
+ctx.roundRect(rx, ry, rw, rowH, rowH * 0.5);
+ctx.fill();
+ctx.stroke();
+ctx.fillStyle = '#ffffff';
+ctx.beginPath();
+ctx.arc(rx + 32, iy, 19, 0, Math.PI * 2);
+ctx.fill();
+this._drawMenuIcon(ctx, rx + 32, iy, row.icon, timeMode);
+ctx.fillStyle = '#352b57';
+ctx.font = '700 22px "Nunito", "Segoe UI", sans-serif';
+ctx.textAlign = 'left';
+ctx.textBaseline = 'middle';
+ctx.fillText(row.label, rx + 60, iy + 1);
+if (row.on !== undefined) {
+const chipW = 58;
+const chipH = 30;
+const chipX = rx + rw - chipW - 12;
+ctx.fillStyle = row.on ? '#c9f3d8' : '#ece7f2';
+ctx.beginPath();
+ctx.roundRect(chipX, iy - chipH * 0.5, chipW, chipH, chipH * 0.5);
+ctx.fill();
+ctx.fillStyle = row.on ? '#145c3c' : '#5f5170';
+ctx.font = '700 17px "Nunito", "Segoe UI", sans-serif';
+ctx.textAlign = 'center';
+ctx.fillText(row.on ? 'вкл' : 'выкл', chipX + chipW * 0.5, iy + 1);
+ctx.textAlign = 'left';
+}
+
+this.buttons.unshift({
+id: `menu:${row.id}`,
+action: 'menu',
+menuAction: row.id,
+shape: 'rect',
+x: rx,
+y: ry,
+w: rw,
+h: rowH,
+});
+}
+ctx.restore();
+}
+ 
+_drawMenuIcon(ctx, x, y, kind, timeMode = 'day') {
+ctx.save();
+ctx.translate(x, y);
+ctx.lineCap = 'round';
+ctx.lineJoin = 'round';
+if (kind === 'firework') {
+ctx.fillStyle = '#ff8a3d';
+ctx.strokeStyle = '#c8551a';
+ctx.lineWidth = 1.6;
+ctx.beginPath();
+for (let i = 0; i < 10; i++) {
+const rr = i % 2 === 0 ? 10 : 4.4;
+const a = -Math.PI / 2 + (i * Math.PI) / 5;
+const px = Math.cos(a) * rr;
+const py = Math.sin(a) * rr;
+if (i === 0) ctx.moveTo(px, py);
+else ctx.lineTo(px, py);
+}
+ctx.closePath();
+ctx.fill();
+ctx.stroke();
+} else if (kind === 'rainbow') {
+const cols = ['#ff6b78', '#ffd23f', '#5ec8ff'];
+ctx.lineWidth = 3.2;
+for (let i = 0; i < 3; i++) {
+ctx.strokeStyle = cols[i];
+ctx.beginPath();
+ctx.arc(0, 6, 11 - i * 3.4, Math.PI, 0);
+ctx.stroke();
+}
+} else if (kind === 'time') {
+if (timeMode === 'night') {
+ctx.fillStyle = '#5c4b9e';
+ctx.beginPath();
+ctx.arc(-1, 0, 9.5, 1.118, Math.PI * 2 - 1.118, false);
+ctx.arc(1.5, 0, 8, -1.53, 1.53, true);
+ctx.closePath();
+ctx.fill();
+} else {
+ctx.fillStyle = timeMode === 'sunset' ? '#ff7b54' : timeMode === 'morning' ? '#ffb0cf' : '#ffbe2e';
+ctx.beginPath();
+ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+ctx.fill();
+ctx.strokeStyle = '#e08a1e';
+ctx.lineWidth = 2;
+for (let i = 0; i < 8; i++) {
+const a = (i * Math.PI) / 4;
+ctx.beginPath();
+ctx.moveTo(Math.cos(a) * 9.8, Math.sin(a) * 9.8);
+ctx.lineTo(Math.cos(a) * 12, Math.sin(a) * 12);
+ctx.stroke();
+}
+}
+} else if (kind === 'bubble') {
+ctx.strokeStyle = '#3aa6d8';
+ctx.lineWidth = 2.2;
+ctx.fillStyle = 'rgba(150, 225, 255, 0.55)';
+ctx.beginPath(); ctx.arc(-3, 2, 7.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.beginPath(); ctx.arc(6, -5, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#ffffff';
+ctx.beginPath(); ctx.arc(-5.5, -0.5, 1.6, 0, Math.PI * 2); ctx.fill();
+} else if (kind === 'butterfly') {
+ctx.fillStyle = '#9c5be8';
+ctx.strokeStyle = '#6f35c2';
+ctx.lineWidth = 1.4;
+ctx.beginPath(); ctx.ellipse(-5, -3, 6, 4.5, -0.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.beginPath(); ctx.ellipse(5, -3, 6, 4.5, 0.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.beginPath(); ctx.ellipse(-4, 3.5, 4.2, 3.4, 0.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.beginPath(); ctx.ellipse(4, 3.5, 4.2, 3.4, -0.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#4b3a63';
+ctx.beginPath(); ctx.ellipse(0, 0, 2, 6, 0, 0, Math.PI * 2); ctx.fill();
+}
 ctx.restore();
 }
 }
@@ -31065,6 +31259,8 @@ timer: 1 + Math.random() * 3,
 spinBoost: 0,
 };
 });
+
+this.butterfliesVisible = true;
 this.motes = Array.from({ length: 215 }, () => ({
 x: Math.random() * WORLD_WIDTH,
 y: 80 + Math.random() * (GROUND_Z_MAX - 90),
@@ -31112,6 +31308,7 @@ maxLife: 16,
 }
  
 callButterflies(x, y) {
+if (!this.butterfliesVisible) return;
 const sorted = [...this.butterflies].sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x)).slice(0, 5);
 sorted.forEach((b, i) => {
 const a = (i / sorted.length) * Math.PI * 2;
@@ -31122,6 +31319,7 @@ b.spinBoost = 1.0;
 });
 }
 hitTestButterfly(x, y) {
+if (!this.butterfliesVisible) return null;
 for (const b of this.butterflies) {
 if (Math.hypot(x - b.x, y - b.y) < 36) return b;
 }
@@ -31271,7 +31469,7 @@ ctx.fill();
 ctx.restore();
 }
 const bfAlpha = Math.max(0, 1 - nightFactor * 1.15);
-if (bfAlpha > 0.02) {
+if (this.butterfliesVisible && bfAlpha > 0.02) {
 for (const b of this.butterflies) {
 if (b.x < viewLeft - 40 || b.x > viewRight + 40) continue;
 const flap = Math.abs(Math.sin(b.phase));
@@ -32640,6 +32838,15 @@ camera.clearZoomAnchor();
 };
 let isFullscreen = false;
 let stars = 0;
+
+const actionsState = { menuOpen: false, rainbow: true, butterflies: true };
+function setActionsMenu(open, silent = false) {
+if (actionsState.menuOpen === open) return;
+actionsState.menuOpen = open;
+if (silent) return;
+if (open) sound.playSelect(660);
+else sound.playTap(480);
+}
 const ACCESSORIES = ['none', 'crown', 'bow', 'flower', 'glasses'];
 const BALLOON_PALETTE = [
 { color: '#ff5983', shade: '#a8224b' },
@@ -32799,7 +33006,10 @@ if (targetLoc === pony.location) return;
 if (targetLoc !== 'outdoor' && !ALL_ROOMS[targetLoc]) return;
 const entering = targetLoc !== 'outdoor';
 const isCameraFollow = pony === selectedPony;
-if (isCameraFollow) sound.playDoor(entering);
+if (isCameraFollow) {
+sound.playDoor(entering);
+setActionsMenu(false, true);
+}
 const applyMove = () => {
 cancelPursuitsOf(pony);
 const prevLoc = pony.location;
@@ -32874,6 +33084,7 @@ sound.playSelect(getPitch(pony));
 }
 if (pony.location !== activeLocation) {
 
+setActionsMenu(false, true);
 startTransition(() => {
 activeLocation = pony.location;
 viewport.setZoomBounds(activeLocation !== 'outdoor', String(activeLocation).startsWith('castle_'));
@@ -33788,6 +33999,33 @@ docEl.requestFullscreen?.().catch(() => {});
 document.exitFullscreen?.().catch(() => {});
 }
 }
+ 
+function handleActionsMenu(menuAction) {
+if (menuAction === 'firework') {
+worldRenderer.launchFirework();
+sound.playMagic(900);
+setActionsMenu(false, true);
+} else if (menuAction === 'rainbow') {
+actionsState.rainbow = !actionsState.rainbow;
+worldRenderer.rainbowVisible = actionsState.rainbow;
+sound.playTap(actionsState.rainbow ? 700 : 420);
+} else if (menuAction === 'time') {
+worldRenderer.cycleTimeOfDay();
+sound.playTimeSwitch(worldRenderer.getTimeMode());
+setActionsMenu(false, true);
+} else if (menuAction === 'bubbles') {
+const here = selectedPony && selectedPony.location === activeLocation ? selectedPony : null;
+const bx = here ? here.x : camera.x + (viewport.visLeft + viewport.visRight) * 0.5;
+const by = here ? here.y - 84 * here.depthScale : camera.y + (viewport.visTop + viewport.visBottom) * 0.5;
+particles.spawnPoppables('bubble', bx, by, 8);
+sound.playPop(660);
+setActionsMenu(false, true);
+} else if (menuAction === 'butterflies') {
+actionsState.butterflies = !actionsState.butterflies;
+ambient.butterfliesVisible = actionsState.butterflies;
+sound.playTap(actionsState.butterflies ? 700 : 420);
+}
+}
 
 const input = new InputSystem(canvas, viewport, camera, {
 onFirstGesture: () => sound.unlock(),
@@ -33809,7 +34047,24 @@ performDoorTransfer(selectedPony, { target: CASTLE_TOWER.target }, false);
 },
 onHitUI: (sx, sy) => {
 const btn = uiRenderer.hitTest(sx, sy);
+if (actionsState.menuOpen) {
+if (btn && btn.action === 'actions') {
+setActionsMenu(false);
+return true;
+}
+if (btn && btn.action === 'menu') {
+handleActionsMenu(btn.menuAction);
+return true;
+}
+
+setActionsMenu(false);
+return true;
+}
 if (!btn) return false;
+if (btn.action === 'actions') {
+setActionsMenu(true);
+return true;
+}
 if (btn.action === 'select') {
 const target = ponies.find((p) => p.id === btn.ponyId);
 selectPony(target, true);
@@ -34218,6 +34473,7 @@ isFullscreen,
 elapsed,
 stars,
 starGoal: STAR_GOAL,
+actions: actionsState,
 });
 
 if (transition.alpha > 0.01) {

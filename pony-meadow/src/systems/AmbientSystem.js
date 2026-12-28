@@ -31,6 +31,8 @@ export class AmbientSystem {
         spinBoost: 0,
       };
     });
+    // Бабочки видны по умолчанию (этап 0: переключатель в меню «Действия»).
+    this.butterfliesVisible = true;
 
     this.motes = Array.from({ length: 215 }, () => ({
       x: Math.random() * WORLD_WIDTH,
@@ -83,6 +85,7 @@ export class AmbientSystem {
 
   /** Подзывает ближайших бабочек в нежный хоровод (фирменный трюк Флаттершай!). */
   callButterflies(x, y) {
+    if (!this.butterfliesVisible) return;
     const sorted = [...this.butterflies].sort((a, b) => Math.abs(a.x - x) - Math.abs(b.x - x)).slice(0, 5);
     sorted.forEach((b, i) => {
       const a = (i / sorted.length) * Math.PI * 2;
@@ -94,6 +97,7 @@ export class AmbientSystem {
   }
 
   hitTestButterfly(x, y) {
+    if (!this.butterfliesVisible) return null;
     for (const b of this.butterflies) {
       if (Math.hypot(x - b.x, y - b.y) < 36) return b;
     }
@@ -250,7 +254,7 @@ export class AmbientSystem {
     }
 
     const bfAlpha = Math.max(0, 1 - nightFactor * 1.15);
-    if (bfAlpha > 0.02) {
+    if (this.butterfliesVisible && bfAlpha > 0.02) {
       for (const b of this.butterflies) {
         if (b.x < viewLeft - 40 || b.x > viewRight + 40) continue;
         const flap = Math.abs(Math.sin(b.phase));

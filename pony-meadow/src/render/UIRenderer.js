@@ -44,6 +44,7 @@ export class UIRenderer {
       elapsed,
       stars = 0,
       starGoal = 5,
+      actions = { menuOpen: false, rainbow: true, butterflies: true },
     } = state;
 
     const b = {
@@ -147,6 +148,10 @@ export class UIRenderer {
     this._drawCircleButton(ctx, rightX - utilGap * 3, utilY, utilR, 'fireworks', 'on', '#ffe8f3');
     this.buttons.push({ id: 'fireworks', action: 'fireworks', x: rightX - utilGap * 3, y: utilY, hitR: utilR + 7 });
 
+    // Кнопка «Действия» (этап 0): открывает всплывающее меню под кнопкой.
+    this._drawCircleButton(ctx, rightX - utilGap * 4, utilY, utilR, 'actions', actions.menuOpen ? 'open' : 'closed', '#dcf7e6');
+    this.buttons.push({ id: 'actions', action: 'actions', x: rightX - utilGap * 4, y: utilY, hitR: utilR + 7 });
+
     // 3. Кнопка выхода из домика обратно на полянку (слева вверху, крупная и понятная!).
     if (isIndoors) {
       const exR = isNarrow ? 26 : 30;
@@ -216,6 +221,14 @@ export class UIRenderer {
       const cx = b.left + cR + (isNarrow ? 16 : 22);
       this._drawCircleButton(ctx, cx, my, cR, 'call', 'on', '#fff3c4');
       this.buttons.push({ id: 'call_friends', action: 'callFriends', x: cx, y: my, hitR: cR + 8 });
+    }
+
+    // 8. Всплывающее меню «Действия» (этап 0): поверх HUD и только когда открыто.
+    if (actions.menuOpen) {
+      const cardW = isNarrow ? 300 : 340;
+      const cardX = Math.max(b.left + 10, rightX + utilR - cardW);
+      const cardY = utilY + utilR + 12;
+      this._drawActionsMenu(ctx, cardX, cardY, cardW, 60, actions, timeMode);
     }
 
     ctx.restore();
@@ -549,6 +562,32 @@ export class UIRenderer {
       }
       ctx.fillStyle = '#ffffff';
       ctx.beginPath(); ctx.arc(0, -2, 2.6, 0, Math.PI * 2); ctx.fill();
+    } else if (type === 'actions') {
+      // Волшебная палочка с искрой — открывает меню действий.
+      ctx.strokeStyle = '#7a4bd1';
+      ctx.lineWidth = 3.4;
+      ctx.beginPath();
+      ctx.moveTo(-8, 9);
+      ctx.lineTo(5, -5);
+      ctx.stroke();
+      ctx.fillStyle = mode === 'open' ? '#ff9f1c' : '#ffd23f';
+      ctx.strokeStyle = '#c48400';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const rr = i % 2 === 0 ? 8.2 : 3.4;
+        const a = -Math.PI / 2 + (i * Math.PI) / 4;
+        const px = 7 + Math.cos(a) * rr;
+        const py = -7 + Math.sin(a) * rr;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#2f9e6b';
+      ctx.beginPath(); ctx.arc(-9, -6, 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(10, 7, 1.8, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
   }
@@ -617,6 +656,167 @@ export class UIRenderer {
     }
     ctx.closePath();
     ctx.fill();
+    ctx.restore();
+  }
+
+  /** Карточка меню «Действия»: крупные строки-кнопки, минимум текста. */
+  _drawActionsMenu(ctx, x, y, width, rowH, actions, timeMode) {
+    const pad = 14;
+    const gap = 8;
+    const rows = [
+      { id: 'firework', label: 'Салют', bg: '#fff1dc', icon: 'firework' },
+      { id: 'rainbow', label: 'Радуга', bg: '#ffe6f1', icon: 'rainbow', on: actions.rainbow },
+      { id: 'time', label: 'Время суток', bg: '#e6f2ff', icon: 'time' },
+      { id: 'bubbles', label: 'Пузыри', bg: '#e3fbf3', icon: 'bubble' },
+      { id: 'butterflies', label: 'Бабочки', bg: '#f1e8ff', icon: 'butterfly', on: actions.butterflies },
+    ];
+    const cardH = pad * 2 + rows.length * rowH + (rows.length - 1) * gap;
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(60, 40, 100, 0.22)';
+    ctx.shadowBlur = 18;
+    ctx.shadowOffsetY = 6;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.roundRect(x, y, width, cardH, 24);
+    ctx.fill();
+    ctx.stroke();
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+
+    const rx = x + pad;
+    const rw = width - pad * 2;
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const ry = y + pad + i * (rowH + gap);
+      const iy = ry + rowH * 0.5;
+
+      ctx.fillStyle = row.bg;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(rx, ry, rw, rowH, rowH * 0.5);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(rx + 32, iy, 19, 0, Math.PI * 2);
+      ctx.fill();
+      this._drawMenuIcon(ctx, rx + 32, iy, row.icon, timeMode);
+
+      ctx.fillStyle = '#352b57';
+      ctx.font = '700 22px "Nunito", "Segoe UI", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(row.label, rx + 60, iy + 1);
+
+      if (row.on !== undefined) {
+        const chipW = 58;
+        const chipH = 30;
+        const chipX = rx + rw - chipW - 12;
+        ctx.fillStyle = row.on ? '#c9f3d8' : '#ece7f2';
+        ctx.beginPath();
+        ctx.roundRect(chipX, iy - chipH * 0.5, chipW, chipH, chipH * 0.5);
+        ctx.fill();
+        ctx.fillStyle = row.on ? '#145c3c' : '#5f5170';
+        ctx.font = '700 17px "Nunito", "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(row.on ? 'вкл' : 'выкл', chipX + chipW * 0.5, iy + 1);
+        ctx.textAlign = 'left';
+      }
+
+      // Строки меню идут первыми в списке — их хит-тест важнее остального HUD.
+      this.buttons.unshift({
+        id: `menu:${row.id}`,
+        action: 'menu',
+        menuAction: row.id,
+        shape: 'rect',
+        x: rx,
+        y: ry,
+        w: rw,
+        h: rowH,
+      });
+    }
+    ctx.restore();
+  }
+
+  /** Маленькие значки пунктов меню (без эмодзи, в стиле HUD). */
+  _drawMenuIcon(ctx, x, y, kind, timeMode = 'day') {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (kind === 'firework') {
+      ctx.fillStyle = '#ff8a3d';
+      ctx.strokeStyle = '#c8551a';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const rr = i % 2 === 0 ? 10 : 4.4;
+        const a = -Math.PI / 2 + (i * Math.PI) / 5;
+        const px = Math.cos(a) * rr;
+        const py = Math.sin(a) * rr;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (kind === 'rainbow') {
+      const cols = ['#ff6b78', '#ffd23f', '#5ec8ff'];
+      ctx.lineWidth = 3.2;
+      for (let i = 0; i < 3; i++) {
+        ctx.strokeStyle = cols[i];
+        ctx.beginPath();
+        ctx.arc(0, 6, 11 - i * 3.4, Math.PI, 0);
+        ctx.stroke();
+      }
+    } else if (kind === 'time') {
+      if (timeMode === 'night') {
+        ctx.fillStyle = '#5c4b9e';
+        ctx.beginPath();
+        ctx.arc(-1, 0, 9.5, 1.118, Math.PI * 2 - 1.118, false);
+        ctx.arc(1.5, 0, 8, -1.53, 1.53, true);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.fillStyle = timeMode === 'sunset' ? '#ff7b54' : timeMode === 'morning' ? '#ffb0cf' : '#ffbe2e';
+        ctx.beginPath();
+        ctx.arc(0, 0, 7.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#e08a1e';
+        ctx.lineWidth = 2;
+        for (let i = 0; i < 8; i++) {
+          const a = (i * Math.PI) / 4;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(a) * 9.8, Math.sin(a) * 9.8);
+          ctx.lineTo(Math.cos(a) * 12, Math.sin(a) * 12);
+          ctx.stroke();
+        }
+      }
+    } else if (kind === 'bubble') {
+      ctx.strokeStyle = '#3aa6d8';
+      ctx.lineWidth = 2.2;
+      ctx.fillStyle = 'rgba(150, 225, 255, 0.55)';
+      ctx.beginPath(); ctx.arc(-3, 2, 7.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(6, -5, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath(); ctx.arc(-5.5, -0.5, 1.6, 0, Math.PI * 2); ctx.fill();
+    } else if (kind === 'butterfly') {
+      ctx.fillStyle = '#9c5be8';
+      ctx.strokeStyle = '#6f35c2';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.ellipse(-5, -3, 6, 4.5, -0.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(5, -3, 6, 4.5, 0.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(-4, 3.5, 4.2, 3.4, 0.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(4, 3.5, 4.2, 3.4, -0.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#4b3a63';
+      ctx.beginPath(); ctx.ellipse(0, 0, 2, 6, 0, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.restore();
   }
 }
