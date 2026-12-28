@@ -3,7 +3,7 @@
 Пути относительно корня репозитория. Только документация; код не меняется без отдельной команды.
 
 ## Как читать
-1. GAME_VISION.md (идея/цели) → INDEX.md → профильный план → ARCHITECTURE.md и CACHES.md (факты кода).
+1. GAME_VISION.md (идея/цели) → INDEX.md → профильный план → ARCHITECTURE.md и CACHES.md (факты кода). Регламент работы — CHAT_MEMORY.md; эталоны вида и приёмка — ART_RULES.md и ART_ACCEPTANCE.md.
 2. Каждый план — только план; код не меняется без отдельной команды.
 3. Новые модули — в IIFE; аудиты и проверки перед коммитом — README.md (разделы «Сборка и область видимости модулей», «Скрипты-аудиты», «Проверка перед коммитом»).
 
@@ -20,9 +20,9 @@
 | pony-meadow/docs/CASTLE_DECOR_PLAN.md | Этап 2 замка: смена отделки по зонам | план | ARCHITECTURE, CACHES, BACKLOG |
 | pony-meadow/docs/BEACH_SEA_PLAN.md | локация пляж и море | план | ARCHITECTURE, CACHES, BACKLOG |
 | pony-meadow/docs/MUD_PUDDLE_PLAN.md | грязевая лужа + водопад + озерцо | план | ARCHITECTURE, CACHES, BACKLOG |
-| pony-meadow/docs/WEATHER_SEASONS_PLAN.md | погода/сезоны/ветер/меню действий | план | WEATHER_ACTIONS_ROADMAP, TREES_GRASS_SEASONS, CACHES |
+| pony-meadow/docs/WEATHER_SEASONS_PLAN.md | погода/сезоны/ветер/меню действий | план (сезоны частично реализованы) | WEATHER_ACTIONS_ROADMAP, TREES_GRASS_SEASONS, CACHES |
 | pony-meadow/docs/WEATHER_ACTIONS_ROADMAP.md | меню действий/погода/сезоны/ветер — дорожная карта | план | WEATHER_SEASONS_PLAN |
-| pony-meadow/docs/TREES_GRASS_SEASONS.md | деревья/трава/сезоны/ветер — концепция и план | план | WEATHER_SEASONS_PLAN |
+| pony-meadow/docs/TREES_GRASS_SEASONS.md | деревья/трава/сезоны/ветер — концепция и план | план (частично) | WEATHER_SEASONS_PLAN |
 | pony-meadow/docs/FIREWORKS_ROADMAP.md | салюты: типы, пул, UI, комбинации | план | GAME_VISION, CACHES |
 | pony-meadow/docs/SNOWMAN_PLAN.md | снеговик зимой + мини-игра «нарядить» | план | WEATHER_SEASONS_PLAN, GAME_VISION |
 | pony-meadow/docs/HOLIDAYS_PLAN.md | праздники по сезонам | план | WEATHER_SEASONS_PLAN, GAME_VISION |
@@ -33,7 +33,7 @@
 | Документ | Что это | Статус | Связанные |
 |---|---|---|---|
 | pony-meadow/docs/ARCHITECTURE.md | локации, геометрия, переходы, чек-лист | карта | CACHES, README |
-| docs/CACHES.md | карта offscreen/логических кэшей | карта | ARCHITECTURE |
+| pony-meadow/docs/CACHES.md | карта offscreen/логических кэшей | карта | ARCHITECTURE |
 
 ## Эталоны и спеки
 | Документ | Что это | Статус | Связанные |
@@ -63,6 +63,7 @@
 | pony-meadow/scripts/find-dead-exports.mjs | неиспользуемые экспорты (кандидаты) | аудит | README |
 | pony-meadow/scripts/minify-bundle.mjs | минификация выходного бандла (JS/CSS), флаг MINIFY=0 | сборка | README |
 | pony-meadow/scripts/run-audits.mjs | общая сводка аудитов | аудит | README |
+| pony-meadow/scripts/pw/*.mjs | Playwright-проверки (замок, FPS, зум, шаги 2a/2b) | аудит | README |
 ## Рефакторинг
 | Документ | Что это | Статус | Связанные |
 |---|---|---|---|
@@ -71,7 +72,7 @@
 ## Замок
 | Документ | Что это | Статус | Связанные |
 |---|---|---|---|
-| pony-meadow/docs/CASTLE_DECOR_PLAN.md | план Этапа 2 замка (отделка) | план | CASTLE_DECOR_2B_PLAN, BACKLOG |
+| pony-meadow/docs/CASTLE_DECOR_PLAN.md | план Этапа 2 замка (отделка) | план (2a реализовано, 2b–2e план) | CASTLE_DECOR_2B_PLAN, BACKLOG |
 | pony-meadow/docs/CASTLE_DECOR_2B_PLAN.md | механика «зона → карточки → цвет» | план | CASTLE_DECOR_PLAN, CACHES |
 
 ## Одевалка
