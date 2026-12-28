@@ -1,5 +1,7 @@
 import { lerpColor } from './colorUtils.js';
 import { drawSoftShadow } from './LightShadow.js?v=shadow-3';
+import { safeWeights } from '../config/seasons.js';
+import { drawSeasonSnowBlob, drawSeasonSnowStrip, drawSeasonRoofSnowCap } from './SeasonNature.js?v=season-5';
 
 /**
  * Каноничные архитектурные достопримечательности Понивилля, Клаудоминиум Радуги Дэш
@@ -171,7 +173,8 @@ export function drawRainbowLift(ctx, x, groundY, topY, elapsed, pulse) {
  * Ратуша Понивилля (Town Hall) — культовый 2-ярусный круглый замок-ротонда в центре площади!
  * Часы находятся строго в `(x, y - 250)` -> при `y = 542` это `(8340, 292)`!
  */
-export function drawTownHall(ctx, x, y, night, elapsed, clockPulse) {
+export function drawTownHall(ctx, x, y, night, elapsed, clockPulse, season = null) {
+  const snowS = safeWeights(season || [0, 1, 0, 0])[3];
   drawSoftShadow(ctx, x, y + 5, 178, 34, 0.34);
   ctx.save();
   ctx.translate(x, y);
@@ -295,6 +298,25 @@ export function drawTownHall(ctx, x, y, night, elapsed, clockPulse) {
   ctx.lineWidth = 2;
   ctx.fillRect(-58, -12, 116, 12); ctx.strokeRect(-58, -12, 116, 12);
   ctx.fillRect(-70, -2, 140, 12); ctx.strokeRect(-70, -2, 140, 12);
+  // Зима: снег на верхнем куполе, нижней юбке-крыше, балконах и ступенях (часы и дверь свободны).
+  if (snowS > 0.02) {
+    drawSeasonRoofSnowCap(ctx, [
+      [-96, -330], [-62, -384], [-28, -404], [0, -413], [28, -404], [62, -384], [96, -330],
+    ], [
+      [56, -346], [28, -368], [0, -376], [-28, -368], [-56, -346],
+    ], night, snowS);
+    drawSeasonRoofSnowCap(ctx, [
+      [-162, -170], [-134, -180], [-104, -218], [-40, -218], [0, -218], [40, -218],
+      [104, -218], [134, -180], [162, -170],
+    ], [
+      [126, -176], [86, -196], [42, -190], [0, -202], [-42, -190], [-86, -196], [-126, -176],
+    ], night, snowS);
+    drawSeasonSnowStrip(ctx, -168, -170, 336, 6, night, snowS * 0.95, 3);
+    drawSeasonSnowStrip(ctx, -108, -232, 216, 5, night, snowS * 0.9, 2.5);
+    drawSeasonSnowStrip(ctx, -44, -134, 88, 5, night, snowS * 0.8, 2.5);
+    drawSeasonSnowBlob(ctx, -170, 2, 32, 10, night, snowS * 0.95);
+    drawSeasonSnowBlob(ctx, 170, 2, 30, 9, night, snowS * 0.92);
+  }
   ctx.restore();
 }
 

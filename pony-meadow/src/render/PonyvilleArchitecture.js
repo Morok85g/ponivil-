@@ -1,6 +1,17 @@
 import { swayWave } from '../core/Motion.js';
-import { lerpColor } from './colorUtils.js';
+import { lerpColor, colorAlpha } from './colorUtils.js';
 import { drawSoftShadow } from './LightShadow.js?v=shadow-3';
+import { DECID_SPRING, DECID_AUTUMN, DECID_WINTER, mixSeason, safeWeights } from '../config/seasons.js';
+import {
+  drawSeasonBareTree,
+  drawSeasonSnowBlob,
+  drawSeasonSnowStrip,
+  drawSeasonFallenLeaves,
+  drawSeasonLeafDabs,
+  drawSeasonBlossoms,
+  drawSeasonRoofSnowCap,
+  seasonSnowTone,
+} from './SeasonNature.js?v=season-5';
 
 /**
  * Богатая архитектура Понивилля, густой многослойный Вечнозелёный лес и
@@ -11,7 +22,9 @@ import { drawSoftShadow } from './LightShadow.js?v=shadow-3';
 const PV_RAINBOW = ['#ff595e', '#ff924c', '#ffca3a', '#52e06b', '#4cc9f0', '#9b5de5'];
 
 /** Универсальный уютный фахверковый домик Понивилля (4 типа крыш, лавки, вывески-иконки, башенки!). */
-export function drawPvTownHouse(ctx, x, y, opts, night) {
+export function drawPvTownHouse(ctx, x, y, opts, night, season = null) {
+  const swHouse = safeWeights(season || [0, 1, 0, 0]);
+  const snowHouse = swHouse[3];
   const {
     s = 1.0,
     w = 158,
@@ -28,6 +41,7 @@ export function drawPvTownHouse(ctx, x, y, opts, night) {
     chimney = 1, // -1 | 0 | 1
     isBack = false,
   } = opts || {};
+  const snowTone = seasonSnowTone(night);
 
   // Мягкая тень у основания домика (дальний ряд — слабее, он глубже в сцене).
   drawSoftShadow(ctx, x, y + 4 * s, w * 0.6 * s, 16 * s, isBack ? 0.2 : 0.32, w * 0.14 * s);
@@ -142,6 +156,59 @@ export function drawPvTownHouse(ctx, x, y, opts, night) {
     ctx.stroke();
   }
 
+  // Зима: снежные шапки строго внутри контура крыши (мягкие, с градиентом; окна/двери/вывески не перекрыты).
+  if (snowHouse > 0.02) {
+    const sy = -wallH;
+    if (roofType === 'thatch') {
+      drawSeasonRoofSnowCap(ctx, [
+        [-hw * 0.8, sy - roofH * 0.61], [-hw * 0.55, sy - roofH * 0.72], [-hw * 0.3, sy - roofH * 0.88],
+        [0, sy - roofH * 0.98], [hw * 0.3, sy - roofH * 0.88], [hw * 0.55, sy - roofH * 0.72],
+        [hw * 0.8, sy - roofH * 0.61],
+      ], [
+        [hw * 0.46, sy - roofH * 0.56], [hw * 0.26, sy - roofH * 0.68], [hw * 0.08, sy - roofH * 0.58],
+        [-hw * 0.08, sy - roofH * 0.58], [-hw * 0.26, sy - roofH * 0.68], [-hw * 0.46, sy - roofH * 0.56],
+      ], night, snowHouse);
+    } else if (roofType === 'dome') {
+      drawSeasonRoofSnowCap(ctx, [
+        [-hw * 0.85, sy - roofH * 0.4], [-hw * 0.62, sy - roofH * 0.72], [-hw * 0.32, sy - roofH * 0.95], [0, sy - roofH * 1.04],
+        [hw * 0.32, sy - roofH * 0.95], [hw * 0.62, sy - roofH * 0.72], [hw * 0.85, sy - roofH * 0.4],
+      ], [
+        [hw * 0.48, sy - roofH * 0.44], [hw * 0.22, sy - roofH * 0.58], [0, sy - roofH * 0.48],
+        [-hw * 0.22, sy - roofH * 0.58], [-hw * 0.48, sy - roofH * 0.44],
+      ], night, snowHouse);
+    } else if (roofType === 'tower') {
+      drawSeasonRoofSnowCap(ctx, [
+        [-hw * 0.3, sy - roofH * 1.0], [-hw * 0.14, sy - roofH * 1.2], [0, sy - roofH * 1.37],
+        [hw * 0.14, sy - roofH * 1.2], [hw * 0.3, sy - roofH * 1.0],
+      ], [
+        [hw * 0.2, sy - roofH * 1.06], [0, sy - roofH * 1.16], [-hw * 0.2, sy - roofH * 1.06],
+      ], night, snowHouse);
+      // Флажок на вершине остаётся поверх снега.
+      ctx.fillStyle = '#ff69a8';
+      ctx.beginPath();
+      ctx.moveTo(0, sy - roofH * 1.45);
+      ctx.lineTo(20, sy - roofH * 1.38);
+      ctx.lineTo(0, sy - roofH * 1.3);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      drawSeasonRoofSnowCap(ctx, [
+        [-hw * 0.42, sy - roofH * 0.6], [-hw * 0.16, sy - roofH * 0.82], [0, sy - roofH * 0.93],
+        [hw * 0.16, sy - roofH * 0.82], [hw * 0.42, sy - roofH * 0.6],
+      ], [
+        [hw * 0.26, sy - roofH * 0.62], [hw * 0.12, sy - roofH * 0.56], [0, sy - roofH * 0.66],
+        [-hw * 0.12, sy - roofH * 0.56], [-hw * 0.26, sy - roofH * 0.62],
+      ], night, snowHouse);
+    }
+    // Маленькие снежные шапочки на свесах крыши (в пределах ширины свеса) и на трубе.
+    drawSeasonSnowBlob(ctx, -hw - 2, sy - 1, 10, 5, night, snowHouse * 0.95);
+    drawSeasonSnowBlob(ctx, hw + 2, sy - 1, 10, 5, night, snowHouse * 0.95);
+    if (chimney !== 0) {
+      const chx = chimney * (hw * 0.52);
+      drawSeasonSnowStrip(ctx, chx - 13, sy - roofH * 0.96 - 7, 26, 8, night, snowHouse, 4);
+    }
+  }
+
   // Чердачное круглое оконце.
   ctx.fillStyle = winC;
   ctx.strokeStyle = trimC;
@@ -172,6 +239,10 @@ export function drawPvTownHouse(ctx, x, y, opts, night) {
         ctx.beginPath(); ctx.arc(wx + fx, wy + rh * 0.44, 3.5, 0, Math.PI * 2); ctx.fill();
       }
     }
+    if (snowHouse > 0.02) {
+      // Снег на подоконнике/оконном выступе (не закрывает стекло).
+      drawSeasonSnowStrip(ctx, wx - rw * 0.58, wy + rh * 0.5 - 1.5, rw * 1.16, 5.5, night, snowHouse * (isBack ? 0.8 : 0.95), 3);
+    }
   };
 
   if (w >= 126) {
@@ -195,6 +266,9 @@ export function drawPvTownHouse(ctx, x, y, opts, night) {
       ctx.beginPath();
       ctx.roundRect(-aw * 0.5 + i * sw, ay, sw, 20, [0, 0, 8, 8]);
       ctx.fill();
+    }
+    if (snowHouse > 0.02) {
+      drawSeasonSnowStrip(ctx, -aw * 0.5 + 2, ay - 3, aw - 4, 6, night, snowHouse * 0.95, 3);
     }
   }
 
@@ -239,11 +313,18 @@ export function drawPvTownHouse(ctx, x, y, opts, night) {
       ctx.beginPath(); ctx.arc(0, sy, 7, 0, Math.PI * 2); ctx.fill();
     }
   }
+  // Зима: сугробики у боковых стен (по краям основания, дверь свободна).
+  if (snowHouse > 0.02) {
+    const baseA = snowHouse * (isBack ? 0.8 : 0.95);
+    drawSeasonSnowBlob(ctx, -hw - 4, 2, 28, 9, night, baseA);
+    drawSeasonSnowBlob(ctx, hw + 2, 2, 26, 8.5, night, baseA);
+  }
   ctx.restore();
 }
 
 /** Доработанный каноничный «Сахарный уголок» с шоколадной крышей-глазурью и башенкой-кексом со свечами! */
-export function drawPvSugarcubeCanon(ctx, x, y, night, elapsed) {
+export function drawPvSugarcubeCanon(ctx, x, y, night, elapsed, season = null) {
+  const snowS = safeWeights(season || [0, 1, 0, 0])[3];
   drawSoftShadow(ctx, x, y + 4, 116, 24, 0.3);
   ctx.save();
   ctx.translate(x, y);
@@ -275,6 +356,10 @@ export function drawPvSugarcubeCanon(ctx, x, y, night, elapsed) {
   ctx.beginPath();
   ctx.moveTo(36, -256); ctx.bezierCurveTo(38, -326, 174, -326, 176, -256);
   ctx.closePath(); ctx.fill(); ctx.stroke();
+  // Зима: снежная шапка на куполе-кексе (до свечек, чтобы не закрывать их).
+  if (snowS > 0.02) {
+    drawSeasonSnowBlob(ctx, 106, -326, 40, 10, night, snowS * 0.95);
+  }
   // Посыпка на кексе и 3 горящие свечки!
   const sp = ['#fff066', '#7de8e8', '#ffffff', '#b388ff'];
   sp.forEach((c, i) => {
@@ -310,6 +395,18 @@ export function drawPvSugarcubeCanon(ctx, x, y, night, elapsed) {
     ctx.fillStyle = sp[i % sp.length];
     ctx.beginPath(); ctx.arc(-110 + i * 32, -188 - (i % 3) * 14, 4.5, 0, Math.PI * 2); ctx.fill();
   }
+  // Зима: снежная шапка на шоколадной крыше, трубе и свесах (строго внутри контура крыши).
+  if (snowS > 0.02) {
+    drawSeasonRoofSnowCap(ctx, [
+      [-148, -164], [-102, -214], [-20, -248], [40, -243],
+    ], [
+      [10, -218], [-36, -230], [-92, -204], [-138, -160],
+    ], night, snowS);
+    drawSeasonSnowStrip(ctx, -150, -157, 192, 6, night, snowS * 0.95, 3);
+    drawSeasonSnowStrip(ctx, -128, -326, 34, 8, night, snowS, 4);
+    drawSeasonSnowBlob(ctx, -168, 2, 30, 9, night, snowS * 0.95);
+    drawSeasonSnowBlob(ctx, 168, 2, 28, 8.5, night, snowS * 0.92);
+  }
 
   // Две конфетно-полосатые колонны вокруг входной двери (`x=0, y=-56`)!
   for (const sx of [-52, 52]) {
@@ -326,11 +423,28 @@ export function drawPvSugarcubeCanon(ctx, x, y, night, elapsed) {
   for (const wx of [-98, 98]) {
     ctx.beginPath(); ctx.arc(wx, -68, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   }
+  // Зима: снежные дуги на круглых окошках.
+  if (snowS > 0.02) {
+    const tone = seasonSnowTone(night);
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (const wx of [-98, 98]) {
+      ctx.globalAlpha = snowS * 0.95;
+      ctx.strokeStyle = tone.mid;
+      ctx.lineWidth = 5.2;
+      ctx.beginPath(); ctx.arc(wx, -68, 23.5, -Math.PI * 0.8, -Math.PI * 0.2); ctx.stroke();
+      ctx.strokeStyle = tone.light;
+      ctx.lineWidth = 1.9;
+      ctx.beginPath(); ctx.arc(wx, -68, 24, -Math.PI * 0.76, -Math.PI * 0.34); ctx.stroke();
+    }
+    ctx.restore();
+  }
   ctx.restore();
 }
 
 /** Доработанный каноничный Бутик «Карусель» с 2-м ярусом-ротондой, полосатыми козырьками и лошадками! */
-export function drawPvBoutiqueCanon(ctx, x, y, night, elapsed) {
+export function drawPvBoutiqueCanon(ctx, x, y, night, elapsed, season = null) {
+  const snowS = safeWeights(season || [0, 1, 0, 0])[3];
   drawSoftShadow(ctx, x, y + 4, 112, 24, 0.3);
   ctx.save();
   ctx.translate(x, y);
@@ -364,6 +478,14 @@ export function drawPvBoutiqueCanon(ctx, x, y, night, elapsed) {
     ctx.closePath();
     ctx.fill();
   }
+  // Зима: снежная шапка на верхней карусельной крыше.
+  if (snowS > 0.02) {
+    drawSeasonRoofSnowCap(ctx, [
+      [-66, -294], [-34, -330], [0, -366], [34, -330], [66, -294],
+    ], [
+      [38, -314], [0, -328], [-38, -314],
+    ], night, snowS);
+  }
   ctx.strokeStyle = gold; ctx.lineWidth = 4;
   ctx.beginPath(); ctx.moveTo(-100, -274); ctx.lineTo(100, -274); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(0, -372); ctx.lineTo(0, -408); ctx.stroke();
@@ -382,6 +504,10 @@ export function drawPvBoutiqueCanon(ctx, x, y, night, elapsed) {
     ctx.lineTo(-162 + (i + 1) * 40.5, -154);
     ctx.closePath();
     ctx.fill();
+  }
+  // Зима: снег по нижнему свесу юбки-крыши (золотая линия остаётся поверх).
+  if (snowS > 0.02) {
+    drawSeasonSnowStrip(ctx, -160, -162, 320, 7, night, snowS * 0.95, 3);
   }
   ctx.strokeStyle = gold; ctx.lineWidth = 4;
   ctx.beginPath(); ctx.moveTo(-164, -154); ctx.lineTo(164, -154); ctx.stroke();
@@ -402,11 +528,30 @@ export function drawPvBoutiqueCanon(ctx, x, y, night, elapsed) {
   ctx.beginPath(); ctx.arc(0, -140, 14, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#ff5983';
   ctx.beginPath(); ctx.arc(0, -140, 6, 0, Math.PI * 2); ctx.fill();
+  // Зима: снежные дуги на овальных витринах и сугробики у стен.
+  if (snowS > 0.02) {
+    const tone = seasonSnowTone(night);
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (const wx of [-92, 92]) {
+      ctx.globalAlpha = snowS * 0.95;
+      ctx.strokeStyle = tone.mid;
+      ctx.lineWidth = 5.2;
+      ctx.beginPath(); ctx.ellipse(wx, -80, 24.5, 35, 0, -Math.PI * 0.82, -Math.PI * 0.18); ctx.stroke();
+      ctx.strokeStyle = tone.light;
+      ctx.lineWidth = 1.9;
+      ctx.beginPath(); ctx.ellipse(wx, -80, 25, 35.5, 0, -Math.PI * 0.76, -Math.PI * 0.32); ctx.stroke();
+    }
+    ctx.restore();
+    drawSeasonSnowBlob(ctx, -156, 2, 30, 9, night, snowS * 0.95);
+    drawSeasonSnowBlob(ctx, 156, 2, 28, 8.5, night, snowS * 0.92);
+  }
   ctx.restore();
 }
 
 /** Праздничная беседка-ротонда / пагода-беседка! */
-export function drawPvGazebo(ctx, x, y, night, roofColor = '#ff85c0') {
+export function drawPvGazebo(ctx, x, y, night, roofColor = '#ff85c0', season = null) {
+  const snowS = safeWeights(season || [0, 1, 0, 0])[3];
   ctx.save();
   ctx.translate(x, y);
   const white = lerpColor('#fffdf8', '#8e92b0', night * 0.5);
@@ -418,6 +563,15 @@ export function drawPvGazebo(ctx, x, y, night, roofColor = '#ff85c0') {
   }
   ctx.fillStyle = roof;
   ctx.beginPath(); ctx.moveTo(-98, -122); ctx.quadraticCurveTo(0, -214, 98, -122); ctx.closePath(); ctx.fill(); ctx.stroke();
+  if (snowS > 0.02) {
+    drawSeasonRoofSnowCap(ctx, [
+      [-78, -132], [-46, -152], [0, -162], [46, -152], [78, -132],
+    ], [
+      [40, -140], [0, -148], [-40, -140],
+    ], night, snowS);
+    drawSeasonSnowBlob(ctx, -94, 2, 22, 7, night, snowS * 0.92);
+    drawSeasonSnowBlob(ctx, 94, 2, 22, 7, night, snowS * 0.92);
+  }
   ctx.fillStyle = '#ffd942';
   ctx.beginPath(); ctx.arc(0, -172, 7, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
@@ -490,12 +644,14 @@ export function drawPvWaterWheel(ctx, x, y, night, elapsed) {
 // ======================== ГУСТОЙ СКАЗОЧНЫЙ ЛЕС ========================
 
 /** Сплошная многослойная стена силуэтов леса на дальнем плане (строго привязана к мировой сетке 68 px — не дёргается!). */
-export function drawPvForestBackdrop(ctx, x0, x1, y, night) {
+export function drawPvForestBackdrop(ctx, x0, x1, y, night, season = null) {
+  const sw = safeWeights(season || [0, 1, 0, 0]);
+  const farBase = mixSeason(sw, ['#489e70', '#3a8c60', '#9c7e3a', '#5e7a8a']);
+  const nearBase = mixSeason(sw, ['#2f7a55', '#266b48', '#7a5f2c', '#3f5a68']);
   const step = 68;
   const startX = Math.floor(x0 / step) * step;
   const endX = Math.ceil(x1 / step) * step;
-  const traceLayer = (baseH, extra, col) => {
-    ctx.fillStyle = col;
+  const traceTop = (baseH, extra) => {
     ctx.beginPath();
     ctx.moveTo(startX, y + 18);
     for (let x = startX; x <= endX; x += step) {
@@ -507,70 +663,299 @@ export function drawPvForestBackdrop(ctx, x0, x1, y, night) {
     }
     ctx.lineTo(endX + step, y + 18);
     ctx.closePath();
+  };
+  const traceLayer = (baseH, extra, col) => {
+    ctx.fillStyle = col;
+    traceTop(baseH, extra);
     ctx.fill();
   };
   ctx.save();
   // Два плана леса: дальний — светлее и выше, ближний — темнее и ниже.
-  traceLayer(176, 30, lerpColor('#3a8c60', '#163a30', night * 0.65));
-  traceLayer(136, 0, lerpColor('#266b48', '#0f2923', night * 0.65));
+  traceLayer(176, 30, lerpColor(farBase, '#163a30', night * 0.65));
+  traceLayer(136, 0, lerpColor(nearBase, '#0f2923', night * 0.65));
+  // Зима: мягкие снежные шапочки на верхушках дальнего леса — строго внутри силуэта леса.
+  if (sw[3] > 0.02) {
+    const tone = seasonSnowTone(night);
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, sw[3] * 0.95);
+    traceTop(176, 30);
+    ctx.clip();
+    for (let x = startX; x <= endX; x += step) {
+      const idx = Math.round(x / step);
+      const hash = Math.abs((idx * 37 + 19) * 17) % 76;
+      const h = 176 + hash + 30;
+      const px = x + step * 0.5;
+      const py = y - h + 10;
+      const rx = 22;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.scale(1, 0.5);
+      const sg = ctx.createRadialGradient(-rx * 0.25, -rx * 0.5, 1, 0, 0, rx);
+      sg.addColorStop(0, tone.light);
+      sg.addColorStop(0.62, tone.mid);
+      sg.addColorStop(1, colorAlpha(tone.shade, 0.6));
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
   ctx.restore();
 }
 
-/** Высокая ярусная лесная ель! */
-export function drawPvPineTree(ctx, x, y, s, col, dark, night) {
-  drawSoftShadow(ctx, x, y + 2, 58 * s, 18 * s, 0.32);
+/** Высокая ель: ствол до земли, волнистые ярусы-«лапы» книзу шире, снег — полосами по верхним кромкам и комочками на кончиках. */
+export function drawPvPineTree(ctx, x, y, s, col, dark, night, season = null) {
+  const sw = safeWeights(season || [0, 1, 0, 0]);
+  const bare = sw[3];
+  // Индивидуальность: детерминированный хеш по x (высота, ширина, число ярусов).
+  let hh = Math.imul((Math.round(x) + 4099) | 0, 2654435761);
+  hh ^= hh >>> 15;
+  const rnd = (k) => {
+    let v = Math.imul((hh ^ Math.imul(k + 17, 374761393)) | 0, 668265263);
+    v = Math.imul(v ^ (v >>> 13), 1274126177);
+    return ((v ^ (v >>> 16)) >>> 0) / 4294967296;
+  };
+  const nTiers = 4 + Math.floor(rnd(1) * 2.99);
+  const tall = 0.88 + rnd(2) * 0.3;
+  const wide = 0.9 + rnd(3) * 0.26;
+  // Сезонные оттенки хвои (лето = базовые цвета, зимой — тёмно-зелёный под снегом).
+  const colMix = mixSeason(sw, [lerpColor(col, '#8fd45a', 0.28), col, lerpColor(col, '#8a7a2e', 0.42), '#2f5a4a']);
+  const darkMix = mixSeason(sw, [lerpColor(dark, '#2f7a3c', 0.3), dark, lerpColor(dark, '#4a3a1c', 0.45), '#16382f']);
+  const tone = seasonSnowTone(night);
+  drawSoftShadow(ctx, x, y + 2, 56 * s * wide, 17 * s, 0.32);
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(s, s);
   // Ель чуть покачивается всем ярусом вокруг основания.
-  ctx.rotate(swayWave(1.2, x * 0.014) * 0.016 + swayWave(2.1, x * 0.021 + 0.4) * 0.006);
-  ctx.fillStyle = lerpColor('#6b4226', '#2e1d16', night * 0.6);
-  ctx.fillRect(-10, -48, 20, 50);
-  ctx.fillStyle = lerpColor(col, '#174030', night * 0.65);
-  ctx.strokeStyle = lerpColor(dark, '#0d261c', night * 0.65);
-  ctx.lineWidth = 2.6;
-  for (const [ty, w, h] of [[-38, 72, 74], [-90, 58, 68], [-138, 44, 62]]) {
-    ctx.beginPath(); ctx.moveTo(-w, ty); ctx.lineTo(0, ty - h); ctx.lineTo(w, ty); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.rotate(swayWave(1.2, x * 0.014) * 0.014 + swayWave(2.1, x * 0.021 + 0.4) * 0.005);
+  const H = (192 + (nTiers - 4) * 14) * tall;
+  const apexY = -H;
+  const bottomY = -(22 + rnd(4) * 8); // низ нижних лап: ствол виден до земли
+  // Ствол — целиком до земли, сужается кверху, расширяется у корней.
+  const trunkCol = lerpColor('#6b4226', '#2e1d16', night * 0.6);
+  const trunkEdge = lerpColor('#4a2b18', '#1c110c', night * 0.6);
+  ctx.fillStyle = trunkCol;
+  ctx.strokeStyle = trunkEdge;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-13, 2);
+  ctx.quadraticCurveTo(-10, -H * 0.12, -7, -H * 0.34);
+  ctx.lineTo(7, -H * 0.34);
+  ctx.quadraticCurveTo(10, -H * 0.12, 13, 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // Ярусы перекрывают друг друга (без щелей у ствола), книзу шире и длиннее.
+  const step = (bottomY - apexY - 8) / (nTiers + 0.5);
+  const maxW = (60 + (nTiers - 4) * 3) * wide;
+  const topW = (16 + rnd(5) * 5) * wide;
+  // Контур яруса-«лапы»: макушка → выпуклая верхняя кромка → свисающий кончик →
+  // волнистый низ с «лапами» → зеркально по левой стороне.
+  const traceTier = (ay, w, h) => {
+    ctx.beginPath();
+    ctx.moveTo(0, ay);
+    ctx.bezierCurveTo(w * 0.26, ay + h * 0.16, w * 0.66, ay + h * 0.52, w, ay + h);
+    ctx.quadraticCurveTo(w * 0.84, ay + h * 0.66, w * 0.68, ay + h * 0.72);
+    ctx.quadraticCurveTo(w * 0.57, ay + h * 0.64, w * 0.47, ay + h * 0.82);
+    ctx.quadraticCurveTo(w * 0.35, ay + h * 0.66, w * 0.23, ay + h * 0.84);
+    ctx.quadraticCurveTo(w * 0.11, ay + h * 0.72, 0, ay + h * 0.78);
+    ctx.quadraticCurveTo(-w * 0.11, ay + h * 0.72, -w * 0.23, ay + h * 0.84);
+    ctx.quadraticCurveTo(-w * 0.35, ay + h * 0.66, -w * 0.47, ay + h * 0.82);
+    ctx.quadraticCurveTo(-w * 0.57, ay + h * 0.64, -w * 0.68, ay + h * 0.72);
+    ctx.quadraticCurveTo(-w * 0.84, ay + h * 0.66, -w, ay + h);
+    ctx.bezierCurveTo(-w * 0.66, ay + h * 0.52, -w * 0.26, ay + h * 0.16, 0, ay);
+    ctx.closePath();
+  };
+  // Точка верхней кромки яруса (та же кривая, что в traceTier) — по ней лежит снег.
+  const tierEdge = (ay, w, h, t, sgn) => {
+    const u = 1 - t;
+    const bx = 3 * u * u * t * (w * 0.26) + 3 * u * t * t * (w * 0.66) + t * t * t * w;
+    const by = ay + 3 * u * u * t * (h * 0.16) + 3 * u * t * t * (h * 0.52) + t * t * t * h;
+    return [sgn * bx, by];
+  };
+  // Список ярусов снизу вверх: нижний самый широкий, верхушки нижних перекрыты следующими.
+  const tierList = [];
+  for (let ti = 0; ti < nTiers; ti++) {
+    const k = ti / (nTiers - 1);
+    const h = step * 1.5 + 8;
+    const ay = bottomY - h - (nTiers - 1 - ti) * step;
+    const w = Math.max(10, topW + (maxW - topW) * Math.pow(k, 0.9) + (rnd(10 + ti) - 0.5) * 4);
+    tierList.push({ ay, w, h, k });
+  }
+  for (let ti = 0; ti < nTiers; ti++) {
+    const { ay, w, h, k } = tierList[ti];
+    ctx.fillStyle = lerpColor(lerpColor(colMix, '#5aa864', 0.22 * (1 - k)), '#174030', night * 0.65);
+    ctx.strokeStyle = lerpColor(darkMix, '#0d261c', night * 0.65);
+    ctx.lineWidth = 2.0;
+    traceTier(ay, w, h);
+    ctx.fill();
+    ctx.stroke();
+    // Зима: снег полосой вдоль верхних (боковых) кромок яруса и комочками на кончиках.
+    if (bare > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, bare * 0.96);
+      const g = ctx.createLinearGradient(0, ay, 0, ay + h);
+      g.addColorStop(0, tone.light);
+      g.addColorStop(0.6, tone.mid);
+      g.addColorStop(1, tone.shade);
+      for (const sgn of [-1, 1]) {
+        const N = 8;
+        const pts = [];
+        for (let i = 0; i <= N; i++) {
+          const t = i / N;
+          const [ex, ey] = tierEdge(ay, w, h, t, sgn);
+          const th = 0.9 + 5.2 * Math.sin(Math.PI * Math.pow(t, 0.85)) * (0.7 + 0.3 * t);
+          pts.push([ex, ey, th]);
+        }
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        for (let i = pts.length - 1; i >= 0; i--) {
+          const p = pts[i];
+          ctx.lineTo(p[0] - sgn * p[2] * 0.55, p[1] + p[2] * 0.76);
+        }
+        ctx.closePath();
+        ctx.fill();
+        // Комочек снега на кончике лапы (внутри силуэта яруса).
+        ctx.fillStyle = tone.mid;
+        ctx.beginPath();
+        ctx.ellipse(sgn * (w - 5.5), ay + h - 2.8, 4.4, 2.8, sgn * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = colorAlpha(tone.glint, 0.65);
+        ctx.beginPath();
+        ctx.ellipse(sgn * (w - 6), ay + h - 3.8, 2.2, 1.3, sgn * 0.35, 0, Math.PI * 2);
+        ctx.fill();
+        // Блик по верхней кромке.
+        ctx.strokeStyle = colorAlpha(tone.glint, 0.55);
+        ctx.lineWidth = 1.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(pts[0][0], pts[0][1]);
+        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+        ctx.stroke();
+      }
+      // Маленький снежок на макушке яруса (не сплошная шапка).
+      ctx.fillStyle = tone.mid;
+      ctx.beginPath();
+      ctx.ellipse(0, ay + h * 0.07, Math.min(7, w * 0.26), Math.max(2.4, h * 0.07), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+  // Зима: небольшие сугробики у корней (ствол остаётся виден до земли).
+  if (bare > 0.02) {
+    drawSeasonSnowBlob(ctx, -27, 4, 23, 7, night, bare * 0.92);
+    drawSeasonSnowBlob(ctx, 27, 4, 21, 6.5, night, bare * 0.9);
+    drawSeasonSnowBlob(ctx, 0, 6, 30, 6, night, bare * 0.9);
   }
   ctx.restore();
 }
 
 /** Пышное старое лесное дерево с корнями и свисающими лианами/светлячками! */
-export function drawPvGnarledTree(ctx, x, y, s, col, dark, night, withVines = false) {
+export function drawPvGnarledTree(ctx, x, y, s, col, dark, night, withVines = false, season = null) {
+  const sw = safeWeights(season || [0, 1, 0, 0]);
+  const variant = Math.abs(Math.round(x / 41)) % DECID_AUTUMN.length;
+  const spring = DECID_SPRING[variant % DECID_SPRING.length];
+  const autumn = DECID_AUTUMN[variant];
+  const leafMix = mixSeason(sw, [spring.leaf, col, autumn.leaf, DECID_WINTER.leaf]);
+  const darkMix = mixSeason(sw, [spring.dark, dark, autumn.dark, DECID_WINTER.dark]);
+  const lightMix = mixSeason(sw, [spring.light, '#a4e67a', autumn.light, '#b8c9da']);
+  const bare = sw[3];
+  const thinning = sw[2];
+  const blossom = sw[0];
+  const crownBase = Math.max(0, 1 - bare);
+  const detail = Math.max(blossom * 0.75, thinning) * crownBase;
   drawSoftShadow(ctx, x, y + 2, 62 * s, 19 * s, 0.32);
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(s, s);
-  ctx.fillStyle = lerpColor('#6e4427', '#2e1e18', night * 0.62);
-  ctx.strokeStyle = lerpColor('#3d2414', '#1a110e', night * 0.62);
-  ctx.lineWidth = 2.8;
-  ctx.beginPath();
-  ctx.moveTo(-26, 2); ctx.quadraticCurveTo(-16, -68, -18, -148);
-  ctx.lineTo(18, -148); ctx.quadraticCurveTo(16, -68, 26, 2);
-  ctx.closePath(); ctx.fill(); ctx.stroke();
+  // Ствол: летом/весной/осенью — прежний; зимой — цельный ствол-дерево ниже.
+  const gnarledBark = lerpColor('#5c3c26', '#261913', night * 0.62);
+  if (bare < 0.98) {
+    ctx.save();
+    ctx.globalAlpha *= 1 - bare;
+    ctx.fillStyle = lerpColor('#6e4427', '#2e1e18', night * 0.62);
+    ctx.strokeStyle = lerpColor('#3d2414', '#1a110e', night * 0.62);
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.moveTo(-26, 2); ctx.quadraticCurveTo(-16, -68, -18, -148);
+    ctx.lineTo(18, -148); ctx.quadraticCurveTo(16, -68, 26, 2);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+  if (bare > 0.02) {
+    drawSeasonBareTree(ctx, {
+      trunkOnly: true, seed: variant * 3 + 17, forkY: -132, baseHalfW: 27, topHalfW: 12,
+      lean: (variant - 1.5) * 4, bark: gnarledBark, night, alpha: bare,
+    });
+  }
+  // Осень: опавшие листья под деревом; зима: сугроб у ствола.
+  if (thinning > 0.02) {
+    drawSeasonFallenLeaves(ctx, 0, 4, 76, 9, DECID_AUTUMN.map((a) => a.leaf), night, thinning, variant + 2);
+  }
+  if (bare > 0.02) {
+    drawSeasonSnowBlob(ctx, 2, 3, 62, 14, night, bare);
+    drawSeasonSnowBlob(ctx, -40, 1, 30, 8, night, bare * 0.88);
+    drawSeasonSnowBlob(ctx, 40, 1, 28, 7, night, bare * 0.85);
+  }
   // Крона из 5 мягких облаков листвы плавно покачивается на ветру.
   const swing = swayWave(1.08, x * 0.012) * 0.024 + swayWave(1.95, x * 0.018 + 0.9) * 0.008;
   ctx.save();
   ctx.translate(0, -140);
   ctx.rotate(swing);
   ctx.translate(0, 140);
-  const puffs = [[-52, -162, 42], [52, -162, 42], [-28, -206, 48], [28, -206, 48], [0, -178, 54]];
-  ctx.fillStyle = lerpColor(dark, '#0d261d', night * 0.65);
-  for (const [cx, cy, r] of puffs) {
-    ctx.beginPath(); ctx.arc(cx, cy, r + 3.2, 0, Math.PI * 2); ctx.fill();
+  const puffs = [[-52, -162, 42, 0], [52, -162, 42, 0], [-28, -206, 48, 1], [28, -206, 48, 1], [0, -178, 54, 1]];
+  // Ветки: цельное дерево от развилки (ствол нарисован выше). Осенью — в проплешинах, зимой — со снегом.
+  if (sw[1] < 0.999) {
+    drawSeasonBareTree(ctx, {
+      noTrunk: true, seed: variant * 5 + 19 + Math.abs(Math.round(x / 41)), forkY: -132, topHalfW: 12,
+      spread: 94, crownCY: -56, crownRY: 70, forkSpan: 13, lean: (variant - 1.5) * 4,
+      bark: gnarledBark, night, alpha: 1 - sw[1], snow: bare,
+    });
   }
-  ctx.fillStyle = lerpColor(col, '#184231', night * 0.65);
-  for (const [cx, cy, r] of puffs) {
-    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+  if (crownBase > 0.02) {
+    const puffAlpha = (keep) => crownBase * (keep ? 1 : 1 - thinning * 0.1);
+    ctx.fillStyle = lerpColor(darkMix, '#0d261d', night * 0.65);
+    for (let i = 0; i < puffs.length; i++) {
+      const [cx, cy, r, keep] = puffs[i];
+      const a = puffAlpha(keep);
+      if (a <= 0.02) continue;
+      ctx.globalAlpha = a;
+      ctx.beginPath(); ctx.arc(cx, cy, r + 3.2, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = lerpColor(leafMix, '#184231', night * 0.65);
+    for (let i = 0; i < puffs.length; i++) {
+      const [cx, cy, r, keep] = puffs[i];
+      const a = puffAlpha(keep);
+      if (a <= 0.02) continue;
+      ctx.globalAlpha = a;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = crownBase;
+    ctx.fillStyle = 'rgba(255,255,255,0.08)';
+    ctx.beginPath(); ctx.arc(-20, -212, 32, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
+    if (detail > 0.02) {
+      drawSeasonLeafDabs(ctx, puffs, lightMix, night, detail, variant + 4);
+    }
+    // Весна: бело-розовые цветы-облачка.
+    if (blossom > 0.02) {
+      const spots = [[-34, -190, 7], [6, -224, 8], [36, -190, 7], [-14, -170, 6], [24, -166, 6], [-52, -164, 6], [54, -166, 6]];
+      drawSeasonBlossoms(ctx, spots, night, blossom * crownBase * 0.93, variant + 5);
+    }
   }
-  ctx.fillStyle = 'rgba(255,255,255,0.08)';
-  ctx.beginPath(); ctx.arc(-20, -212, 32, 0, Math.PI * 2); ctx.fill();
-  if (withVines) {
+  // Лианы — только в тёплые сезоны (зимой исчезают плавно).
+  if (withVines && bare < 0.98) {
+    ctx.globalAlpha = Math.max(0, 1 - bare);
     ctx.strokeStyle = lerpColor('#4ca85c', '#1f5233', night * 0.6);
     ctx.lineWidth = 3;
     for (const [vx, vh] of [[-58, 58], [-22, 44], [34, 62], [62, 48]]) {
       ctx.beginPath(); ctx.moveTo(vx, -138); ctx.quadraticCurveTo(vx + 6, -138 + vh * 0.5, vx - 2, -138 + vh); ctx.stroke();
     }
+    ctx.globalAlpha = 1;
   }
   ctx.restore();
   ctx.restore();
@@ -882,7 +1267,8 @@ export function drawPvTelescope(ctx, prop, pulse, night) {
 }
 
 /** Princess Cadance and Shining Armor's shared Canterlot-inspired home in Ponyville. */
-export function drawPvCadancePalace(ctx, x, y, night = 0, elapsed = 0) {
+export function drawPvCadancePalace(ctx, x, y, night = 0, elapsed = 0, season = null) {
+  const snowS = safeWeights(season || [0, 1, 0, 0])[3];
   drawSoftShadow(ctx, x, y + 4, 200, 32, 0.32);
   ctx.save(); ctx.translate(x, y); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   const wall=lerpColor('#fff4f8','#8f7899',night*.52), trim=lerpColor('#f0d58a','#80654b',night*.48);
@@ -926,5 +1312,23 @@ export function drawPvCadancePalace(ctx, x, y, night = 0, elapsed = 0) {
   ctx.strokeStyle=lerpColor('#77aa72','#476850',night*.42);ctx.lineWidth=3;
   for(const side of [-1,1]){ctx.beginPath();ctx.moveTo(side*176,-8);ctx.quadraticCurveTo(side*184,-74,side*173,-140);ctx.stroke();for(const [yy,xx]of [[-32,180],[-71,177],[-111,175]]){ctx.fillStyle='#f4a3c5';ctx.beginPath();ctx.arc(side*xx,yy,7,0,Math.PI*2);ctx.fill();}}
   for(let i=0;i<9;i++){const fx=-170+i*42;ctx.fillStyle=['#f7a8c7','#fff1ca','#c9a5e8'][i%3];ctx.beginPath();ctx.arc(fx,-4+Math.sin(elapsed*1.5+i)*1.2,7,0,Math.PI*2);ctx.fill();ctx.fillStyle='#e5c35e';ctx.beginPath();ctx.arc(fx,-4,3,0,Math.PI*2);ctx.fill();}
+  // Зима: снег на крышах, башенках, балконе и подоконниках (не закрывает окна/дверь/герб).
+  if (snowS > 0.02) {
+    // Боковые крылья: снег только на свесах вне окон башенок (строго внутри контура крыш).
+    drawSeasonSnowBlob(ctx, -188, -203, 9, 4.5, night, snowS * 0.95);
+    drawSeasonSnowBlob(ctx, -104, -203, 9, 4.5, night, snowS * 0.95);
+    drawSeasonSnowBlob(ctx, 104, -203, 9, 4.5, night, snowS * 0.95);
+    drawSeasonSnowBlob(ctx, 188, -203, 9, 4.5, night, snowS * 0.95);
+    drawSeasonRoofSnowCap(ctx, [[-60, -206], [-30, -246], [0, -289], [30, -246], [60, -206]], [[36, -228], [0, -248], [-36, -228]], night, snowS);
+    for (const tx of [-148, 148]) {
+      drawSeasonRoofSnowCap(ctx, [[tx - 28, -292], [tx, -346], [tx + 28, -292]], [[tx + 18, -305], [tx, -314], [tx - 18, -305]], night, snowS);
+    }
+    drawSeasonSnowStrip(ctx, -70, -210, 140, 6, night, snowS * 0.95, 3);
+    for (const wx of [-92, 92]) {
+      drawSeasonSnowStrip(ctx, wx - 26, -83, 52, 5, night, snowS * 0.92, 2.5);
+    }
+    drawSeasonSnowBlob(ctx, -190, 2, 30, 9, night, snowS * 0.92);
+    drawSeasonSnowBlob(ctx, 190, 2, 28, 8, night, snowS * 0.9);
+  }
   ctx.restore();
 }

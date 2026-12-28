@@ -17,7 +17,34 @@ import { GROUND_Z_MIN, WORLD_WIDTH } from '../config/constants.js';
 import { APPLE_TREES, OUTDOOR_DOORS, SKY_PALETTES, WISHING_WELL, WORLD_PROPS } from '../config/world.js';
 import { animTime, reducedMotion, setAnimTime, swayWave } from '../core/Motion.js';
 import { blendPalette, colorAlpha, darkenColor, lerpColor } from './colorUtils.js';
+import {
+  SEASON_KEYS,
+  TILE_SEASONS,
+  DECID_SPRING,
+  DECID_AUTUMN,
+  DECID_WINTER,
+  SAKURA_SPRING,
+  SAKURA_AUTUMN,
+  SAKURA_WINTER,
+  APPLE_SPRING,
+  APPLE_AUTUMN,
+  APPLE_WINTER,
+  BUSH_SPRING,
+  BUSH_AUTUMN,
+  BUSH_WINTER,
+  mixSeason,
+  seasonGroundPalette,
+} from '../config/seasons.js';
 import { drawSoftShadow, setSceneNight } from './LightShadow.js?v=shadow-3';
+import {
+  drawSeasonBareTree,
+  drawSeasonSnowBlob,
+  drawSeasonSnowStrip,
+  drawSeasonFallenLeaves,
+  drawSeasonLeafDabs,
+  drawSeasonBlossoms,
+  drawSeasonSnowMound,
+} from './SeasonNature.js?v=season-5';
 import {
   drawBunting,
   drawCloudominium,
@@ -30,6 +57,31 @@ import {
 } from './PonyvilleLandmarks.js?v=motion-2';
 
 const FOREGROUND_GRASS_TUFTS = [[-12, 22], [0, 29], [11, 20]];
+
+/** Опорные точки для зимних сугробов: у домов Понивилля, под деревьями и у ключевых построек. */
+const SNOW_DRIFT_HOUSES_FRONT = [9120, 9380, 9935, 10185, 10490, 10885, 11215, 11460, 11610, 12760, 12950, 14030, 14250, 14865, 15175, 15495, 15740, 16510, 18060, 18595, 19120];
+const SNOW_DRIFT_HOUSES_BACK = [9180, 9420, 9910, 10160, 10390, 10680, 11040, 11380, 11640, 11920, 12420, 12720, 12960, 13220, 13840, 14040, 14280, 14880, 15180, 15520, 15790, 16290, 16560];
+const SNOW_DRIFT_TREES = [
+  [60, 538, 44], [210, 538, 38], [390, 540, 42], [720, 538, 40], [940, 540, 44], [1160, 538, 40],
+  [140, 542, 38], [470, 540, 36], [860, 542, 36], [1090, 540, 34],
+  [1340, 538, 42], [1510, 538, 38], [1780, 540, 40], [2140, 538, 42], [2350, 538, 38], [2510, 538, 42],
+  [1420, 542, 36], [1710, 540, 34], [2190, 540, 36], [2420, 542, 38],
+  [2620, 536, 38], [2840, 536, 36], [3560, 536, 36], [3780, 536, 38],
+  [3910, 530, 40], [4180, 532, 40], [4560, 532, 40], [4880, 530, 40],
+  [6480, 540, 40], [6860, 538, 36], [7380, 538, 38], [7620, 540, 42],
+  [7800, 540, 40], [8880, 540, 40],
+  [16710, 542, 44], [16920, 540, 40], [17100, 540, 42], [17410, 540, 40], [17680, 542, 42], [17860, 542, 44],
+  [18240, 542, 40], [18880, 542, 42], [19580, 542, 42],
+  [19280, 538, 40], [19480, 538, 38], [19820, 538, 40], [20120, 538, 42], [20360, 538, 44],
+];
+const SNOW_DRIFT_LANDMARKS = [
+  [3200, 534, 60, 14], [9660, 540, 58, 14], [12160, 544, 70, 15], [12485, 536, 62, 14],
+  [13520, 534, 60, 14], [16020, 536, 60, 14], [17260, 538, 44, 12], [5760, 534, 62, 14],
+];
+const SNOW_DRIFT_FENCES = [
+  [3880, 528, 1200], [6660, 530, 320], [7180, 530, 260],
+];
+const SNOW_DRIFT_PATHS = [1960, 5477, 8030, 14620];
 
 const TIME_KEYS = ['morning', 'day', 'sunset', 'night'];
 const FLOWER_PALETTE = ['#fff59d', '#ff9ec7', '#b3e5fc', '#ffffff', '#e1bee7', '#ffd59e'];
@@ -151,10 +203,15 @@ export class WorldRenderer {
     this._groundGrad = null;
     this._groundGradKey = '';
     this._biomeTintGrad = null;
-    this._groundTiles = [null, null, null, null];
+    this._groundTiles = new Map();
     this._cityTiles = [[null, null, null], [null, null, null], [null, null, null], [null, null, null]];
     this._cityDecor = null;
-    this._groundPatterns = [null, null, null, null];
+    this._groundPatterns = new Map();
+    // Сезон: 0 весна, 1 лето (старт/дефолт), 2 осень, 3 зима — единый источник для мира.
+    this.seasonPhase = 1;
+    this.targetSeason = 1;
+    this._seasonWeights = [0, 1, 0, 0];
+    this._seasonWeightsPhase = 1;
     this._groundDepthGrad = null;
     this._groundDepthGradKey = '';
     this._hazeGrad = null;
@@ -226,6 +283,59 @@ export class WorldRenderer {
     return ((Math.round(this.timeOfDay) % 4) + 4) % 4;
   }
 
+  /** Переключает сезон по кругу: весна → лето → осень → зима. */
+  cycleSeason() {
+    this.targetSeason = (Math.round(this.targetSeason) + 1) % 4;
+    return this.targetSeason;
+  }
+
+  /** Устанавливает сезон по имени или индексу; плавный переход идёт в update(dt). */
+  setSeason(season) {
+    let idx = typeof season === 'number' ? season : SEASON_KEYS.indexOf(String(season).toLowerCase());
+    idx = ((Math.round(idx) % 4) + 4) % 4;
+    this.targetSeason = idx;
+    this.seasonPhase = idx;
+    this._seasonWeightsPhase = NaN;
+    return idx;
+  }
+
+  getSeasonIndex() {
+    return ((Math.round(this.targetSeason) % 4) + 4) % 4;
+  }
+
+  getSeasonName() {
+    return SEASON_KEYS[this.getSeasonIndex()];
+  }
+
+  /** Веса сезонов [весна, лето, осень, зима] по плавной фазе (сумма = 1). */
+  getSeasonWeights() {
+    const p = ((this.seasonPhase % 4) + 4) % 4;
+    if (this._seasonWeightsPhase === p) return this._seasonWeights;
+    const w = [0, 0, 0, 0];
+    let sum = 0;
+    for (let k = 0; k < 4; k++) {
+      let d = Math.abs(p - k);
+      d = Math.min(d, 4 - d);
+      w[k] = Math.max(0, 1 - d);
+      sum += w[k];
+    }
+    if (sum <= 0.0001) {
+      w[0] = 0; w[1] = 1; w[2] = 0; w[3] = 0;
+      sum = 1;
+    }
+    for (let k = 0; k < 4; k++) w[k] /= sum;
+    this._seasonWeights = w;
+    this._seasonWeightsPhase = p;
+    return w;
+  }
+
+  /** Пара соседних сезонов и доля перехода — для тайлов, которые нельзя смешивать по цвету. */
+  getSeasonMix() {
+    const p = ((this.seasonPhase % 4) + 4) % 4;
+    const from = Math.floor(p) % 4;
+    return { from, to: (from + 1) % 4, t: p - Math.floor(p) };
+  }
+
   shakeTree(treeId) {
     this.treeShake.set(treeId, 1.0);
   }
@@ -280,7 +390,8 @@ export class WorldRenderer {
     const keys = ['morning', 'day', 'sunset', 'night'];
     const i0 = Math.floor(t) % 4;
     const i1 = (i0 + 1) % 4;
-    return blendPalette(SKY_PALETTES[keys[i0]], SKY_PALETTES[keys[i1]], t - Math.floor(t));
+    const base = blendPalette(SKY_PALETTES[keys[i0]], SKY_PALETTES[keys[i1]], t - Math.floor(t));
+    return seasonGroundPalette(base, this.getSeasonWeights(), SKY_PALETTES.day);
   }
 
   update(dt) {
@@ -289,6 +400,13 @@ export class WorldRenderer {
       this.timeOfDay = (this.timeOfDay + diff * Math.min(1, dt * 3.0) + 4) % 4;
     } else {
       this.timeOfDay = this.targetTimeOfDay;
+    }
+    // Плавный переход сезона (~1.5 с) по кратчайшему циклическому пути.
+    const sdiff = ((this.targetSeason - this.seasonPhase + 6) % 4) - 2;
+    if (Math.abs(sdiff) > 0.002) {
+      this.seasonPhase = (this.seasonPhase + sdiff * Math.min(1, dt * 2.2) + 4) % 4;
+    } else {
+      this.seasonPhase = this.targetSeason;
     }
     for (const [id, val] of this.treeShake.entries()) {
       if (val > 0) this.treeShake.set(id, Math.max(0, val - dt * 2.4));
@@ -1775,6 +1893,64 @@ export class WorldRenderer {
   }
 
   /** Глубокая 2.5D-полянка с мягкой цветовой окраской 5 биомов и бесшовной дорожкой! */
+  /** Зимние сугробы: группируются у дорожек, заборов, деревьев, домов и построек (не россыпь по полю). */
+  _drawSnowDrifts(ctx, night, viewLeft, viewRight, weight) {
+    const inView = (x) => x > viewLeft - 100 && x < viewRight + 100;
+    // 1. Вдоль извилистой дорожки (по краям, не на середине).
+    const startX = Math.max(340, Math.floor((viewLeft - 100) / 150) * 150);
+    const endX = Math.min(20100, viewRight + 100);
+    for (let x = startX; x <= endX; x += 150) {
+      const idx = Math.round(x / 150);
+      if (x > 9020 && x < 16640) continue;
+      let nearBrook = false;
+      for (const bx of SNOW_DRIFT_PATHS) if (Math.abs(x - bx) < 130) nearBrook = true;
+      if (nearBrook) continue;
+      const side = hash2(idx, 301) > 0.5 ? 1 : -1;
+      const half = 40 * (0.86 + Math.sin(x * 0.005) * 0.14);
+      const py = this._pathCenterY(x);
+      const z = py + side * (half + 12 + hash2(idx, 303) * 16);
+      const rx = 34 + hash2(idx, 305) * 30;
+      drawSeasonSnowBlob(ctx, x + (hash2(idx, 307) - 0.5) * 60, z, rx, 8 + hash2(idx, 309) * 5, night, weight * 0.95);
+      if (hash2(idx, 311) > 0.55) {
+        drawSeasonSnowBlob(ctx, x + 40 + hash2(idx, 313) * 30, z - side * 8, rx * 0.48, 6, night, weight * 0.85);
+      }
+    }
+    // 2. Вдоль заборов.
+    for (const [fx, fz, fw] of SNOW_DRIFT_FENCES) {
+      if (fx + fw < viewLeft - 120 || fx > viewRight + 120) continue;
+      for (let x = fx + 30; x <= fx + fw - 20; x += 96) {
+        const i = Math.round(x / 96);
+        drawSeasonSnowBlob(ctx, x + (hash2(i, 331) - 0.5) * 26, fz + 6, 28 + hash2(i, 333) * 12, 7 + hash2(i, 335) * 3, night, weight * 0.9);
+      }
+    }
+    // 3. Под деревьями.
+    for (let i = 0; i < SNOW_DRIFT_TREES.length; i++) {
+      const [tx, tz, tr] = SNOW_DRIFT_TREES[i];
+      if (!inView(tx)) continue;
+      drawSeasonSnowBlob(ctx, tx + (hash2(i, 351) - 0.5) * 22, tz + 2, tr + 8, 11 + hash2(i, 353) * 4, night, weight * 0.92);
+      drawSeasonSnowBlob(ctx, tx + tr * 0.8, tz + 6, tr * 0.46, 7, night, weight * 0.82);
+    }
+    // 4. У домов и ключевых построек (по краям основания, не у двери).
+    for (let i = 0; i < SNOW_DRIFT_HOUSES_FRONT.length; i++) {
+      const hx = SNOW_DRIFT_HOUSES_FRONT[i];
+      if (!inView(hx)) continue;
+      drawSeasonSnowBlob(ctx, hx - 58 - hash2(i, 371) * 10, 536, 34 + hash2(i, 373) * 12, 9 + hash2(i, 375) * 3, night, weight * 0.95);
+      drawSeasonSnowBlob(ctx, hx + 60 + hash2(i, 377) * 10, 536, 32 + hash2(i, 379) * 12, 9 + hash2(i, 381) * 3, night, weight * 0.92);
+    }
+    for (let i = 0; i < SNOW_DRIFT_HOUSES_BACK.length; i++) {
+      const hx = SNOW_DRIFT_HOUSES_BACK[i];
+      if (!inView(hx)) continue;
+      drawSeasonSnowBlob(ctx, hx - 48, 520, 26 + hash2(i, 391) * 10, 7 + hash2(i, 393) * 2, night, weight * 0.82);
+      drawSeasonSnowBlob(ctx, hx + 50, 520, 25 + hash2(i, 395) * 10, 7 + hash2(i, 397) * 2, night, weight * 0.8);
+    }
+    for (let i = 0; i < SNOW_DRIFT_LANDMARKS.length; i++) {
+      const [lx, lz, rx, ry] = SNOW_DRIFT_LANDMARKS[i];
+      if (!inView(lx)) continue;
+      drawSeasonSnowBlob(ctx, lx - rx, lz, rx * 0.62, ry, night, weight * 0.95);
+      drawSeasonSnowBlob(ctx, lx + rx, lz, rx * 0.58, ry * 0.95, night, weight * 0.92);
+    }
+  }
+
   _drawMeadowGround(ctx, pal, night, viewLeft, viewRight, bottomY) {
     const startX = Math.max(-320, viewLeft - 60);
     const endX = Math.min(WORLD_WIDTH + 320, viewRight + 60);
@@ -1844,14 +2020,19 @@ export class WorldRenderer {
     // Богатая фактура травы из кешированного тайла-паттерна: травинки, клевер,
     // цветы разных форм, камешки, грибочки. Рисуется один раз в тайл — в кадре только один fillRect!
     const modeIdx = this.getPhaseBucket();
-    const grassPattern = this._getGroundPattern(ctx, modeIdx);
-    if (grassPattern) {
+    const seasonMix = this.getSeasonMix();
+    const drawGroundPattern = (seasonIdx, alpha) => {
+      const pat = this._getGroundPattern(ctx, modeIdx, seasonIdx);
+      if (!pat) return;
       ctx.save();
-      ctx.fillStyle = grassPattern;
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = pat;
       ctx.translate(0, GROUND_TILE_TOP);
       ctx.fillRect(startX, 0, endX - startX, groundBottom - GROUND_TILE_TOP + 80);
       ctx.restore();
-    }
+    };
+    drawGroundPattern(seasonMix.from, 1);
+    if (seasonMix.t > 0.002 && seasonMix.to !== seasonMix.from) drawGroundPattern(seasonMix.to, seasonMix.t);
 
     // Живые покачивающиеся травинки и цветочки поверх кешированного тайла (только в видимой области).
     this._drawSwayingGrass(ctx, pal, night, viewLeft, viewRight);
@@ -1927,6 +2108,10 @@ export class WorldRenderer {
     }
     ctx.globalAlpha = 1;
     ctx.restore();
+
+    // Зима: объёмные сугробы у домов, заборов, дорожки и под деревьями (не россыпь по полю).
+    const snowWeight = this.getSeasonWeights()[3];
+    if (snowWeight > 0.02) this._drawSnowDrifts(ctx, night, viewLeft, viewRight, snowWeight);
 
     // Серо-голубая каменная брусчатка по всему центру Понивилля (9080..16580)!
     if (viewRight > 9020 && viewLeft < 16640) {
@@ -2084,11 +2269,17 @@ export class WorldRenderer {
   _drawSwayingGrass(ctx, pal, night, viewLeft, viewRight) {
     const t = animTime();
     const calm = reducedMotion();
+    const w = this.getSeasonWeights();
+    const flowerAlpha = Math.max(0, Math.min(1, 1 - 0.7 * w[2] - 1.0 * w[3]));
+    const autumnLeaf = w[2];
+    const winterSnow = w[3];
     const x0 = Math.max(20, Math.floor((viewLeft - 60) / 112) * 112);
     const x1 = Math.min(20100, viewRight + 60);
     if (x1 < x0) return;
     const bladeA = lerpColor(pal.grassMid, pal.grassDeep, 0.22);
     const bladeB = lerpColor(pal.grassTop, pal.grassPatch, 0.35);
+    const leafCols = ['#e0902f', '#c96a2e', '#d9a83a', '#b9542f'];
+    const snowCol = lerpColor('#f7fbff', '#8e9bb8', night * 0.55);
     ctx.save();
     ctx.lineCap = 'round';
     for (let x = x0; x <= x1; x += 112) {
@@ -2116,18 +2307,18 @@ export class WorldRenderer {
         ctx.fill();
       }
       // Каждый второй пучок — с маленьким цветочком на тонком стебельке.
-      if (idx % 2 === 0) {
+      if (idx % 2 === 0 && flowerAlpha > 0.02) {
         const fh = 13 + c2 * 6;
         const fx = bx + wind * 1.25;
         const fy = gy - fh;
-        ctx.globalAlpha = 0.62;
+        ctx.globalAlpha = 0.62 * flowerAlpha;
         ctx.strokeStyle = bladeA;
         ctx.lineWidth = 1.3;
         ctx.beginPath();
         ctx.moveTo(bx, gy);
         ctx.quadraticCurveTo(bx + wind * 0.35, gy - fh * 0.55, fx, fy);
         ctx.stroke();
-        ctx.globalAlpha = 0.94;
+        ctx.globalAlpha = 0.94 * flowerAlpha;
         ctx.fillStyle = lerpColor(FLOWER_PALETTE[((idx % FLOWER_PALETTE.length) + FLOWER_PALETTE.length) % FLOWER_PALETTE.length], '#3a4460', night * 0.42);
         for (let p = 0; p < 5; p++) {
           const pa = (p * Math.PI * 2) / 5 + a;
@@ -2140,13 +2331,41 @@ export class WorldRenderer {
         ctx.arc(fx, fy, 1.7, 0, Math.PI * 2);
         ctx.fill();
       }
+      // Осень: статичные опавшие листья на траве (не частицы).
+      if (autumnLeaf > 0.02 && hash2(idx, 151) > 0.42) {
+        const lx = bx + (hash2(idx, 152) - 0.5) * 42;
+        const ly = gy + 6 + hash2(idx, 153) * 14;
+        ctx.globalAlpha = 0.85 * autumnLeaf;
+        ctx.fillStyle = leafCols[((idx % 4) + 4) % 4];
+        ctx.beginPath();
+        ctx.ellipse(lx, ly, 5.2, 2.4, hash2(idx, 154) * 1.6 - 0.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Зима: приглушённая трава — редкие сухие травинки без белых овалов (снег дают покров и сугробы).
+      if (winterSnow > 0.02 && idx % 3 === 1) {
+        const dx = bx + (hash2(idx, 161) - 0.5) * 26;
+        const dh = 8 + hash2(idx, 162) * 6;
+        ctx.globalAlpha = 0.7 * winterSnow;
+        ctx.strokeStyle = lerpColor('#8a7648', '#3c3a4a', night * 0.5);
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(dx, gy + 2);
+        ctx.quadraticCurveTo(dx + 2, gy - dh * 0.6, dx + (a - 0.5) * 8, gy - dh);
+        ctx.moveTo(dx + 4, gy + 2);
+        ctx.quadraticCurveTo(dx + 5, gy - dh * 0.5, dx + 3 + (b2 - 0.5) * 8, gy - dh * 0.8);
+        ctx.stroke();
+      }
     }
     ctx.restore();
   }
 
-  /** Строит (один раз) тайл деталей земли для выбранного времени суток. */
-  _getGroundTileCanvas(modeIdx) {
-    if (this._groundTiles[modeIdx]) return this._groundTiles[modeIdx];
+  /** Строит (и кеширует по сезону) тайл деталей земли для времени суток; лето = прежний вид. */
+  _getGroundTileCanvas(modeIdx, seasonIdx = 1) {
+    const season = ((seasonIdx % 4) + 4) % 4;
+    const tileKey = `${modeIdx}|${season}`;
+    const cachedTile = this._groundTiles.get(tileKey);
+    if (cachedTile) return cachedTile;
+    const tcfg = TILE_SEASONS[season] || null;
     const base = SKY_PALETTES[TIME_KEYS[modeIdx]];
     const night = modeIdx === 3 ? 1 : 0;
     const cv = document.createElement('canvas');
@@ -2157,9 +2376,13 @@ export class WorldRenderer {
     const W = GROUND_TILE_W;
     const H = GROUND_TILE_H;
 
-    const bladeDark = lerpColor(base.grassDeep, '#0d2a1c', night * 0.4);
-    const bladeMid = lerpColor(base.grassMid, '#153524', night * 0.4);
-    const bladeLight = lerpColor(base.grassPatch, '#1d4030', night * 0.45);
+    const bladeDark = tcfg ? lerpColor(tcfg.blades[0], '#0d2a1c', night * 0.4) : lerpColor(base.grassDeep, '#0d2a1c', night * 0.4);
+    const bladeMid = tcfg ? lerpColor(tcfg.blades[1], '#153524', night * 0.4) : lerpColor(base.grassMid, '#153524', night * 0.4);
+    const bladeLight = tcfg ? lerpColor(tcfg.blades[2], '#1d4030', night * 0.45) : lerpColor(base.grassPatch, '#1d4030', night * 0.45);
+    const bladeCount = tcfg ? tcfg.bladeCount : 92;
+    const cloverCount = tcfg ? tcfg.clover : 9;
+    const flowerCount = tcfg ? tcfg.flowers : 16;
+    const flowerPal = tcfg && tcfg.flowerPal.length ? tcfg.flowerPal : FLOWER_PALETTE;
     const stoneLight = lerpColor('#e6ebf2', '#6f7791', night * 0.55);
     const stoneMid = lerpColor('#c9d2de', '#5a627b', night * 0.55);
     const stoneDark = lerpColor('#a9b5c6', '#474e66', night * 0.55);
@@ -2182,7 +2405,7 @@ export class WorldRenderer {
       c.closePath();
       c.fill();
     };
-    for (let i = 0; i < 92; i++) {
+    for (let i = 0; i < bladeCount; i++) {
       const x = 8 + hash2(i, 1) * (W - 16);
       const y = 12 + hash2(i, 2) * (H - 18);
       const h = 5 + hash2(i, 3) * 7;
@@ -2192,7 +2415,7 @@ export class WorldRenderer {
     }
 
     // 2. Клеверные островки.
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < cloverCount; i++) {
       const x = 18 + hash2(i, 11) * (W - 36);
       const y = 20 + hash2(i, 12) * (H - 30);
       c.fillStyle = bladeLight;
@@ -2204,12 +2427,12 @@ export class WorldRenderer {
     }
 
     // 3. Цветы четырёх форм с стебельками и листиками.
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < flowerCount; i++) {
       const x = 16 + hash2(i, 21) * (W - 32);
       const y = 20 + hash2(i, 22) * (H - 28);
       const r = 2.2 + hash2(i, 23) * 1.3;
       const type = i % 4;
-      const col = lerpColor(FLOWER_PALETTE[i % FLOWER_PALETTE.length], '#3a4460', night * 0.45);
+      const col = lerpColor(flowerPal[i % flowerPal.length], '#3a4460', night * 0.45);
       c.strokeStyle = bladeMid;
       c.lineWidth = 1.2;
       c.beginPath();
@@ -2307,15 +2530,60 @@ export class WorldRenderer {
       c.beginPath(); c.arc(mx + 1.5, my - 4.6, 0.65, 0, Math.PI * 2); c.fill();
     }
 
-    this._groundTiles[modeIdx] = cv;
+    // 6. Осень: статичные опавшие листья на траве.
+    if (season === 2) {
+      const leafCols = ['#e0902f', '#c96a2e', '#d9a83a', '#b9542f'];
+      for (let i = 0; i < (tcfg.leaves || 0); i++) {
+        const x = 14 + hash2(i, 71) * (W - 28);
+        const y = 18 + hash2(i, 72) * (H - 26);
+        c.save();
+        c.translate(x, y);
+        c.rotate(hash2(i, 73) * 2.4 - 1.2);
+        c.globalAlpha = 0.88;
+        c.fillStyle = lerpColor(leafCols[i % 4], '#3a2a1e', night * 0.45);
+        c.beginPath(); c.ellipse(0, 0, 5.6, 2.7, 0, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = 'rgba(90,50,20,0.45)';
+        c.lineWidth = 0.8;
+        c.beginPath(); c.moveTo(-4.6, 0); c.lineTo(4.6, 0); c.stroke();
+        c.restore();
+      }
+    }
+
+    // 7. Зима: мягкие снежные покровы с градиентом (без белых овалов и швов на тайле).
+    if (season === 3) {
+      const snowLight = lerpColor('#ffffff', '#9fb0cf', night * 0.5);
+      const snowShade = lerpColor('#dbe8f6', '#7e90b2', night * 0.5);
+      c.save();
+      for (let i = 0; i < 7; i++) {
+        const x = 90 + hash2(i, 81) * (W - 180);
+        const y = 60 + hash2(i, 82) * (H - 120);
+        const rx = 54 + hash2(i, 83) * 38;
+        const ry = rx * (0.28 + hash2(i, 84) * 0.08);
+        c.save();
+        c.translate(x, y);
+        c.scale(1, ry / rx);
+        const g = c.createRadialGradient(-rx * 0.18, -rx * 0.22, rx * 0.1, 0, 0, rx);
+        g.addColorStop(0, colorAlpha(snowLight, 0.78));
+        g.addColorStop(0.6, colorAlpha(snowShade, 0.48));
+        g.addColorStop(1, colorAlpha(snowShade, 0));
+        c.fillStyle = g;
+        c.beginPath(); c.arc(0, 0, rx, 0, Math.PI * 2); c.fill();
+        c.restore();
+      }
+      c.restore();
+    }
+
+    this._groundTiles.set(tileKey, cv);
     return cv;
   }
 
-  /** Возвращает (и кеширует) CanvasPattern для тайла деталей земли. */
-  _getGroundPattern(ctx, modeIdx) {
-    const cached = this._groundPatterns[modeIdx];
+  /** Возвращает (и кеширует по времени суток и сезону) CanvasPattern для тайла деталей земли. */
+  _getGroundPattern(ctx, modeIdx, seasonIdx = 1) {
+    const season = ((seasonIdx % 4) + 4) % 4;
+    const key = `${modeIdx}|${season}`;
+    const cached = this._groundPatterns.get(key);
     if (cached && cached.ctx === ctx) return cached.pattern;
-    const tile = this._getGroundTileCanvas(modeIdx);
+    const tile = this._getGroundTileCanvas(modeIdx, season);
     let pattern = null;
     if (typeof DOMMatrix !== 'undefined') {
       pattern = ctx.createPattern(tile, 'repeat');
@@ -2334,7 +2602,7 @@ export class WorldRenderer {
       sc.drawImage(tile, 0, 0, GROUND_TILE_W, GROUND_TILE_H);
       pattern = ctx.createPattern(small, 'repeat');
     }
-    this._groundPatterns[modeIdx] = { ctx, pattern };
+    this._groundPatterns.set(key, { ctx, pattern });
     return pattern;
   }
 
@@ -2986,16 +3254,51 @@ export class WorldRenderer {
 
   _drawForestTree(ctx, x, y, s, leafCol, darkCol, night) {
     drawSoftShadow(ctx, x, y + 2, 84 * s, 24 * s, 0.34);
+    const w = this.getSeasonWeights();
+    const variant = Math.abs(Math.round(x / 53)) % 4;
+    const spring = DECID_SPRING[variant % DECID_SPRING.length];
+    const autumn = DECID_AUTUMN[variant % DECID_AUTUMN.length];
+    const leafMix = mixSeason(w, [spring.leaf, leafCol, autumn.leaf, DECID_WINTER.leaf]);
+    const darkMix = mixSeason(w, [spring.dark, darkCol, autumn.dark, DECID_WINTER.dark]);
+    const lightMix = mixSeason(w, [spring.light, '#a4e67a', autumn.light, '#b8c9da']);
+    const bare = w[3];
+    const thinning = w[2];
+    const blossom = w[0];
+    const crownBase = Math.max(0, 1 - bare);
+    const detail = Math.max(blossom * 0.8, thinning) * crownBase;
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(s, s);
-    ctx.fillStyle = lerpColor('#7d4e2d', '#3b261b', night * 0.62);
-    ctx.strokeStyle = '#472a16';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(-28, 0); ctx.quadraticCurveTo(-18, -95, -20, -210);
-    ctx.lineTo(20, -210); ctx.quadraticCurveTo(18, -95, 28, 0);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // Ствол: летом/весной/осенью — прежний; зимой его заменяет цельный ствол-дерево ниже.
+    const barkMix = lerpColor('#6f4a2e', '#2a1c14', night * 0.62);
+    if (bare < 0.98) {
+      ctx.save();
+      ctx.globalAlpha *= 1 - bare;
+      ctx.fillStyle = lerpColor('#7d4e2d', '#3b261b', night * 0.62);
+      ctx.strokeStyle = '#472a16';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-28, 0); ctx.quadraticCurveTo(-18, -95, -20, -210);
+      ctx.lineTo(20, -210); ctx.quadraticCurveTo(18, -95, 28, 0);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+    if (bare > 0.02) {
+      drawSeasonBareTree(ctx, {
+        trunkOnly: true, seed: variant * 3 + 2, forkY: -188, baseHalfW: 29, topHalfW: 15,
+        lean: (variant - 1.5) * 4, bark: barkMix, night, alpha: bare,
+      });
+    }
+
+    // Осень: статичные опавшие листья под деревом; зима: сугроб у ствола.
+    if (thinning > 0.02) {
+      drawSeasonFallenLeaves(ctx, 0, 4, 98, 11, DECID_AUTUMN.map((a) => a.leaf), night, thinning, variant + 1);
+    }
+    if (bare > 0.02) {
+      drawSeasonSnowBlob(ctx, 2, 3, 78, 16, night, bare);
+      drawSeasonSnowBlob(ctx, -50, 1, 36, 9, night, bare * 0.9);
+      drawSeasonSnowBlob(ctx, 48, 1, 32, 8, night, bare * 0.85);
+    }
 
     // Крона мягко колышется на ветру вокруг макушки ствола (без рывков, отключается при reduced-motion).
     const swing = swayWave(1.15, x * 0.011) * 0.022 + swayWave(2.05, x * 0.017 + 1.3) * 0.008;
@@ -3003,16 +3306,62 @@ export class WorldRenderer {
     ctx.translate(0, -160);
     ctx.rotate(swing);
     ctx.translate(0, 160);
-    const puffs = [[-64, -215, 52], [-28, -268, 62], [28, -266, 60], [64, -212, 50], [0, -220, 62]];
-    ctx.fillStyle = lerpColor(darkCol, '#143620', night * 0.62);
-    for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr + 4, 0, Math.PI * 2); ctx.fill(); }
-    ctx.fillStyle = lerpColor(leafCol, '#245733', night * 0.62);
-    for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
+    const puffs = [[-64, -215, 52, 0], [-28, -268, 62, 1], [28, -266, 60, 1], [64, -212, 50, 0], [0, -220, 62, 1]];
+    // Ветки: цельное дерево от развилки (ствол уже нарисован выше). Летом скрыто кроной,
+    // осенью видно в проплешинах, зимой — голые ветки со снегом вдоль верхней кромки.
+    if (w[1] < 0.999) {
+      drawSeasonBareTree(ctx, {
+        noTrunk: true, seed: variant * 5 + 3 + Math.abs(Math.round(x / 53)), forkY: -188, topHalfW: 15,
+        spread: 116, crownCY: -56, crownRY: 92, forkSpan: 16, lean: (variant - 1.5) * 4,
+        bark: barkMix, night, alpha: 1 - w[1], snow: bare,
+      });
+    }
+    // Листва: осенью боковые кластеры опадают (видны ветки), зимой кроны нет.
+    if (crownBase > 0.02) {
+      ctx.fillStyle = lerpColor(darkMix, '#143620', night * 0.62);
+      for (let i = 0; i < puffs.length; i++) {
+        const [px, py, pr, keep] = puffs[i];
+        const a = crownBase * (keep ? 1 : 1 - thinning * 0.1);
+        if (a <= 0.02) continue;
+        ctx.globalAlpha = a;
+        ctx.beginPath(); ctx.arc(px, py, pr + 4, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = lerpColor(leafMix, '#245733', night * 0.62);
+      for (let i = 0; i < puffs.length; i++) {
+        const [px, py, pr, keep] = puffs[i];
+        const a = crownBase * (keep ? 1 : 1 - thinning * 0.1);
+        if (a <= 0.02) continue;
+        ctx.globalAlpha = a;
+        ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      // Осень/весна: живые мазки-листочки по кроне.
+      if (detail > 0.02) {
+        drawSeasonLeafDabs(ctx, puffs, lightMix, night, detail, variant + 1);
+      }
+      // Весна: бело-розовые облачка цветов.
+      if (blossom > 0.02) {
+        const spots = [[-42, -246, 8], [8, -282, 9], [44, -238, 8], [-16, -214, 7], [30, -208, 7], [-60, -212, 7], [64, -236, 7], [0, -258, 8]];
+        drawSeasonBlossoms(ctx, spots, night, blossom * crownBase * 0.95, variant + 3);
+      }
+    }
     ctx.restore();
     ctx.restore();
   }
 
   _drawFluttershyCottage(ctx, x, y, night) {
+    const w = this.getSeasonWeights();
+    const bare = w[3];
+    const thinning = w[2];
+    const blossom = w[0];
+    const crownBase = Math.max(0, 1 - bare);
+    const variant = Math.abs(Math.round(x / 43)) % DECID_AUTUMN.length;
+    const autumn = DECID_AUTUMN[variant];
+    const roofDark = mixSeason(w, ['#2c6e3a', '#328238', autumn.dark, '#5c3f2a']);
+    const roofMid = mixSeason(w, ['#68c85a', '#63c24a', autumn.leaf, '#a67244']);
+    const roofLight = mixSeason(w, ['#b0ee8c', '#8fe060', autumn.light, '#c9985e']);
+    const snowMid = lerpColor('#e7f1fc', '#909ebc', night * 0.5);
+    const snowLight = lerpColor('#ffffff', '#b6c2dc', night * 0.5);
     ctx.save();
     ctx.translate(x, y);
     ctx.lineJoin = 'round';
@@ -3051,22 +3400,72 @@ export class WorldRenderer {
     ctx.moveTo(110, -138); ctx.lineTo(116, 0);
     ctx.stroke();
 
-    // Пышная мшисто-зелёная сказочная крыша-холм (раздельные круги + холм!).
-    ctx.fillStyle = lerpColor('#328238', '#143822', night * 0.62);
-    const roofPuffs = [[-136, -182, 58], [-68, -242, 76], [8, -268, 86], [84, -238, 74], [140, -180, 56], [0, -206, 92]];
-    for (const [px, py, pr] of roofPuffs) { ctx.beginPath(); ctx.arc(px, py, pr + 4.5, 0, Math.PI * 2); ctx.fill(); }
-    ctx.fillStyle = lerpColor('#63c24a', '#265c36', night * 0.62);
-    for (const [px, py, pr] of roofPuffs) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
-    ctx.fillStyle = lerpColor('#8fe060', '#387547', night * 0.62);
-    for (const [px, py, pr] of [[-58, -258, 42], [12, -288, 48], [80, -252, 40]]) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
+    // Осень: опавшие листья у дома; зима: сугробы у стен (не закрывают дверь).
+    if (thinning > 0.02) {
+      drawSeasonFallenLeaves(ctx, -62, 8, 128, 11, DECID_AUTUMN.map((a) => a.leaf), night, thinning, 4);
+    }
+    if (bare > 0.02) {
+      drawSeasonSnowBlob(ctx, -120, 4, 62, 15, night, bare);
+      drawSeasonSnowBlob(ctx, 120, 4, 60, 15, night, bare);
+      drawSeasonSnowBlob(ctx, -170, 6, 30, 9, night, bare * 0.9);
+      drawSeasonSnowBlob(ctx, 172, 6, 28, 8, night, bare * 0.9);
+    }
 
-    // Цветы прямо на травяной крыше домика Флаттершай!
+    // Пышная сказочная крыша-холм: лето — как раньше; осенью крона того же объёма, что летом
+    // (меняется только цвет); зимой — мягкая белая снежная шапка по форме крыши, без веток.
+    const roofPuffs = [[-136, -182, 58, 0], [-68, -242, 76, 1], [8, -268, 86, 2], [84, -238, 74, 1], [140, -180, 56, 0], [0, -206, 92, 2]];
+    if (bare > 0.02) {
+      drawSeasonSnowMound(ctx, roofPuffs, night, bare);
+    }
+    const roofAlpha = (k) => crownBase * (k === 0 ? 1 - thinning * 0.06 : k === 2 ? 1 : 1 - thinning * 0.03);
+    if (crownBase > 0.02) {
+      ctx.fillStyle = lerpColor(roofDark, '#143822', night * 0.62);
+      for (const [px, py, pr, k] of roofPuffs) {
+        const a = roofAlpha(k);
+        if (a <= 0.02) continue;
+        ctx.globalAlpha = a;
+        ctx.beginPath(); ctx.arc(px, py, pr + 4.5, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = lerpColor(roofMid, '#265c36', night * 0.62);
+      for (const [px, py, pr, k] of roofPuffs) {
+        const a = roofAlpha(k);
+        if (a <= 0.02) continue;
+        ctx.globalAlpha = a;
+        ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = lerpColor(roofLight, '#387547', night * 0.62);
+      ctx.globalAlpha = crownBase * Math.max(0.15, 1 - thinning * 0.22);
+      for (const [px, py, pr] of [[-58, -258, 42], [12, -288, 48], [80, -252, 40]]) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
+      ctx.globalAlpha = 1;
+      const detail = Math.max(blossom * 0.75, thinning) * crownBase;
+      if (detail > 0.02) {
+        drawSeasonLeafDabs(ctx, roofPuffs.map((p) => [p[0], p[1], p[2]]), roofLight, night, detail, variant + 2);
+      }
+    }
+
+    // Зима: снег на трубе (белая шапка по форме крыши нарисована выше).
+    if (bare > 0.02) {
+      drawSeasonSnowStrip(ctx, 84, -336, 40, 10, night, bare);
+    }
+
+    // Весна: бело-розовые цветочные облачка на крыше.
+    if (blossom > 0.02) {
+      drawSeasonBlossoms(ctx, [[-120, -224, 12], [-62, -272, 14], [6, -302, 15], [78, -268, 14], [132, -220, 12], [-20, -232, 11], [40, -236, 11]], night, blossom * crownBase * 0.95, variant + 3);
+    }
+
+    // Цветы прямо на травяной крыше домика Флаттершай (осенью гаснут, весной ярче, зимой нет).
     const roofFlowers = [[-104, -208, '#ff9ec9'], [-36, -248, '#fff07a'], [38, -256, '#ff9ec9'], [108, -214, '#fff07a'], [4, -214, '#ffffff']];
-    for (const [fx, fy, fc] of roofFlowers) {
-      ctx.fillStyle = fc;
-      ctx.beginPath(); ctx.arc(fx, fy, 7.5, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#ffd54f';
-      ctx.beginPath(); ctx.arc(fx, fy, 3.2, 0, Math.PI * 2); ctx.fill();
+    const flowerA = Math.max(0, Math.min(1, (1 + 0.2 * blossom) * (1 - 0.85 * thinning - 1.0 * bare)));
+    if (flowerA > 0.02) {
+      ctx.save();
+      ctx.globalAlpha = flowerA;
+      for (const [fx, fy, fc] of roofFlowers) {
+        ctx.fillStyle = fc;
+        ctx.beginPath(); ctx.arc(fx, fy, 7.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffd54f';
+        ctx.beginPath(); ctx.arc(fx, fy, 3.2, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
     }
 
     // Приглашающая большая арочная дверь Флаттершай (с ковриком и золотой ручкой!).
@@ -3095,6 +3494,22 @@ export class WorldRenderer {
       ctx.moveTo(wx - wr, wy); ctx.lineTo(wx + wr, wy);
       ctx.moveTo(wx, wy - wr); ctx.lineTo(wx, wy + wr);
       ctx.stroke();
+    }
+
+    // Зима: снежные дуги на круглых окошках (не закрывают стёкла).
+    if (bare > 0.02) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (const [wx, wy, wr] of [[-86, -68, 22], [86, -68, 22], [0, -182, 24]]) {
+        ctx.globalAlpha = bare * 0.95;
+        ctx.strokeStyle = snowMid;
+        ctx.lineWidth = 5.5;
+        ctx.beginPath(); ctx.arc(wx, wy, wr + 1.5, -Math.PI * 0.8, -Math.PI * 0.2); ctx.stroke();
+        ctx.strokeStyle = snowLight;
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(wx, wy, wr + 2.0, -Math.PI * 0.76, -Math.PI * 0.34); ctx.stroke();
+      }
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -3211,6 +3626,14 @@ export class WorldRenderer {
     ctx.fillRect(x, y - 16, w, 9); ctx.strokeRect(x, y - 16, w, 9);
     for (let px = x; px <= x + w; px += 48) {
       ctx.beginPath(); ctx.roundRect(px - 6, y - 48, 12, 48, 4); ctx.fill(); ctx.stroke();
+    }
+    // Зима: снежная полоса на верхней перекладине и шапки на столбиках.
+    const bare = this.getSeasonWeights()[3];
+    if (bare > 0.02) {
+      drawSeasonSnowStrip(ctx, x, y - 38, w, 6, night, bare, 3);
+      for (let px = x; px <= x + w; px += 48) {
+        drawSeasonSnowBlob(ctx, px, y - 50, 7, 4, night, bare * 0.95);
+      }
     }
     ctx.restore();
   }
@@ -3489,10 +3912,28 @@ export class WorldRenderer {
     ctx.moveTo(-52, -88); ctx.quadraticCurveTo(-18, -104, 0, -128);
     ctx.quadraticCurveTo(18, -104, 52, -88);
     ctx.closePath(); ctx.fill(); ctx.stroke();
+    const bare = this.getSeasonWeights()[3];
+    if (bare > 0.02) {
+      drawSeasonSnowBlob(ctx, 0, -116, 24, 8, night, bare * 0.95);
+      drawSeasonSnowBlob(ctx, 0, 4, 52, 11, night, bare * 0.9);
+    }
     ctx.restore();
   }
 
   _drawGoldenOakLibrary(ctx, x, y, night) {
+    const w = this.getSeasonWeights();
+    const bare = w[3];
+    const thinning = w[2];
+    const blossom = w[0];
+    const crownBase = Math.max(0, 1 - bare);
+    const variant = Math.abs(Math.round(x / 61)) % DECID_AUTUMN.length;
+    const autumn = DECID_AUTUMN[variant];
+    const spring = DECID_SPRING[variant % DECID_SPRING.length];
+    const crownDark = mixSeason(w, [spring.dark, '#328538', autumn.dark, '#5c3f2a']);
+    const crownMid = mixSeason(w, [spring.leaf, '#63c44b', autumn.leaf, '#a67244']);
+    const crownLight = mixSeason(w, [spring.light, '#8fe060', autumn.light, '#c9985e']);
+    const snowMid = lerpColor('#e7f1fc', '#909ebc', night * 0.5);
+    const snowLight = lerpColor('#ffffff', '#b6c2dc', night * 0.5);
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(1.12, 1.12);
@@ -3506,18 +3947,83 @@ export class WorldRenderer {
     ctx.lineTo(118, -238); ctx.bezierCurveTo(106, -140, 114, -46, 152, 0);
     ctx.closePath(); ctx.fill(); ctx.stroke();
 
-    const puffs = [
-      [-155, -245, 72], [-88, -305, 86], [0, -335, 98], [94, -300, 88],
-      [158, -242, 74], [-40, -250, 78], [48, -248, 80],
-    ];
-    ctx.fillStyle = lerpColor('#328538', '#143822', night * 0.62);
-    for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr + 4.5, 0, Math.PI * 2); ctx.fill(); }
-    ctx.fillStyle = lerpColor('#63c44b', '#275c36', night * 0.62);
-    for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
-    ctx.fillStyle = lerpColor('#8fe060', '#387547', night * 0.62);
-    for (const [px, py, pr] of [[-78, -324, 48], [6, -356, 56], [88, -318, 46]]) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
+    // Осень: опавшие листья у корней; зима: сугробы у основания (не закрывают дверь).
+    if (thinning > 0.02) {
+      drawSeasonFallenLeaves(ctx, -52, 6, 140, 12, DECID_AUTUMN.map((a) => a.leaf), night, thinning, 5);
+    }
+    if (bare > 0.02) {
+      drawSeasonSnowBlob(ctx, -128, 4, 70, 16, night, bare);
+      drawSeasonSnowBlob(ctx, 138, 4, 66, 15, night, bare);
+      drawSeasonSnowBlob(ctx, -176, 6, 34, 10, night, bare * 0.9);
+      drawSeasonSnowBlob(ctx, 184, 6, 32, 9, night, bare * 0.9);
+    }
 
-    ctx.strokeStyle = lerpColor('#784824', '#382217', night * 0.62);
+    // Ветки библиотеки-дерева: выходят из ВЕРХНЕЙ ЧАСТИ ствола-дома (ниже кромки стен),
+    // расходятся вверх по объёму кроны; основание веток перекрыто округлой верхушкой ствола.
+    const libBark = lerpColor('#6a4630', '#2a1c14', night * 0.62);
+    if (w[1] < 0.999) {
+      const branchAlpha = 1 - w[1];
+      drawSeasonBareTree(ctx, {
+        noTrunk: true, seed: 21, forkY: -232, topHalfW: 24, spread: 222, crownCY: -70, crownRY: 132,
+        forkSpan: 42, forkRise: 14, lean: 2,
+        bark: libBark, night, alpha: branchAlpha, snow: bare,
+      });
+      // Округлая верхушка ствола поверх оснований веток: плавный переход ствол → развилка.
+      ctx.save();
+      ctx.globalAlpha *= branchAlpha;
+      ctx.fillStyle = libBark;
+      ctx.strokeStyle = lerpColor('#4a2c17', '#20130e', night * 0.62);
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-114, -234);
+      ctx.bezierCurveTo(-108, -254, -64, -266, 2, -266);
+      ctx.bezierCurveTo(68, -266, 108, -252, 118, -234);
+      ctx.quadraticCurveTo(4, -224, -114, -234);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      // Зима: снежная шапка на верхушке ствола маскирует стык веток (окна не закрыты).
+      if (bare > 0.02) {
+        drawSeasonSnowBlob(ctx, 2, -262, 88, 13, night, bare);
+        drawSeasonSnowBlob(ctx, -66, -254, 34, 9, night, bare * 0.9);
+        drawSeasonSnowBlob(ctx, 74, -254, 32, 9, night, bare * 0.9);
+      }
+    }
+    const puffs = [
+      [-155, -245, 72, 0], [-88, -305, 86, 1], [0, -335, 98, 1], [94, -300, 88, 1],
+      [158, -242, 74, 0], [-40, -250, 78, 2], [48, -248, 80, 2],
+    ];
+    const crownAlpha = (k) => crownBase * (k === 0 ? 1 - thinning * 0.06 : k === 2 ? 1 - thinning * 0.03 : 1);
+    if (crownBase > 0.02) {
+      ctx.fillStyle = lerpColor(crownDark, '#143822', night * 0.62);
+      for (const [px, py, pr, k] of puffs) {
+        const a = crownAlpha(k);
+        if (a <= 0.02) continue;
+        ctx.globalAlpha = a;
+        ctx.beginPath(); ctx.arc(px, py, pr + 4.5, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = lerpColor(crownMid, '#275c36', night * 0.62);
+      for (const [px, py, pr, k] of puffs) {
+        const a = crownAlpha(k);
+        if (a <= 0.02) continue;
+        ctx.globalAlpha = a;
+        ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = lerpColor(crownLight, '#387547', night * 0.62);
+      ctx.globalAlpha = crownBase * Math.max(0.15, 1 - thinning * 0.2);
+      for (const [px, py, pr] of [[-78, -324, 48], [6, -356, 56], [88, -318, 46]]) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
+      ctx.globalAlpha = 1;
+      const detail = Math.max(blossom * 0.75, thinning) * crownBase;
+      if (detail > 0.02) {
+        drawSeasonLeafDabs(ctx, puffs.map((p) => [p[0], p[1], p[2]]), crownLight, night, detail, variant + 6);
+      }
+      // Весна: бело-розовые цветы на кроне.
+      if (blossom > 0.02) {
+        drawSeasonBlossoms(ctx, [[-140, -268, 14], [-82, -324, 16], [-24, -360, 16], [34, -362, 16], [96, -320, 16], [156, -264, 14], [0, -300, 14], [-52, -286, 12], [58, -284, 12]], night, blossom * crownBase * 0.95, variant + 7);
+      }
+    }
+        ctx.strokeStyle = lerpColor('#784824', '#382217', night * 0.62);
     ctx.lineWidth = 2.4;
     ctx.beginPath();
     ctx.moveTo(-88, -14); ctx.quadraticCurveTo(-76, -80, -82, -162);
@@ -3540,6 +4046,21 @@ export class WorldRenderer {
       ctx.strokeStyle = '#5c361a'; ctx.lineWidth = 3.2;
       ctx.beginPath(); ctx.arc(wx, wy, wr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(wx - wr, wy); ctx.lineTo(wx + wr, wy); ctx.moveTo(wx, wy - wr); ctx.lineTo(wx, wy + wr); ctx.stroke();
+    }
+    // Зима: снежные дуги на круглых окошках и снег на порожке-ветви.
+    if (bare > 0.02) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (const [wx, wy, wr] of [[-58, -166, 20], [64, -124, 21], [8, -198, 23]]) {
+        ctx.globalAlpha = bare * 0.95;
+        ctx.strokeStyle = snowMid;
+        ctx.lineWidth = 5.2;
+        ctx.beginPath(); ctx.arc(wx, wy, wr + 1.5, -Math.PI * 0.8, -Math.PI * 0.2); ctx.stroke();
+        ctx.strokeStyle = snowLight;
+        ctx.lineWidth = 1.9;
+        ctx.beginPath(); ctx.arc(wx, wy, wr + 2.0, -Math.PI * 0.76, -Math.PI * 0.34); ctx.stroke();
+      }
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -3571,34 +4092,102 @@ export class WorldRenderer {
 
   _drawSakuraTree(ctx, x, y, s, night) {
     drawSoftShadow(ctx, x, y + 2, 94 * s, 26 * s, 0.32);
+    const w = this.getSeasonWeights();
+    const variant = Math.abs(Math.round(x / 47)) % SAKURA_AUTUMN.length;
+    const autumn = SAKURA_AUTUMN[variant];
+    const darkMix = mixSeason(w, [SAKURA_SPRING.dark, '#d46ca0', autumn.dark, SAKURA_WINTER.dark]);
+    const leafMix = mixSeason(w, [SAKURA_SPRING.leaf, '#ffb3dc', autumn.leaf, SAKURA_WINTER.leaf]);
+    const lightMix = mixSeason(w, [SAKURA_SPRING.light, '#ffe0f2', autumn.light, SAKURA_WINTER.light]);
+    const bare = w[3];
+    const thinning = w[2];
+    const blossom = w[0];
+    const crownBase = Math.max(0, 1 - bare);
+    const detail = Math.max(blossom * 0.75, thinning) * crownBase;
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(s, s);
-    ctx.fillStyle = lerpColor('#8c5b4f', '#422c2e', night * 0.62);
-    ctx.strokeStyle = '#4f2f2b'; ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(-26, 0); ctx.quadraticCurveTo(-16, -90, -18, -195);
-    ctx.lineTo(18, -195); ctx.quadraticCurveTo(16, -90, 26, 0);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // Ствол: летом/весной/осенью — прежний; зимой — цельный ствол-дерево ниже.
+    const sakuraBark = lerpColor('#6a4638', '#2c1f1c', night * 0.62);
+    if (bare < 0.98) {
+      ctx.save();
+      ctx.globalAlpha *= 1 - bare;
+      ctx.fillStyle = lerpColor('#8c5b4f', '#422c2e', night * 0.62);
+      ctx.strokeStyle = '#4f2f2b'; ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-26, 0); ctx.quadraticCurveTo(-16, -90, -18, -195);
+      ctx.lineTo(18, -195); ctx.quadraticCurveTo(16, -90, 26, 0);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+    if (bare > 0.02) {
+      drawSeasonBareTree(ctx, {
+        trunkOnly: true, seed: variant * 3 + 5, forkY: -176, baseHalfW: 27, topHalfW: 13,
+        lean: (variant - 1) * 4, bark: sakuraBark, night, alpha: bare,
+      });
+    }
+    // Осень: опавшие листья под сакурой; зима: сугроб у ствола.
+    if (thinning > 0.02) {
+      drawSeasonFallenLeaves(ctx, 0, 4, 108, 12, SAKURA_AUTUMN.map((a) => a.leaf), night, thinning, variant + 2);
+    }
+    if (bare > 0.02) {
+      drawSeasonSnowBlob(ctx, 2, 3, 84, 17, night, bare);
+      drawSeasonSnowBlob(ctx, -56, 1, 38, 9, night, bare * 0.9);
+      drawSeasonSnowBlob(ctx, 54, 1, 34, 8, night, bare * 0.85);
+    }
 
-    // Пышная розовая крона плавно покачивается на ветру.
+    // Пышная крона плавно покачивается на ветру.
     const swing = swayWave(1.05, x * 0.013) * 0.02 + swayWave(1.9, x * 0.02 + 0.6) * 0.007;
     ctx.save();
     ctx.translate(0, -150);
     ctx.rotate(swing);
     ctx.translate(0, 150);
-    const puffs = [[-68, -198, 52], [-30, -250, 62], [30, -248, 60], [68, -196, 50], [0, -206, 62]];
-    ctx.fillStyle = lerpColor('#d46ca0', '#5e2e52', night * 0.62);
-    for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr + 4, 0, Math.PI * 2); ctx.fill(); }
-    ctx.fillStyle = lerpColor('#ffb3dc', '#8f4f7d', night * 0.62);
-    for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
-    ctx.fillStyle = lerpColor('#ffe0f2', '#b578a6', night * 0.62);
-    for (const [px, py, pr] of [[-26, -264, 30], [28, -262, 28]]) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
+    const puffs = [[-68, -198, 52, 0], [-30, -250, 62, 1], [30, -248, 60, 1], [68, -196, 50, 0], [0, -206, 62, 1]];
+    // Ветки: цельное дерево от развилки (ствол нарисован выше). Осенью — в проплешинах, зимой — со снегом.
+    if (w[1] < 0.999) {
+      drawSeasonBareTree(ctx, {
+        noTrunk: true, seed: variant * 5 + 9 + Math.abs(Math.round(x / 47)), forkY: -176, topHalfW: 13,
+        spread: 120, crownCY: -53, crownRY: 86, forkSpan: 14, lean: (variant - 1) * 4,
+        bark: sakuraBark, night, alpha: 1 - w[1], snow: bare,
+      });
+    }
+    if (crownBase > 0.02) {
+      ctx.fillStyle = lerpColor(darkMix, '#5e2e52', night * 0.62);
+      for (let i = 0; i < puffs.length; i++) {
+        const [px, py, pr, keep] = puffs[i];
+        const a = crownBase * (keep ? 1 : 1 - thinning * 0.1);
+        if (a <= 0.02) continue;
+        ctx.globalAlpha = a;
+        ctx.beginPath(); ctx.arc(px, py, pr + 4, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = lerpColor(leafMix, '#8f4f7d', night * 0.62);
+      for (let i = 0; i < puffs.length; i++) {
+        const [px, py, pr, keep] = puffs[i];
+        const a = crownBase * (keep ? 1 : 1 - thinning * 0.1);
+        if (a <= 0.02) continue;
+        ctx.globalAlpha = a;
+        ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = Math.min(1, crownBase) * 0.9;
+      ctx.fillStyle = lerpColor(lightMix, '#b578a6', night * 0.62);
+      for (const [px, py, pr] of [[-26, -264, 30], [28, -262, 28]]) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
+      ctx.globalAlpha = 1;
+      if (detail > 0.02) {
+        drawSeasonLeafDabs(ctx, puffs, lightMix, night, detail, variant + 5);
+      }
+      // Весна: белые цветочные облачка поверх светло-розовой кроны.
+      if (blossom > 0.02) {
+        const spots = [[-52, -222, 10], [-12, -274, 12], [32, -270, 11], [-78, -200, 9], [78, -200, 9], [10, -214, 10], [50, -230, 9], [-30, -240, 10]];
+        drawSeasonBlossoms(ctx, spots, night, blossom * crownBase * 0.95, variant + 6);
+      }
+    }
     ctx.restore();
     ctx.restore();
   }
 
   _drawGardenBalustrade(ctx, x, y, w, night) {
+    const sw = this.getSeasonWeights();
+    const bare = sw[3];
+    const thinning = sw[2];
     ctx.save();
     ctx.fillStyle = lerpColor('#ffffff', '#9da0c4', night * 0.6);
     ctx.strokeStyle = lerpColor('#b8a4d4', '#584e75', night * 0.6);
@@ -3609,6 +4198,12 @@ export class WorldRenderer {
       ctx.fillStyle = '#ffd966';
       ctx.beginPath(); ctx.arc(px, y - 50, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = lerpColor('#ffffff', '#9da0c4', night * 0.6);
+    }
+    if (thinning > 0.02) {
+      drawSeasonFallenLeaves(ctx, x + w * 0.5, y + 2, w * 0.45, 8, ['#e0902f', '#c96a2e', '#d9a83a', '#b9542f'], night, thinning, 6);
+    }
+    if (bare > 0.02) {
+      drawSeasonSnowStrip(ctx, x, y - 38, w, 6, night, bare, 3);
     }
     ctx.restore();
   }
@@ -3710,7 +4305,7 @@ export class WorldRenderer {
     ctx.restore();
   }
 
-  _drawFlowerBush(ctx, x, y, r, petalColor, night) {
+    _drawFlowerBush(ctx, x, y, r, petalColor, night) {
     drawSoftShadow(ctx, x, y + 1, r * 1.38, r * 0.4, 0.3);
     ctx.save();
     ctx.translate(x, y);
@@ -3722,53 +4317,123 @@ export class WorldRenderer {
       : seed === 1
         ? [[-r * 0.6, -r * 0.36, r * 0.58], [0, -r * 0.52, r * 0.7], [r * 0.62, -r * 0.28, r * 0.5]]
         : [[-r * 0.66, -r * 0.3, r * 0.54], [-r * 0.16, -r * 0.62, r * 0.64], [r * 0.38, -r * 0.56, r * 0.56], [r * 0.74, -r * 0.26, r * 0.46]];
-    // Тёмная подложка листвы.
-    ctx.fillStyle = lerpColor('#2c7c36', '#143a22', night * 0.6);
-    for (const [bx, by, br] of puffs) { ctx.beginPath(); ctx.arc(bx, by, br + 3, 0, Math.PI * 2); ctx.fill(); }
-    // Основная листва.
-    ctx.fillStyle = lerpColor('#4fb143', '#225a33', night * 0.6);
-    for (const [bx, by, br] of puffs) { ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill(); }
-    // Светлые листочки-блики сверху.
-    ctx.fillStyle = lerpColor('#7fd957', '#32783f', night * 0.6);
-    for (const [bx, by, br] of puffs) {
-      ctx.beginPath();
-      ctx.ellipse(bx - br * 0.24, by - br * 0.3, br * 0.44, br * 0.3, -0.5, 0, Math.PI * 2);
-      ctx.fill();
+    // Сезонные цвета листвы (лето = прежние цвета).
+    const w = this.getSeasonWeights();
+    const bvariant = Math.abs(Math.round(x / 31)) % BUSH_AUTUMN.length;
+    const bAutumn = BUSH_AUTUMN[bvariant];
+    const bDark = mixSeason(w, [BUSH_SPRING.dark, '#2c7c36', bAutumn.dark, BUSH_WINTER.dark]);
+    const bLeaf = mixSeason(w, [BUSH_SPRING.leaf, '#4fb143', bAutumn.leaf, BUSH_WINTER.leaf]);
+    const bLight = mixSeason(w, [BUSH_SPRING.light, '#7fd957', bAutumn.light, BUSH_WINTER.light]);
+    const bare = Math.max(0, Math.min(1, w[3]));
+    const leafAlpha = Math.max(0, 1 - bare);
+    // Зима: компактные ветки куста со снегом вдоль веток (без «палок»).
+    if (bare > 0.02) {
+      drawSeasonBareTree(ctx, {
+        noTrunk: true, seed: bvariant * 7 + 4 + Math.abs(Math.round(x / 31)), forkY: -2,
+        topHalfW: Math.max(3.2, r * 0.1), spread: r * 1.22, crownCY: -r * 0.62, crownRY: r * 0.62,
+        forkSpan: r * 0.3, forkRise: 0,
+        bark: lerpColor('#6b4b32', '#2a1c14', night * 0.6), night, alpha: bare, snow: bare * 0.95,
+      });
     }
-    // Цветочки с жёлтой серединкой на каждом кустике листвы.
-    const petalNight = lerpColor(petalColor, '#3a4460', night * 0.45);
-    for (let i = 0; i < puffs.length; i++) {
-      const [bx, by, br] = puffs[i];
-      const fx = bx + (i % 2 ? br * 0.18 : -br * 0.16);
-      const fy = by - br * 0.32 + (seed - 1) * 1.5;
-      ctx.fillStyle = petalNight;
-      for (let p = 0; p < 5; p++) {
-        const a = (p * Math.PI * 2) / 5 + i;
+    if (leafAlpha > 0.02) {
+      // Тёмная подложка листвы.
+      ctx.save();
+      ctx.globalAlpha = leafAlpha;
+      ctx.fillStyle = lerpColor(bDark, '#143a22', night * 0.6);
+      for (const [bx, by, br] of puffs) { ctx.beginPath(); ctx.arc(bx, by, br + 3, 0, Math.PI * 2); ctx.fill(); }
+      // Основная листва.
+      ctx.fillStyle = lerpColor(bLeaf, '#225a33', night * 0.6);
+      for (const [bx, by, br] of puffs) { ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill(); }
+      // Светлые листочки-блики сверху.
+      ctx.fillStyle = lerpColor(bLight, '#32783f', night * 0.6);
+      for (const [bx, by, br] of puffs) {
         ctx.beginPath();
-        ctx.arc(fx + Math.cos(a) * 4.2, fy + Math.sin(a) * 3.2, 2.9, 0, Math.PI * 2);
+        ctx.ellipse(bx - br * 0.24, by - br * 0.3, br * 0.44, br * 0.3, -0.5, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.fillStyle = '#ffe066';
-      ctx.beginPath(); ctx.arc(fx, fy, 2.0, 0, Math.PI * 2); ctx.fill();
+      const dabs = Math.max(w[2], w[0] * 0.8);
+      if (dabs > 0.02) drawSeasonLeafDabs(ctx, puffs, bLight, night, dabs * leafAlpha, bvariant + 4);
+      ctx.restore();
+    }
+    // Зима: снежный сугробик у основания куста.
+    if (bare > 0.02) {
+      drawSeasonSnowBlob(ctx, 0, 2, r * 1.1, r * 0.24, night, bare * 0.9);
+    }
+    // Цветочки с жёлтой серединкой на каждом кустике листвы (весной ярче, осенью меньше, зимой нет).
+    const flowerA = Math.max(0, Math.min(1, (1 + 0.25 * w[0]) * (1 - 0.55 * w[2] - 1.0 * w[3])));
+    if (flowerA > 0.02 && leafAlpha > 0.02) {
+      ctx.globalAlpha = flowerA;
+      const petalNight = lerpColor(petalColor, '#3a4460', night * 0.45);
+      for (let i = 0; i < puffs.length; i++) {
+        const [bx, by, br] = puffs[i];
+        const fx = bx + (i % 2 ? br * 0.18 : -br * 0.16);
+        const fy = by - br * 0.32 + (seed - 1) * 1.5;
+        ctx.fillStyle = petalNight;
+        for (let p = 0; p < 5; p++) {
+          const a = (p * Math.PI * 2) / 5 + i;
+          ctx.beginPath();
+          ctx.arc(fx + Math.cos(a) * 4.2, fy + Math.sin(a) * 3.2, 2.9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#ffe066';
+        ctx.beginPath(); ctx.arc(fx, fy, 2.0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
     }
     ctx.restore();
   }
 
-  _drawAppleTree(ctx, tree, pal, shake, night) {
+    _drawAppleTree(ctx, tree, pal, shake, night) {
     const tx = tree.trunkX ?? tree.x;
     const ty = tree.groundZ ?? 550;
     drawSoftShadow(ctx, tx, ty + 2, 108, 30, 0.34);
+    const w = this.getSeasonWeights();
+    const variant = Math.abs(Math.round(tx / 59)) % APPLE_AUTUMN.length;
+    const autumn = APPLE_AUTUMN[variant];
+    const darkMix = mixSeason(w, [APPLE_SPRING.dark, '#2f8536', autumn.dark, APPLE_WINTER.dark]);
+    const leafMix = mixSeason(w, [APPLE_SPRING.leaf, '#5ec447', autumn.leaf, APPLE_WINTER.leaf]);
+    const lightMix = mixSeason(w, [APPLE_SPRING.light, '#8fe060', autumn.light, APPLE_WINTER.light]);
+    const bare = w[3];
+    const thinning = w[2];
+    const blossom = w[0];
+    const crownBase = Math.max(0, 1 - bare);
+    const detail = Math.max(blossom * 0.75, thinning) * crownBase;
+    const applesAlpha = Math.max(0, 1 - 1.0 * blossom - 1.0 * bare) * (1 - 0.4 * thinning);
     ctx.save();
     ctx.translate(tx, ty);
     if (shake > 0) ctx.rotate(Math.sin(shake * Math.PI * 7) * 0.045 * shake);
 
-    ctx.fillStyle = lerpColor('#965e36', '#4a3022', night * 0.62);
-    ctx.strokeStyle = lerpColor('#593318', '#291a12', night * 0.62);
-    ctx.lineWidth = 3.2;
-    ctx.beginPath();
-    ctx.moveTo(-36, 0); ctx.quadraticCurveTo(-22, -74, -24, -172);
-    ctx.lineTo(24, -172); ctx.quadraticCurveTo(22, -74, 38, 0);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
+    // Ствол: летом/весной/осенью — прежний; зимой — цельный ствол-дерево ниже.
+    const appleBark = lerpColor('#6a4a30', '#2a1c14', night * 0.62);
+    if (bare < 0.98) {
+      ctx.save();
+      ctx.globalAlpha *= 1 - bare;
+      ctx.fillStyle = lerpColor('#965e36', '#4a3022', night * 0.62);
+      ctx.strokeStyle = lerpColor('#593318', '#291a12', night * 0.62);
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(-36, 0); ctx.quadraticCurveTo(-22, -74, -24, -172);
+      ctx.lineTo(24, -172); ctx.quadraticCurveTo(22, -74, 38, 0);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+    if (bare > 0.02) {
+      drawSeasonBareTree(ctx, {
+        trunkOnly: true, seed: variant * 3 + 11, forkY: -158, baseHalfW: 38, topHalfW: 16,
+        lean: (variant - 1) * 4, bark: appleBark, night, alpha: bare,
+      });
+    }
+
+    // Осень: опавшие листья и яблоки под яблоней; зима: сугроб у ствола.
+    if (thinning > 0.02) {
+      drawSeasonFallenLeaves(ctx, 0, 5, 116, 13, APPLE_AUTUMN.map((a) => a.leaf), night, thinning, variant + 7);
+    }
+    if (bare > 0.02) {
+      drawSeasonSnowBlob(ctx, 2, 3, 86, 17, night, bare);
+      drawSeasonSnowBlob(ctx, -58, 1, 40, 9, night, bare * 0.9);
+      drawSeasonSnowBlob(ctx, 56, 1, 36, 8, night, bare * 0.85);
+    }
 
     // Листва яблони мягко колышется (яблоки качаются вместе с ветками).
     const swing = swayWave(1.1, tx * 0.012) * 0.02 + swayWave(2.0, tx * 0.019 + 1.1) * 0.007;
@@ -3776,19 +4441,71 @@ export class WorldRenderer {
     ctx.translate(0, -160);
     ctx.rotate(swing);
     ctx.translate(0, 160);
-    const puffs = [[-72, -182, 54], [-38, -228, 60], [18, -234, 62], [68, -196, 54], [48, -158, 46], [-28, -158, 48], [6, -188, 58]];
-    ctx.fillStyle = lerpColor('#2f8536', '#143822', night * 0.62);
-    for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr + 4, 0, Math.PI * 2); ctx.fill(); }
-    ctx.fillStyle = lerpColor('#5ec447', '#265c36', night * 0.62);
-    for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
-    ctx.fillStyle = lerpColor('#8fe060', '#387547', night * 0.62);
-    for (const [px, py, pr] of [[-36, -240, 32], [20, -246, 36], [62, -206, 26]]) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
+    const puffs = [[-72, -182, 54, 0], [-38, -228, 60, 1], [18, -234, 62, 1], [68, -196, 54, 2], [48, -158, 46, 0], [-28, -158, 48, 2], [6, -188, 58, 1]];
+    // Ветки: цельное дерево от развилки (ствол нарисован выше). Осенью — в проплешинах, зимой — со снегом.
+    if (w[1] < 0.999) {
+      drawSeasonBareTree(ctx, {
+        noTrunk: true, seed: variant * 5 + 13 + Math.abs(Math.round(tx / 59)), forkY: -158, topHalfW: 16,
+        spread: 124, crownCY: -46, crownRY: 92, forkSpan: 17, lean: (variant - 1) * 4,
+        bark: appleBark, night, alpha: 1 - w[1], snow: bare,
+      });
+    }
+    if (crownBase > 0.02) {
+      ctx.fillStyle = lerpColor(darkMix, '#143822', night * 0.62);
+      for (let i = 0; i < puffs.length; i++) {
+        const [px, py, pr, kind] = puffs[i];
+        const a = crownBase * (kind === 0 ? 1 - thinning * 0.1 : kind === 2 ? 1 - thinning * 0.04 : 1);
+        if (a <= 0.02) continue;
+        ctx.globalAlpha = a;
+        ctx.beginPath(); ctx.arc(px, py, pr + 4, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = lerpColor(leafMix, '#265c36', night * 0.62);
+      for (let i = 0; i < puffs.length; i++) {
+        const [px, py, pr, kind] = puffs[i];
+        const a = crownBase * (kind === 0 ? 1 - thinning * 0.1 : kind === 2 ? 1 - thinning * 0.04 : 1);
+        if (a <= 0.02) continue;
+        ctx.globalAlpha = a;
+        ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = Math.min(1, crownBase) * 0.95;
+      ctx.fillStyle = lerpColor(lightMix, '#387547', night * 0.62);
+      for (const [px, py, pr] of [[-36, -240, 32], [20, -246, 36], [62, -206, 26]]) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
+      ctx.globalAlpha = 1;
+      if (detail > 0.02) {
+        drawSeasonLeafDabs(ctx, puffs, lightMix, night, detail, variant + 8);
+      }
+    }
 
-    for (const [ax, ay] of [[-58, -178], [-12, -214], [42, -202], [18, -162], [68, -172]]) {
-      ctx.fillStyle = '#e83333'; ctx.strokeStyle = '#991b1b'; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.arc(ax, ay, 8.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,0.55)';
-      ctx.beginPath(); ctx.ellipse(ax - 2.6, ay - 2.8, 2.2, 3.2, -0.4, 0, Math.PI * 2); ctx.fill();
+    // Яблоки (лето — как раньше; осенью — частично; весной — цветы; зимой — нет).
+    const appleSpots = [[-58, -178], [-12, -214], [42, -202], [18, -162], [68, -172]];
+    if (applesAlpha > 0.02) {
+      ctx.globalAlpha = applesAlpha;
+      for (const [ax, ay] of appleSpots) {
+        ctx.fillStyle = '#e83333'; ctx.strokeStyle = '#991b1b'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.arc(ax, ay, 8.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.beginPath(); ctx.ellipse(ax - 2.6, ay - 2.8, 2.2, 3.2, -0.4, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+    if (blossom > 0.02) {
+      ctx.globalAlpha = Math.min(1, blossom * 0.95) * crownBase;
+      for (let i = 0; i < appleSpots.length; i++) {
+        const [ax, ay] = appleSpots[i];
+        ctx.fillStyle = lerpColor(i % 2 === 0 ? '#fff2f8' : '#ffd3e6', '#9a9cc0', night * 0.5);
+        for (let p = 0; p < 5; p++) {
+          const a = (p * Math.PI * 2) / 5 + i;
+          ctx.beginPath();
+          ctx.arc(ax + Math.cos(a) * 4.4, ay + Math.sin(a) * 3.4, 3.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#ffe066';
+        ctx.beginPath(); ctx.arc(ax, ay, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      // Весной — дополнительные бело-розовые цветочные облачка на кроне.
+      drawSeasonBlossoms(ctx, [[-46, -212, 8], [8, -238, 9], [46, -212, 8], [-20, -170, 7], [30, -172, 7]], night, blossom * crownBase * 0.9, variant + 9);
     }
     ctx.restore();
     ctx.restore();
@@ -3800,6 +4517,7 @@ export class WorldRenderer {
 
   _drawMossyStump(ctx, x, y, w, night) {
     drawSoftShadow(ctx, x + w * 0.5, y + 62, w * 0.7, 9, 0.26);
+    const bare = this.getSeasonWeights()[3];
     ctx.fillStyle = lerpColor('#8f5932', '#452d1f', night * 0.6);
     ctx.strokeStyle = '#4f2d16'; ctx.lineWidth = 2.8;
     ctx.beginPath();
@@ -3812,6 +4530,9 @@ export class WorldRenderer {
     ctx.fillStyle = lerpColor('#63c24a', '#265c36', night * 0.6);
     for (const [mx, my, mr] of [[x + 18, y + 10, 10], [x + 36, y + 12, 8], [x + w - 24, y + 11, 9]]) {
       ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill();
+    }
+    if (bare > 0.02) {
+      drawSeasonSnowBlob(ctx, x + w * 0.5, y - 2, w * 0.44, 9, night, bare * 0.95);
     }
   }
 
@@ -3843,9 +4564,25 @@ export class WorldRenderer {
     ctx.strokeStyle = '#754822'; ctx.lineWidth = 2.6;
     ctx.beginPath(); ctx.roundRect(x, y - 4, w, 16, 6); ctx.fill(); ctx.stroke();
     ctx.beginPath(); ctx.roundRect(x + 6, y - 34, w - 12, 18, 6); ctx.fill(); ctx.stroke();
+    // Зима: снег на сиденье и спинке скамейки.
+    const bare = this.getSeasonWeights()[3];
+    if (bare > 0.02) {
+      drawSeasonSnowStrip(ctx, x + 3, y - 8, w - 6, 6, night, bare, 3);
+      drawSeasonSnowStrip(ctx, x + 9, y - 38, w - 18, 6, night, bare, 3);
+    }
   }
 
   _drawBranch(ctx, x, y, w, night) {
+    const sw = this.getSeasonWeights();
+    const bare = sw[3];
+    const thinning = sw[2];
+    const blossom = sw[0];
+    const variant = Math.abs(Math.round(x / 37)) % DECID_AUTUMN.length;
+    const autumn = DECID_AUTUMN[variant];
+    const spring = DECID_SPRING[variant % DECID_SPRING.length];
+    const leafMix = mixSeason(sw, [spring.leaf, '#5ec447', autumn.leaf, '#6a4a30']);
+    const darkMix = mixSeason(sw, [spring.dark, '#2f8536', autumn.dark, '#3d2a1c']);
+    const leafA = Math.max(0, 1 - bare);
     ctx.save();
     ctx.fillStyle = lerpColor('#965e36', '#4a3022', night * 0.62);
     ctx.strokeStyle = lerpColor('#593318', '#291a12', night * 0.62);
@@ -3857,20 +4594,52 @@ export class WorldRenderer {
     ctx.bezierCurveTo(x + w * 0.65, y + 14, x + w * 0.3, y + 20, x - 10, y + 26);
     ctx.closePath(); ctx.fill(); ctx.stroke();
 
-    const leafCol = lerpColor('#5ec447', '#265c36', night * 0.62);
-    const leafDark = lerpColor('#2f8536', '#143822', night * 0.62);
-    ctx.fillStyle = leafDark;
-    for (const [lx, ly, lr] of [[x - 8, y + 6, 20], [x + 10, y - 4, 14], [x + w - 2, y - 4, 10], [x + w + 8, y + 2, 8]]) {
-      ctx.beginPath(); ctx.arc(lx, ly, lr + 2.5, 0, Math.PI * 2); ctx.fill();
+    // Листья/цветы на ветке-платформе: летом — как раньше; осенью — тёплые, редеют; весной — почки и цветы; зимой — снег.
+    const spots = [[x - 8, y + 6, 20], [x + 10, y - 4, 14], [x + w - 2, y - 4, 10], [x + w + 8, y + 2, 8]];
+    if (leafA > 0.02) {
+      const leafCol = lerpColor(leafMix, '#265c36', night * 0.62);
+      const leafDark = lerpColor(darkMix, '#143822', night * 0.62);
+      ctx.fillStyle = leafDark;
+      for (let i = 0; i < spots.length; i++) {
+        const [lx, ly, lr] = spots[i];
+        const a = leafA * (i === 3 ? 1 - thinning * 0.15 : i === 2 ? 1 - thinning * 0.05 : 1);
+        if (a <= 0.02) continue;
+        ctx.globalAlpha = a;
+        ctx.beginPath(); ctx.arc(lx, ly, lr + 2.5, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = leafCol;
+      for (let i = 0; i < spots.length; i++) {
+        const [lx, ly, lr] = spots[i];
+        const a = leafA * (i === 3 ? 1 - thinning * 0.15 : i === 2 ? 1 - thinning * 0.05 : 1);
+        if (a <= 0.02) continue;
+        ctx.globalAlpha = a;
+        ctx.beginPath(); ctx.arc(lx, ly, lr, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      // Осенью — опавшие листья на ветке-платформе.
+      if (thinning > 0.02) {
+        drawSeasonFallenLeaves(ctx, x + w * 0.5, y + 6, w * 0.36, 4, DECID_AUTUMN.map((a) => a.leaf), night, thinning * leafA, 2);
+      }
+      // Весной — цветы/почки на ветке.
+      if (blossom > 0.02) {
+        drawSeasonBlossoms(ctx, [[x - 8, y - 6, 9], [x + 12, y - 12, 8], [x + w * 0.62, y - 10, 7], [x + w - 4, y - 6, 6]], night, blossom * leafA * 0.95, 9);
+      }
     }
-    ctx.fillStyle = leafCol;
-    for (const [lx, ly, lr] of [[x - 8, y + 6, 20], [x + 10, y - 4, 14], [x + w - 2, y - 4, 10], [x + w + 8, y + 2, 8]]) {
-      ctx.beginPath(); ctx.arc(lx, ly, lr, 0, Math.PI * 2); ctx.fill();
+    // Зима: снежная шапка вдоль ветки-платформы (хит-зона/платформа не меняется).
+    if (bare > 0.02) {
+      drawSeasonSnowStrip(ctx, x + 2, y - 5, w * 0.94, 9, night, bare, 5);
+      drawSeasonSnowBlob(ctx, x - 4, y - 2, 22, 8, night, bare * 0.95);
+      drawSeasonSnowBlob(ctx, x + w * 0.42, y - 8, 30, 8, night, bare * 0.95);
+      drawSeasonSnowBlob(ctx, x + w - 6, y - 3, 18, 7, night, bare * 0.95);
     }
     ctx.restore();
   }
 
   _drawLibraryBalcony(ctx, x, y, w, night) {
+    const sw = this.getSeasonWeights();
+    const bare = sw[3];
+    const thinning = sw[2];
+    const blossom = sw[0];
     ctx.save();
     ctx.strokeStyle = lerpColor('#5c361a', '#291a12', night * 0.62);
     ctx.lineWidth = 2.6;
@@ -3890,6 +4659,17 @@ export class WorldRenderer {
 
     ctx.fillStyle = lerpColor('#fff2a6', '#ffd44d', Math.min(1, 0.35 + night));
     ctx.beginPath(); ctx.arc(x + 14, y - 42, 7.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Сезонность балкона-ветки: осенью — листья, весной — цветы, зимой — снег на перилах и полу.
+    if (thinning > 0.02) {
+      drawSeasonFallenLeaves(ctx, x + w * 0.5, y + 5, w * 0.4, 5, DECID_AUTUMN.map((a) => a.leaf), night, thinning, 8);
+    }
+    if (blossom > 0.02) {
+      drawSeasonBlossoms(ctx, [[x + w * 0.2, y - 40, 6], [x + w * 0.48, y - 42, 7], [x + w * 0.76, y - 40, 6]], night, blossom * 0.9, 11);
+    }
+    if (bare > 0.02) {
+      drawSeasonSnowStrip(ctx, x - 1, y - 38, w + 6, 7, night, bare, 4);
+      drawSeasonSnowStrip(ctx, x + 2, y + 2, w + 4, 6, night, bare * 0.9, 3);
+    }
     ctx.restore();
   }
 
@@ -3986,6 +4766,8 @@ export class WorldRenderer {
   renderForegroundGrass(ctx, elapsed, viewLeft, viewRight, bottomY = 728) {
     const pal = this.getPalette();
     const night = this.getNightFactor();
+    const w = this.getSeasonWeights();
+    const flowerAlpha = Math.max(0, Math.min(1, 1 - 0.7 * w[2] - 1.0 * w[3]));
     ctx.save();
     const firstTuft = Math.max(0, Math.ceil(viewLeft / 96));
     const lastTuft = Math.min(214, Math.floor((viewRight + 80) / 96));
@@ -4020,12 +4802,12 @@ export class WorldRenderer {
         ctx.closePath();
         ctx.fill();
       }
-      // Редкие мелкие цветочки в передней траве.
-      if (i % 3 === 0) {
+      // Редкие мелкие цветочки в передней траве (весной/летом; осенью — мало, зимой — нет).
+      if (i % 3 === 0 && flowerAlpha > 0.02) {
         const fx = x + 22 + sway * 0.6;
         const fy = bottomY - 12;
         ctx.fillStyle = lerpColor(FLOWER_PALETTE[i % FLOWER_PALETTE.length], '#3a4460', night * 0.4);
-        ctx.globalAlpha = 0.92;
+        ctx.globalAlpha = 0.92 * flowerAlpha;
         for (let p = 0; p < 5; p++) {
           const a = (p * Math.PI * 2) / 5;
           ctx.beginPath();
@@ -4036,6 +4818,20 @@ export class WorldRenderer {
         ctx.beginPath();
         ctx.arc(fx, fy, 1.8, 0, Math.PI * 2);
         ctx.fill();
+      }
+      // Осень: статичные опавшие листья в передней траве.
+      if (w[2] > 0.02 && hash2(i, 211) > 0.5) {
+        const lx = x + hash2(i, 212) * 44 - 10;
+        const ly = bottomY - 3 - hash2(i, 213) * 6;
+        ctx.globalAlpha = 0.85 * w[2];
+        ctx.fillStyle = ['#e0902f', '#c96a2e', '#d9a83a', '#b9542f'][((i % 4) + 4) % 4];
+        ctx.beginPath();
+        ctx.ellipse(lx, ly, 5.4, 2.6, hash2(i, 214) * 1.6 - 0.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Зима: мягкие объёмные сугробики у нижнего края передней травы (редко, с градиентом).
+      if (w[3] > 0.02 && i % 4 === 0) {
+        drawSeasonSnowBlob(ctx, x + 14 + hash2(i, 221) * 30, bottomY - 2, 34 + hash2(i, 222) * 16, 9 + hash2(i, 223) * 3, night, w[3] * 0.9);
       }
     }
     ctx.restore();

@@ -7180,9 +7180,810 @@ return out;
 
 
 
+const SEASON_KEYS = ['spring', 'summer', 'autumn', 'winter'];
+const SEASON_LABELS = { spring: 'Весна', summer: 'Лето', autumn: 'Осень', winter: 'Зима' };
+const SEASON_CHIPS = {
+spring: { bg: '#ffe3f0', fg: '#a83a6b' },
+summer: { bg: '#dcf5c8', fg: '#2f6b23' },
+autumn: { bg: '#ffe9cc', fg: '#9a5320' },
+winter: { bg: '#e2f1ff', fg: '#2f5f8f' },
+};
+ 
+const GROUND_SEASONS = [
+{
+grassTop: '#93e066', grassMid: '#7bd24f', grassDeep: '#5fbb3c', grassPatch: '#b1f089',
+hillFar: '#8ccf95', hillMid: '#7fcb7d', hillNear: '#95dd6e',
+},
+null,
+{
+grassTop: '#c9b45a', grassMid: '#b39a45', grassDeep: '#8f7a34', grassPatch: '#dcc56d',
+hillFar: '#c2a35e', hillMid: '#b08e4a', hillNear: '#c9ad5c',
+},
+{
+grassTop: '#e8eff5', grassMid: '#cfdce8', grassDeep: '#a9bfd2', grassPatch: '#f5faff',
+hillFar: '#dbe8f4', hillMid: '#c4d7e8', hillNear: '#d2e3f1',
+},
+];
+ 
+const DECID_SPRING = [
+{ leaf: '#8fe062', dark: '#57a840', light: '#c2f59a' },
+{ leaf: '#9ee86e', dark: '#61b248', light: '#cdf7a8' },
+{ leaf: '#84d75c', dark: '#4f9e3a', light: '#b4ef8c' },
+];
+const DECID_AUTUMN = [
+{ leaf: '#f0b63c', dark: '#b07a20', light: '#ffd76a' },
+{ leaf: '#e98a3a', dark: '#a95622', light: '#f7b05a' },
+{ leaf: '#dd6240', dark: '#963526', light: '#f08a62' },
+{ leaf: '#f2d24e', dark: '#b58e2c', light: '#f9e37a' },
+];
+const DECID_WINTER = { leaf: '#9a7b4f', dark: '#6b5338' };
+ 
+const SAKURA_SPRING = { dark: '#dc7fb2', leaf: '#ffc6e4', light: '#fff2fa' };
+const SAKURA_AUTUMN = [
+{ dark: '#a9482f', leaf: '#e2763f', light: '#f6b05a' },
+{ dark: '#a53a4a', leaf: '#e05a63', light: '#f79a8f' },
+{ dark: '#9c4a22', leaf: '#e39a33', light: '#f7cb6a' },
+];
+const SAKURA_WINTER = { dark: '#8a6472', leaf: '#c99aa8', light: '#dcc2cb' };
+ 
+const APPLE_SPRING = { dark: '#4a9b3d', leaf: '#7fd45a', light: '#a8e87c' };
+const APPLE_AUTUMN = [
+{ dark: '#b07a20', leaf: '#e8a83a', light: '#f4cf6a' },
+{ dark: '#a95622', leaf: '#e08a3a', light: '#f2b366' },
+{ dark: '#963526', leaf: '#d9643f', light: '#ee9a6e' },
+];
+const APPLE_WINTER = { dark: '#75593c', leaf: '#a8845a', light: '#c2a37e' };
+ 
+const BUSH_SPRING = { dark: '#3f9a4d', leaf: '#68cd60', light: '#97e47c' };
+const BUSH_AUTUMN = [
+{ dark: '#9a6b24', leaf: '#d9a13a', light: '#f0c765' },
+{ dark: '#8f4a22', leaf: '#cf7a3a', light: '#eaa364' },
+{ dark: '#8c3428', leaf: '#c95b3c', light: '#e6876a' },
+];
+const BUSH_WINTER = { dark: '#6b5f52', leaf: '#8f8173', light: '#b0a496' };
+ 
+const TILE_SEASONS = [
+{
+blades: ['#4ea63a', '#6fc44c', '#9ae26a'], bladeCount: 100, clover: 12, flowers: 24, leaves: 0, snow: 0,
+flowerPal: ['#ffd6e8', '#ffffff', '#ffb3d1', '#fff3b0', '#e1bee7', '#ff9ec7'],
+},
+null,
+{
+blades: ['#8a6f2e', '#b39540', '#d8bf62'], bladeCount: 64, clover: 5, flowers: 7, leaves: 16, snow: 0,
+flowerPal: ['#f2e2a0', '#ffffff', '#f0c27a', '#e8d9b0', '#e0b45a', '#f5e8c0'],
+},
+{
+blades: ['#8fa3b5', '#b9cbd9', '#eef5fb'], bladeCount: 34, clover: 0, flowers: 0, leaves: 0, snow: 12,
+flowerPal: [],
+},
+];
+ 
+function seasonHex(r, g, b) {
+const to2 = (v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
+return `#${to2(r)}${to2(g)}${to2(b)}`;
+}
+ 
+function parseRgbColor(color) {
+if (typeof color !== 'string') return [0, 0, 0];
+if (color.charAt(0) === '#') return hexToRgb(color);
+const m = color.match(/[\d.]+/g);
+return m ? [Number(m[0]), Number(m[1]), Number(m[2])] : [0, 0, 0];
+}
+ 
+function safeWeights(weights) {
+if (!Array.isArray(weights) || weights.length !== 4) return [0, 1, 0, 0];
+const out = [0, 0, 0, 0];
+let sum = 0;
+for (let i = 0; i < 4; i++) {
+const v = Number.isFinite(weights[i]) ? Math.max(0, weights[i]) : 0;
+out[i] = v;
+sum += v;
+}
+if (sum <= 0.0001) return [0, 1, 0, 0];
+for (let i = 0; i < 4; i++) out[i] /= sum;
+return out;
+}
+ 
+function mixSeason(weights, cols) {
+const w = safeWeights(weights);
+for (let i = 0; i < 4; i++) if (w[i] >= 0.999) return cols[i];
+let r = 0, g = 0, b = 0;
+for (let i = 0; i < 4; i++) {
+if (w[i] <= 0.0001) continue;
+const rgb = parseRgbColor(cols[i]);
+r += rgb[0] * w[i];
+g += rgb[1] * w[i];
+b += rgb[2] * w[i];
+}
+return seasonHex(r, g, b);
+}
+
+
+function seasonGroundPalette(pal, weights, dayPal) {
+try {
+const w = safeWeights(weights);
+if (w[1] >= 0.999) return pal;
+const out = { ...pal };
+const keys = ['grassTop', 'grassMid', 'grassDeep', 'grassPatch', 'hillFar', 'hillMid', 'hillNear'];
+for (const key of keys) {
+const base = pal[key];
+const day = dayPal && dayPal[key];
+if (typeof base !== 'string' || typeof day !== 'string') continue;
+const [br, bg, bb] = parseRgbColor(day);
+const [r, g, b] = parseRgbColor(base);
+const refLum = Math.max(1, 0.299 * br + 0.587 * bg + 0.114 * bb);
+const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+const k = Math.max(0.16, Math.min(1.25, lum / refLum));
+let tr = 0, tg = 0, tb = 0;
+for (let s = 0; s < 4; s++) {
+const ws = w[s];
+if (ws <= 0.0001) continue;
+if (s === 1) {
+tr += r * ws; tg += g * ws; tb += b * ws;
+continue;
+}
+const sc = GROUND_SEASONS[s] && GROUND_SEASONS[s][key];
+if (!sc) {
+tr += r * ws; tg += g * ws; tb += b * ws;
+continue;
+}
+const [sr, sg, sb] = parseRgbColor(sc);
+tr += Math.min(255, sr * k) * ws;
+tg += Math.min(255, sg * k) * ws;
+tb += Math.min(255, sb * k) * ws;
+}
+out[key] = seasonHex(tr, tg, tb);
+}
+return out;
+} catch (err) {
+return pal;
+}
+}
+
+
+
+ 
+function seasonSnowTone(night = 0) {
+const n = Math.max(0, Math.min(1, night || 0));
+return {
+light: lerpColor('#ffffff', '#b6c2dc', n * 0.5),
+mid: lerpColor('#e7f1fc', '#909ebc', n * 0.5),
+shade: lerpColor('#b3cbe5', '#62708d', n * 0.5),
+glint: lerpColor('#ffffff', '#dde7f7', n * 0.4),
+};
+}
+ 
+function seasonRand(i, j) {
+let h = Math.imul(i | 0, 374761393) ^ Math.imul(j | 0, 668265263);
+h = Math.imul(h ^ (h >>> 13), 1274126177);
+h ^= h >>> 16;
+return (h >>> 0) / 4294967296;
+}
+ 
+function seasonQuadAt(p0, p1, p2, t) {
+const u = 1 - t;
+return [
+u * u * p0[0] + 2 * u * t * p1[0] + t * t * p2[0],
+u * u * p0[1] + 2 * u * t * p1[1] + t * t * p2[1],
+];
+}
+ 
+function seasonQuadTan(p0, p1, p2, t) {
+const u = 1 - t;
+const dx = 2 * u * (p1[0] - p0[0]) + 2 * t * (p2[0] - p1[0]);
+const dy = 2 * u * (p1[1] - p0[1]) + 2 * t * (p2[1] - p1[1]);
+const len = Math.sqrt(dx * dx + dy * dy) || 1;
+return [dx / len, dy / len];
+}
+
+
+function drawSeasonBareTree(ctx, opts) {
+const o = opts || {};
+const alpha = Math.max(0, Math.min(1, o.alpha ?? 1));
+const snow = Math.max(0, Math.min(1, o.snow ?? 0));
+if (alpha <= 0.01 && snow <= 0.01) return;
+const seed = Math.abs(o.seed | 0) || 1;
+const rnd = (k) => seasonRand(seed * 131 + 11, k * 29 + 7);
+const night = o.night || 0;
+const bark = o.bark || '#6a4a30';
+const forkX = o.lean || 0;
+const forkY = o.forkY ?? -180;
+const height = o.height ?? 170;
+const spread = o.spread ?? 110;
+const baseHalfW = o.baseHalfW ?? 26;
+const topHalfW = o.topHalfW ?? 14;
+const branches = [];
+if (!o.noTrunk) {
+const bend = (rnd(1) - 0.5) * baseHalfW * 0.5;
+if (o.trunkOnly) {
+branches.push({
+p0: [0, 0], p1: [bend - 3, forkY * 0.54], p2: [forkX, forkY],
+w0: baseHalfW * 2, w1: topHalfW * 2, level: 0, len: -forkY,
+});
+} else {
+
+const midX = forkX * 0.45 + bend * 0.5;
+const midY = forkY * 0.52;
+const midW = (baseHalfW * 2) * 0.6 + (topHalfW * 2) * 0.4;
+branches.push({
+p0: [0, 0], p1: [bend, midY * 1.06], p2: [midX, midY],
+w0: baseHalfW * 2, w1: midW, level: 0, len: Math.abs(midY),
+});
+branches.push({
+p0: [midX, midY], p1: [forkX - bend * 0.3, forkY * 0.78], p2: [forkX, forkY],
+w0: midW, w1: topHalfW * 2, level: 0, len: Math.abs(forkY - midY),
+});
+}
+}
+if (!o.trunkOnly) {
+
+const cx = forkX + (o.crownCX ?? 0);
+const cy = forkY + (o.crownCY ?? -height * 0.5);
+const rx = Math.max(10, spread);
+const ry = Math.max(10, o.crownRY ?? height * 0.5);
+const forkSpan = Math.max(0, o.forkSpan ?? topHalfW * 1.1);
+const forkRise = o.forkRise ?? Math.min(14, Math.max(0, -forkY * 0.05));
+
+const edge = (ang, rf) => [cx + Math.sin(ang) * rx * rf, cy - Math.cos(ang) * ry * rf];
+const clampCrown = (p, rf) => {
+const ux = (p[0] - cx) / rx, uy = (p[1] - cy) / ry;
+const d2 = ux * ux + uy * uy;
+if (d2 <= rf * rf) return p;
+const s = rf / Math.sqrt(d2);
+return [cx + (p[0] - cx) * s, cy + (p[1] - cy) * s];
+};
+
+const attach = (parent, t, tip, wScale, level, bend) => {
+const S = seasonQuadAt(parent.p0, parent.p1, parent.p2, t);
+const dx = tip[0] - S[0], dy = tip[1] - S[1];
+const len = Math.sqrt(dx * dx + dy * dy);
+if (len < 6) return null;
+const wAt = parent.w0 + (parent.w1 - parent.w0) * t;
+const w0 = Math.max(1.4, wAt * wScale);
+const w1 = Math.max(0.9, w0 * 0.34);
+const arc = (bend >= 0 ? 1 : -1) * Math.min(len * 0.11, 9);
+const p1 = [S[0] + dx * 0.5 - (dy / len) * arc, S[1] + dy * 0.5 + (dx / len) * arc];
+const br = { p0: S, p1, p2: tip, w0, w1, level, len };
+branches.push(br);
+return br;
+};
+
+const nPrim = 5 + Math.floor(rnd(2) * 2.99);
+const span = 1.08 + rnd(4) * 0.2;
+const skew = (rnd(5) - 0.5) * 0.18;
+const rootW = Math.max(5, topHalfW * 2 * (o.noTrunk ? 0.88 : 0.95));
+
+
+const rootOverlap = Math.min(
+o.noTrunk ? Math.max(10, topHalfW * 0.75) : Math.max(6, topHalfW * 0.5),
+Math.max(2, topHalfW * 0.8),
+);
+const prim = [];
+for (let i = 0; i < nPrim; i++) {
+const k = i + 1;
+const baseA = -span + (i / (nPrim - 1)) * span * 2;
+const a = Math.max(-1.36, Math.min(1.36, baseA + skew + (rnd(20 + k) - 0.5) * 0.14));
+const outer = Math.min(1, Math.abs(baseA) / span);
+const tip = edge(a, 0.86 + rnd(30 + k) * 0.1);
+const sx = forkX + (baseA < 0 ? -1 : 1) * outer * forkSpan * 0.9;
+const sy = forkY - (1 - outer) * forkRise + rootOverlap;
+const dx = tip[0] - sx, dy = tip[1] - sy;
+
+const p1 = [sx + dx * 0.3, sy + dy * 0.76];
+const w0 = rootW * (0.5 + 0.24 * (1 - outer) + rnd(40 + k) * 0.12);
+const w1 = Math.max(1.8, w0 * 0.28);
+const br = { p0: [sx, sy], p1, p2: tip, w0, w1, level: 1, len: Math.hypot(dx, dy), ang: a };
+branches.push(br);
+prim.push(br);
+}
+
+const secs = [];
+for (let i = 0; i < prim.length; i++) {
+const parent = prim[i];
+const key = 100 + i * 17;
+const nSec = 2 + (rnd(key) > 0.65 ? 1 : 0);
+const flip = i % 2 === 0 ? 1 : -1;
+for (let j = 0; j < nSec; j++) {
+const side = (j % 2 === 0 ? 1 : -1) * flip;
+const t = Math.min(0.86, 0.34 + j * 0.15 + rnd(key + 3 + j) * 0.08);
+const a2 = Math.max(-1.46, Math.min(1.46, parent.ang + side * (0.24 + j * 0.12 + rnd(key + 7 + j) * 0.1)));
+const tip = edge(a2, 0.8 + rnd(key + 11 + j) * 0.16);
+const sec = attach(parent, t, tip, 0.62, 2, side);
+if (sec) secs.push({ br: sec, ang: a2, side, key: key + 13 + j * 29 });
+}
+}
+
+for (let i = 0; i < secs.length; i++) {
+const { br: sec, ang: a2, side, key } = secs[i];
+const nTer = 1 + (rnd(key) > 0.4 ? 1 : 0);
+for (let m = 0; m < nTer; m++) {
+const side2 = (m === 0 ? -side : side);
+const a3 = Math.max(-1.52, Math.min(1.52, a2 + side2 * (0.26 + rnd(key + 3 + m) * 0.2)));
+const tip3 = edge(a3, Math.min(0.97, 0.58 + m * 0.14 + rnd(key + 7 + m) * 0.18));
+const ter = attach(sec, 0.42 + m * 0.24 + rnd(key + 11 + m) * 0.06, tip3, 0.6, 3, side2);
+if (!ter) continue;
+const nTw = 1 + (rnd(key + 19 + m) > 0.35 ? 1 : 0);
+for (let q = 0; q < nTw; q++) {
+const tq = Math.min(0.92, 0.46 + q * 0.3 + rnd(key + 23 + m * 2 + q) * 0.12);
+const S = seasonQuadAt(ter.p0, ter.p1, ter.p2, tq);
+const [tx, ty] = seasonQuadTan(ter.p0, ter.p1, ter.p2, tq);
+const turn = (q === 0 ? -1 : 1) * side2 * (0.38 + rnd(key + 31 + m + q) * 0.42);
+const dxu = tx * Math.cos(turn) - ty * Math.sin(turn);
+const dyu = tx * Math.sin(turn) + ty * Math.cos(turn);
+const tl = Math.max(7, ry * (0.15 + rnd(key + 37 + q) * 0.13));
+const tipT = clampCrown([S[0] + dxu * tl, S[1] + dyu * tl], 0.97);
+if (tipT[1] > S[1] - 2) continue;
+attach(ter, tq, tipT, 0.56, 4, q === 0 ? 1 : -1);
+}
+}
+}
+}
+
+
+
+ctx.save();
+ctx.globalAlpha *= alpha;
+ctx.fillStyle = bark;
+const samples = [];
+const N_BY_LEVEL = [10, 7, 5, 4, 3];
+for (let bi = 0; bi < branches.length; bi++) {
+const br = branches[bi];
+const N = N_BY_LEVEL[Math.min(4, br.level)] || 4;
+const half = [];
+for (let i = 0; i <= N; i++) {
+const t = i / N;
+const [x, y] = seasonQuadAt(br.p0, br.p1, br.p2, t);
+const [tx, ty] = seasonQuadTan(br.p0, br.p1, br.p2, t);
+const w = br.w0 + (br.w1 - br.w0) * Math.pow(t, 0.85);
+half.push({ x, y, tx, ty, hw: Math.max(0.55, w * 0.5) });
+}
+
+let ux0 = -half[0].ty;
+let uy0 = half[0].tx;
+if (uy0 > 0.05 || (Math.abs(uy0) <= 0.05 && ux0 > 0)) { ux0 = -ux0; uy0 = -uy0; }
+for (let i = 0; i <= N; i++) {
+const h = half[i];
+let ux = -h.ty;
+let uy = h.tx;
+if (ux * ux0 + uy * uy0 < 0) { ux = -ux; uy = -uy; }
+h.ux = ux;
+h.uy = uy;
+}
+samples.push({ br, half, N, end: half[N] });
+}
+const levelOrder = [4, 3, 2, 1, 0];
+for (let li = 0; li < levelOrder.length; li++) {
+const lv = levelOrder[li];
+for (let si = 0; si < samples.length; si++) {
+const sm = samples[si];
+if (sm.br.level !== lv) continue;
+const { half, N } = sm;
+ctx.beginPath();
+for (let i = 0; i <= N; i++) {
+const h = half[i];
+const px = h.x + h.ux * h.hw;
+const py = h.y + h.uy * h.hw;
+if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+}
+for (let i = N; i >= 0; i--) {
+const h = half[i];
+ctx.lineTo(h.x - h.ux * h.hw, h.y - h.uy * h.hw);
+}
+ctx.closePath();
+ctx.fill();
+}
+}
+
+ctx.beginPath();
+for (let si = 0; si < samples.length; si++) {
+const sm = samples[si];
+if (sm.br.level === 0) continue;
+const end = sm.end;
+const endR = Math.max(0.75, end.hw);
+ctx.moveTo(end.x + endR, end.y);
+ctx.arc(end.x, end.y, endR, 0, Math.PI * 2);
+}
+ctx.fill();
+ctx.restore();
+if (snow > 0.02) {
+ctx.save();
+ctx.globalAlpha *= snow;
+const toneS = seasonSnowTone(night);
+
+
+for (let si = 0; si < samples.length; si++) {
+const { br, half, N, end } = samples[si];
+if (br.level === 0) continue;
+const tStart = br.level === 1 ? 0.26 : 0.16;
+const i0 = Math.max(1, Math.round(tStart * N));
+const span = Math.max(1, N - i0);
+const band = (lift) => {
+ctx.beginPath();
+for (let i = i0; i <= N; i++) {
+const h = half[i];
+const f = (i - i0) / span;
+const grow = Math.min(1, f * 3.0 + 0.12);
+const taper = Math.min(1, (1 - f) * 5 + 0.3);
+const th = h.hw * (0.26 + 0.2 * lift) * grow * taper;
+const off = h.hw * (0.62 + 0.16 * lift);
+const px = h.x + h.ux * (off + th);
+const py = h.y + h.uy * (off + th);
+if (i === i0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+}
+for (let i = N; i >= i0; i--) {
+const h = half[i];
+const f = (i - i0) / span;
+const grow = Math.min(1, f * 3.0 + 0.12);
+const taper = Math.min(1, (1 - f) * 5 + 0.3);
+const th = h.hw * 0.26 * lift * grow * taper;
+const off = h.hw * 0.5;
+ctx.lineTo(h.x + h.ux * (off - th), h.y + h.uy * (off - th));
+}
+ctx.closePath();
+};
+ctx.fillStyle = toneS.mid;
+band(1);
+ctx.fill();
+if (br.level <= 2) {
+ctx.fillStyle = colorAlpha(toneS.light, 0.84);
+band(0.48);
+ctx.fill();
+}
+
+const rx = Math.max(1.6, br.w1);
+const ry = Math.max(1.1, br.w1 * 0.64);
+const cx = end.x + end.ux * (end.hw * 0.5 + ry * 0.4);
+const cy = end.y + end.uy * (end.hw * 0.5 + ry * 0.4);
+const rot = Math.atan2(end.ty, end.tx);
+ctx.fillStyle = toneS.mid;
+ctx.beginPath();
+ctx.ellipse(cx, cy, rx, ry, rot, 0, Math.PI * 2);
+ctx.fill();
+ctx.fillStyle = colorAlpha(toneS.light, 0.85);
+ctx.beginPath();
+ctx.ellipse(cx + end.ux * ry * 0.22, cy + end.uy * ry * 0.22, rx * 0.55, ry * 0.42, rot, 0, Math.PI * 2);
+ctx.fill();
+}
+ctx.restore();
+}
+}
+
+
+function drawSeasonSnowBlob(ctx, x, y, rx, ry, night = 0, alpha = 1) {
+if (rx <= 0 || ry <= 0 || alpha <= 0.02) return;
+const tone = seasonSnowTone(night);
+ctx.save();
+ctx.globalAlpha *= Math.min(1, alpha);
+
+ctx.save();
+ctx.translate(x, y + ry * 0.42);
+ctx.scale(1, Math.max(0.05, (ry / rx) * 0.62));
+const sg = ctx.createRadialGradient(0, 0, rx * 0.15, 0, 0, rx);
+sg.addColorStop(0, colorAlpha(tone.shade, 0.52));
+sg.addColorStop(0.68, colorAlpha(tone.shade, 0.28));
+sg.addColorStop(1, colorAlpha(tone.shade, 0));
+ctx.fillStyle = sg;
+ctx.beginPath();
+ctx.arc(0, 0, rx, 0, Math.PI * 2);
+ctx.fill();
+ctx.restore();
+
+ctx.save();
+ctx.translate(x, y);
+ctx.scale(1, ry / rx);
+const g = ctx.createRadialGradient(-rx * 0.22, -rx * 0.48, rx * 0.06, 0, 0, rx);
+g.addColorStop(0, tone.light);
+g.addColorStop(0.58, tone.mid);
+g.addColorStop(0.86, colorAlpha(tone.shade, 0.88));
+g.addColorStop(1, colorAlpha(tone.shade, 0));
+ctx.fillStyle = g;
+ctx.beginPath();
+ctx.arc(0, 0, rx, 0, Math.PI * 2);
+ctx.fill();
+
+const hg = ctx.createRadialGradient(-rx * 0.3, -rx * 0.52, 0, -rx * 0.3, -rx * 0.52, rx * 0.56);
+hg.addColorStop(0, colorAlpha(tone.glint, 0.9));
+hg.addColorStop(1, colorAlpha(tone.glint, 0));
+ctx.fillStyle = hg;
+ctx.beginPath();
+ctx.arc(0, 0, rx, 0, Math.PI * 2);
+ctx.fill();
+ctx.restore();
+ctx.restore();
+}
+ 
+function drawSeasonSnowStrip(ctx, x, y, w, h, night = 0, alpha = 1, radius = null) {
+if (w <= 0 || h <= 0 || alpha <= 0.02) return;
+const tone = seasonSnowTone(night);
+const rad = radius === null ? Math.min(h * 0.62, w * 0.34) : radius;
+ctx.save();
+ctx.globalAlpha *= Math.min(1, alpha);
+
+ctx.fillStyle = colorAlpha(tone.shade, 0.26);
+ctx.beginPath();
+ctx.roundRect(x - 1, y + h * 0.5, w + 2, Math.max(1.5, h * 0.72), rad);
+ctx.fill();
+
+const g = ctx.createLinearGradient(0, y, 0, y + h);
+g.addColorStop(0, tone.light);
+g.addColorStop(0.55, tone.mid);
+g.addColorStop(1, tone.shade);
+ctx.fillStyle = g;
+ctx.beginPath();
+ctx.roundRect(x, y, w, h, rad);
+ctx.fill();
+
+const drops = Math.max(1, Math.round(w / 36));
+for (let i = 0; i < drops; i++) {
+const t = (i + 0.5) / drops;
+const dx = x + w * (0.12 + t * 0.76);
+const dr = Math.max(1.4, Math.min(h * 0.48, w * 0.06));
+ctx.fillStyle = colorAlpha(tone.mid, 0.92);
+ctx.beginPath();
+ctx.ellipse(dx, y + h - rad * 0.25, dr * 1.35, dr, 0, 0, Math.PI * 2);
+ctx.fill();
+}
+
+ctx.fillStyle = colorAlpha(tone.glint, 0.7);
+ctx.beginPath();
+ctx.ellipse(x + Math.max(rad, w * 0.3), y + h * 0.32, Math.max(1, w * 0.2), Math.max(0.7, h * 0.15), 0, 0, Math.PI * 2);
+ctx.fill();
+ctx.restore();
+}
+ 
+function drawSeasonFallenLeaves(ctx, cx, cy, spread, count, colors, night = 0, alpha = 1, seed = 0) {
+if (alpha <= 0.02 || !colors || !colors.length) return;
+ctx.save();
+ctx.globalAlpha *= Math.min(1, alpha);
+for (let i = 0; i < count; i++) {
+const h1 = seasonRand(i + seed * 13 + 1, 31);
+const h2 = seasonRand(i + seed * 13 + 1, 37);
+const h3 = seasonRand(i + seed * 13 + 1, 41);
+const h4 = seasonRand(i + seed * 13 + 1, 43);
+const x = cx + (h1 * 2 - 1) * spread;
+const y = cy + (h2 * 2 - 1) * spread * 0.24;
+const col = lerpColor(colors[i % colors.length], '#2a1f1a', night * 0.45);
+ctx.save();
+ctx.translate(x, y);
+ctx.rotate(h3 * 3.0);
+ctx.fillStyle = col;
+ctx.beginPath();
+ctx.ellipse(0, 0, 4.4 + h4 * 2.2, 2.1 + h4, 0, 0, Math.PI * 2);
+ctx.fill();
+ctx.strokeStyle = 'rgba(80,45,20,0.42)';
+ctx.lineWidth = 0.75;
+ctx.beginPath();
+ctx.moveTo(-4, 0);
+ctx.lineTo(4, 0);
+ctx.stroke();
+ctx.restore();
+}
+ctx.restore();
+}
+ 
+function drawSeasonLeafDabs(ctx, puffs, lightCol, night = 0, alpha = 1, seed = 0) {
+if (alpha <= 0.02) return;
+ctx.save();
+ctx.globalAlpha *= Math.min(1, alpha);
+const base = lerpColor(lightCol, '#3a3a4a', night * 0.35);
+const bright = lerpColor(lightCol, '#ffffff', 0.28);
+for (let pi = 0; pi < puffs.length; pi++) {
+const [px, py, pr] = puffs[pi];
+for (let k = 0; k < 7; k++) {
+const s = pi * 11 + k + seed * 97;
+const h1 = seasonRand(s, 5);
+const h2 = seasonRand(s, 6);
+const h3 = seasonRand(s, 7);
+const ang = h1 * Math.PI * 2;
+const rad = Math.sqrt(h2) * pr * 0.7;
+const x = px + Math.cos(ang) * rad;
+const y = py + Math.sin(ang) * rad * 0.84;
+ctx.fillStyle = k % 3 === 0 ? bright : base;
+ctx.beginPath();
+ctx.ellipse(x, y, 5.0 + h3 * 3.2, 2.7 + h3 * 1.7, ang * 1.7, 0, Math.PI * 2);
+ctx.fill();
+}
+}
+ctx.restore();
+}
+ 
+function drawSeasonBlossoms(ctx, spots, night = 0, alpha = 1, seed = 0) {
+if (alpha <= 0.02) return;
+ctx.save();
+ctx.globalAlpha *= Math.min(1, alpha);
+const white = lerpColor('#fff4fa', '#9a9cc0', night * 0.5);
+const pink = lerpColor('#ffd2e8', '#a88cb4', night * 0.5);
+for (let i = 0; i < spots.length; i++) {
+const [bx, by, br] = spots[i];
+const h = seasonRand(i + seed * 17, 53);
+ctx.fillStyle = i % 2 === 0 ? pink : white;
+ctx.beginPath();
+ctx.arc(bx + (h - 0.5) * br * 0.5, by + (seasonRand(i + seed * 17, 59) - 0.5) * br * 0.5, br, 0, Math.PI * 2);
+ctx.fill();
+ctx.fillStyle = white;
+ctx.beginPath();
+ctx.arc(bx - br * 0.22, by - br * 0.26, br * 0.56, 0, Math.PI * 2);
+ctx.fill();
+}
+ctx.restore();
+}
+ 
+function seasonSmoothPath(ctx, pts, cont = false) {
+if (!pts.length) return;
+if (cont) ctx.lineTo(pts[0][0], pts[0][1]);
+else ctx.moveTo(pts[0][0], pts[0][1]);
+if (pts.length === 1) return;
+for (let i = 1; i < pts.length - 1; i++) {
+const mx = (pts[i][0] + pts[i + 1][0]) * 0.5;
+const my = (pts[i][1] + pts[i + 1][1]) * 0.5;
+ctx.quadraticCurveTo(pts[i][0], pts[i][1], mx, my);
+}
+const last = pts[pts.length - 1];
+ctx.lineTo(last[0], last[1]);
+}
+ 
+function seasonCapTopY(top, x) {
+if (x <= top[0][0]) return top[0][1];
+for (let i = 1; i < top.length; i++) {
+if (x <= top[i][0]) {
+const a = top[i - 1];
+const b = top[i];
+const dx = b[0] - a[0];
+const t = Math.abs(dx) < 0.001 ? 0 : (x - a[0]) / dx;
+return a[1] + (b[1] - a[1]) * t;
+}
+}
+return top[top.length - 1][1];
+}
+
+
+function drawSeasonRoofSnowCap(ctx, top, bottom, night = 0, alpha = 1) {
+if (alpha <= 0.02 || !top || top.length < 2 || !bottom || bottom.length < 2) return;
+const tone = seasonSnowTone(night);
+let minY = Infinity;
+let maxY = -Infinity;
+for (const p of top) minY = Math.min(minY, p[1]);
+for (const p of bottom) maxY = Math.max(maxY, p[1]);
+
+
+const bandPath = () => {
+ctx.beginPath();
+seasonSmoothPath(ctx, top.map((p) => [p[0], p[1] + 1.2]));
+const tEnd = top[top.length - 1];
+const bFirst = bottom[0];
+ctx.quadraticCurveTo(
+tEnd[0] + (bFirst[0] - tEnd[0]) * 0.35, tEnd[1] + (bFirst[1] - tEnd[1]) * 0.12,
+bFirst[0], bFirst[1],
+);
+seasonSmoothPath(ctx, bottom, true);
+const bLast = bottom[bottom.length - 1];
+const tFirst = top[0];
+ctx.quadraticCurveTo(
+bLast[0] + (tFirst[0] - bLast[0]) * 0.35, bLast[1] + (tFirst[1] - bLast[1]) * 0.12,
+tFirst[0], tFirst[1] + 1.2,
+);
+ctx.closePath();
+};
+ctx.save();
+ctx.globalAlpha *= Math.min(1, alpha);
+
+ctx.save();
+ctx.translate(0, 2);
+bandPath();
+ctx.fillStyle = colorAlpha(tone.shade, 0.22);
+ctx.fill();
+ctx.restore();
+
+bandPath();
+ctx.clip();
+
+bandPath();
+const g = ctx.createLinearGradient(0, minY, 0, Math.max(minY + 1, maxY + 2));
+g.addColorStop(0, tone.light);
+g.addColorStop(0.52, tone.mid);
+g.addColorStop(1, tone.shade);
+ctx.fillStyle = g;
+ctx.fill();
+
+for (let i = 0; i < bottom.length; i++) {
+const p = bottom[i];
+const th = Math.max(2.5, p[1] - seasonCapTopY(top, p[0]));
+const rx = Math.max(5, Math.min(16, th * 0.85));
+const ry = Math.max(2.2, Math.min(7, th * 0.4));
+ctx.save();
+ctx.translate(p[0], p[1] - th * 0.18);
+ctx.scale(1, ry / rx);
+const pg = ctx.createRadialGradient(-rx * 0.2, -rx * 0.45, 1, 0, 0, rx);
+pg.addColorStop(0, colorAlpha(tone.light, 0.85));
+pg.addColorStop(0.62, colorAlpha(tone.mid, 0.6));
+pg.addColorStop(1, colorAlpha(tone.mid, 0));
+ctx.fillStyle = pg;
+ctx.beginPath();
+ctx.arc(0, 0, rx, 0, Math.PI * 2);
+ctx.fill();
+ctx.restore();
+}
+
+for (let i = 1; i < top.length - 1; i += 2) {
+const p = top[i];
+const cy = p[1] + Math.min(8, Math.max(2, (seasonCapTopY(top, p[0] + 14) - seasonCapTopY(top, p[0] - 14)) * 0.2 + 2.5));
+ctx.save();
+ctx.translate(p[0], cy);
+ctx.scale(1, 0.6);
+const rg = ctx.createRadialGradient(0, 0, 1, 0, 0, 13);
+rg.addColorStop(0, colorAlpha(tone.glint, 0.8));
+rg.addColorStop(1, colorAlpha(tone.glint, 0));
+ctx.fillStyle = rg;
+ctx.beginPath();
+ctx.arc(0, 0, 13, 0, Math.PI * 2);
+ctx.fill();
+ctx.restore();
+}
+
+ctx.strokeStyle = colorAlpha(tone.glint, 0.65);
+ctx.lineWidth = 1.5;
+ctx.lineCap = 'round';
+ctx.lineJoin = 'round';
+ctx.beginPath();
+seasonSmoothPath(ctx, top);
+ctx.stroke();
+ctx.restore();
+}
+
+
+function drawSeasonSnowMound(ctx, puffs, night = 0, alpha = 1) {
+if (alpha <= 0.02 || !puffs || !puffs.length) return;
+const tone = seasonSnowTone(night);
+let minY = Infinity;
+let maxY = -Infinity;
+for (const p of puffs) {
+minY = Math.min(minY, p[1] - p[2]);
+maxY = Math.max(maxY, p[1] + p[2]);
+}
+const unionPath = () => {
+ctx.beginPath();
+for (const [x, y, r] of puffs) { ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, Math.PI * 2); }
+};
+ctx.save();
+ctx.globalAlpha *= Math.min(1, alpha);
+unionPath();
+ctx.clip();
+
+ctx.fillStyle = colorAlpha(tone.shade, 0.5);
+for (const [x, y, r] of puffs) {
+ctx.beginPath();
+ctx.arc(x, y + r * 0.1 + 4, r, 0, Math.PI * 2);
+ctx.fill();
+}
+
+unionPath();
+const g = ctx.createLinearGradient(0, minY, 0, Math.max(minY + 1, maxY));
+g.addColorStop(0, tone.light);
+g.addColorStop(0.5, tone.mid);
+g.addColorStop(1, tone.shade);
+ctx.fillStyle = g;
+ctx.fill();
+
+for (const [x, y, r] of puffs) {
+const hx = x - r * 0.22, hy = y - r * 0.32, hr = r * 0.62;
+const hg = ctx.createRadialGradient(hx, hy, 1, hx, hy, hr);
+hg.addColorStop(0, colorAlpha(tone.glint, 0.72));
+hg.addColorStop(1, colorAlpha(tone.glint, 0));
+ctx.fillStyle = hg;
+ctx.beginPath();
+ctx.arc(hx, hy, hr, 0, Math.PI * 2);
+ctx.fill();
+}
+ctx.restore();
+}
+
+
+
 const PV_RAINBOW = ['#ff595e', '#ff924c', '#ffca3a', '#52e06b', '#4cc9f0', '#9b5de5'];
  
-function drawPvTownHouse(ctx, x, y, opts, night) {
+function drawPvTownHouse(ctx, x, y, opts, night, season = null) {
+const swHouse = safeWeights(season || [0, 1, 0, 0]);
+const snowHouse = swHouse[3];
 const {
 s = 1.0,
 w = 158,
@@ -7199,6 +8000,7 @@ twoStory = false,
 chimney = 1, 
 isBack = false,
 } = opts || {};
+const snowTone = seasonSnowTone(night);
 
 drawSoftShadow(ctx, x, y + 4 * s, w * 0.6 * s, 16 * s, isBack ? 0.2 : 0.32, w * 0.14 * s);
 ctx.save();
@@ -7305,6 +8107,58 @@ ctx.fill();
 ctx.stroke();
 }
 
+if (snowHouse > 0.02) {
+const sy = -wallH;
+if (roofType === 'thatch') {
+drawSeasonRoofSnowCap(ctx, [
+[-hw * 0.8, sy - roofH * 0.61], [-hw * 0.55, sy - roofH * 0.72], [-hw * 0.3, sy - roofH * 0.88],
+[0, sy - roofH * 0.98], [hw * 0.3, sy - roofH * 0.88], [hw * 0.55, sy - roofH * 0.72],
+[hw * 0.8, sy - roofH * 0.61],
+], [
+[hw * 0.46, sy - roofH * 0.56], [hw * 0.26, sy - roofH * 0.68], [hw * 0.08, sy - roofH * 0.58],
+[-hw * 0.08, sy - roofH * 0.58], [-hw * 0.26, sy - roofH * 0.68], [-hw * 0.46, sy - roofH * 0.56],
+], night, snowHouse);
+} else if (roofType === 'dome') {
+drawSeasonRoofSnowCap(ctx, [
+[-hw * 0.85, sy - roofH * 0.4], [-hw * 0.62, sy - roofH * 0.72], [-hw * 0.32, sy - roofH * 0.95], [0, sy - roofH * 1.04],
+[hw * 0.32, sy - roofH * 0.95], [hw * 0.62, sy - roofH * 0.72], [hw * 0.85, sy - roofH * 0.4],
+], [
+[hw * 0.48, sy - roofH * 0.44], [hw * 0.22, sy - roofH * 0.58], [0, sy - roofH * 0.48],
+[-hw * 0.22, sy - roofH * 0.58], [-hw * 0.48, sy - roofH * 0.44],
+], night, snowHouse);
+} else if (roofType === 'tower') {
+drawSeasonRoofSnowCap(ctx, [
+[-hw * 0.3, sy - roofH * 1.0], [-hw * 0.14, sy - roofH * 1.2], [0, sy - roofH * 1.37],
+[hw * 0.14, sy - roofH * 1.2], [hw * 0.3, sy - roofH * 1.0],
+], [
+[hw * 0.2, sy - roofH * 1.06], [0, sy - roofH * 1.16], [-hw * 0.2, sy - roofH * 1.06],
+], night, snowHouse);
+
+ctx.fillStyle = '#ff69a8';
+ctx.beginPath();
+ctx.moveTo(0, sy - roofH * 1.45);
+ctx.lineTo(20, sy - roofH * 1.38);
+ctx.lineTo(0, sy - roofH * 1.3);
+ctx.closePath();
+ctx.fill();
+} else {
+drawSeasonRoofSnowCap(ctx, [
+[-hw * 0.42, sy - roofH * 0.6], [-hw * 0.16, sy - roofH * 0.82], [0, sy - roofH * 0.93],
+[hw * 0.16, sy - roofH * 0.82], [hw * 0.42, sy - roofH * 0.6],
+], [
+[hw * 0.26, sy - roofH * 0.62], [hw * 0.12, sy - roofH * 0.56], [0, sy - roofH * 0.66],
+[-hw * 0.12, sy - roofH * 0.56], [-hw * 0.26, sy - roofH * 0.62],
+], night, snowHouse);
+}
+
+drawSeasonSnowBlob(ctx, -hw - 2, sy - 1, 10, 5, night, snowHouse * 0.95);
+drawSeasonSnowBlob(ctx, hw + 2, sy - 1, 10, 5, night, snowHouse * 0.95);
+if (chimney !== 0) {
+const chx = chimney * (hw * 0.52);
+drawSeasonSnowStrip(ctx, chx - 13, sy - roofH * 0.96 - 7, 26, 8, night, snowHouse, 4);
+}
+}
+
 ctx.fillStyle = winC;
 ctx.strokeStyle = trimC;
 ctx.lineWidth = 2.4;
@@ -7332,6 +8186,10 @@ for (const fx of [-7, 0, 7]) {
 ctx.beginPath(); ctx.arc(wx + fx, wy + rh * 0.44, 3.5, 0, Math.PI * 2); ctx.fill();
 }
 }
+if (snowHouse > 0.02) {
+
+drawSeasonSnowStrip(ctx, wx - rw * 0.58, wy + rh * 0.5 - 1.5, rw * 1.16, 5.5, night, snowHouse * (isBack ? 0.8 : 0.95), 3);
+}
 };
 if (w >= 126) {
 drawWin(-hw * 0.58, -46);
@@ -7353,6 +8211,9 @@ ctx.fillStyle = lerpColor(i % 2 === 0 ? awning[0] : awning[1], '#4a4e6b', night 
 ctx.beginPath();
 ctx.roundRect(-aw * 0.5 + i * sw, ay, sw, 20, [0, 0, 8, 8]);
 ctx.fill();
+}
+if (snowHouse > 0.02) {
+drawSeasonSnowStrip(ctx, -aw * 0.5 + 2, ay - 3, aw - 4, 6, night, snowHouse * 0.95, 3);
 }
 }
 
@@ -7396,10 +8257,17 @@ ctx.fillStyle = '#ffd644';
 ctx.beginPath(); ctx.arc(0, sy, 7, 0, Math.PI * 2); ctx.fill();
 }
 }
+
+if (snowHouse > 0.02) {
+const baseA = snowHouse * (isBack ? 0.8 : 0.95);
+drawSeasonSnowBlob(ctx, -hw - 4, 2, 28, 9, night, baseA);
+drawSeasonSnowBlob(ctx, hw + 2, 2, 26, 8.5, night, baseA);
+}
 ctx.restore();
 }
  
-function drawPvSugarcubeCanon(ctx, x, y, night, elapsed) {
+function drawPvSugarcubeCanon(ctx, x, y, night, elapsed, season = null) {
+const snowS = safeWeights(season || [0, 1, 0, 0])[3];
 drawSoftShadow(ctx, x, y + 4, 116, 24, 0.3);
 ctx.save();
 ctx.translate(x, y);
@@ -7429,6 +8297,10 @@ ctx.fillStyle = pink;
 ctx.beginPath();
 ctx.moveTo(36, -256); ctx.bezierCurveTo(38, -326, 174, -326, 176, -256);
 ctx.closePath(); ctx.fill(); ctx.stroke();
+
+if (snowS > 0.02) {
+drawSeasonSnowBlob(ctx, 106, -326, 40, 10, night, snowS * 0.95);
+}
 
 const sp = ['#fff066', '#7de8e8', '#ffffff', '#b388ff'];
 sp.forEach((c, i) => {
@@ -7463,6 +8335,18 @@ ctx.fillStyle = sp[i % sp.length];
 ctx.beginPath(); ctx.arc(-110 + i * 32, -188 - (i % 3) * 14, 4.5, 0, Math.PI * 2); ctx.fill();
 }
 
+if (snowS > 0.02) {
+drawSeasonRoofSnowCap(ctx, [
+[-148, -164], [-102, -214], [-20, -248], [40, -243],
+], [
+[10, -218], [-36, -230], [-92, -204], [-138, -160],
+], night, snowS);
+drawSeasonSnowStrip(ctx, -150, -157, 192, 6, night, snowS * 0.95, 3);
+drawSeasonSnowStrip(ctx, -128, -326, 34, 8, night, snowS, 4);
+drawSeasonSnowBlob(ctx, -168, 2, 30, 9, night, snowS * 0.95);
+drawSeasonSnowBlob(ctx, 168, 2, 28, 8.5, night, snowS * 0.92);
+}
+
 for (const sx of [-52, 52]) {
 ctx.fillStyle = '#ffffff'; ctx.fillRect(sx - 8, -134, 16, 134); ctx.strokeRect(sx - 8, -134, 16, 134);
 ctx.fillStyle = '#ff5983';
@@ -7476,10 +8360,27 @@ ctx.fillStyle = win; ctx.strokeStyle = pink; ctx.lineWidth = 4;
 for (const wx of [-98, 98]) {
 ctx.beginPath(); ctx.arc(wx, -68, 22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 }
+
+if (snowS > 0.02) {
+const tone = seasonSnowTone(night);
+ctx.save();
+ctx.lineCap = 'round';
+for (const wx of [-98, 98]) {
+ctx.globalAlpha = snowS * 0.95;
+ctx.strokeStyle = tone.mid;
+ctx.lineWidth = 5.2;
+ctx.beginPath(); ctx.arc(wx, -68, 23.5, -Math.PI * 0.8, -Math.PI * 0.2); ctx.stroke();
+ctx.strokeStyle = tone.light;
+ctx.lineWidth = 1.9;
+ctx.beginPath(); ctx.arc(wx, -68, 24, -Math.PI * 0.76, -Math.PI * 0.34); ctx.stroke();
+}
+ctx.restore();
+}
 ctx.restore();
 }
  
-function drawPvBoutiqueCanon(ctx, x, y, night, elapsed) {
+function drawPvBoutiqueCanon(ctx, x, y, night, elapsed, season = null) {
+const snowS = safeWeights(season || [0, 1, 0, 0])[3];
 drawSoftShadow(ctx, x, y + 4, 112, 24, 0.3);
 ctx.save();
 ctx.translate(x, y);
@@ -7511,6 +8412,14 @@ ctx.lineTo(-98 + (i + 1) * 32.6, -274);
 ctx.closePath();
 ctx.fill();
 }
+
+if (snowS > 0.02) {
+drawSeasonRoofSnowCap(ctx, [
+[-66, -294], [-34, -330], [0, -366], [34, -330], [66, -294],
+], [
+[38, -314], [0, -328], [-38, -314],
+], night, snowS);
+}
 ctx.strokeStyle = gold; ctx.lineWidth = 4;
 ctx.beginPath(); ctx.moveTo(-100, -274); ctx.lineTo(100, -274); ctx.stroke();
 ctx.beginPath(); ctx.moveTo(0, -372); ctx.lineTo(0, -408); ctx.stroke();
@@ -7529,6 +8438,10 @@ ctx.lineTo(-162 + (i + 1) * 40.5, -154);
 ctx.closePath();
 ctx.fill();
 }
+
+if (snowS > 0.02) {
+drawSeasonSnowStrip(ctx, -160, -162, 320, 7, night, snowS * 0.95, 3);
+}
 ctx.strokeStyle = gold; ctx.lineWidth = 4;
 ctx.beginPath(); ctx.moveTo(-164, -154); ctx.lineTo(164, -154); ctx.stroke();
 
@@ -7546,10 +8459,29 @@ ctx.fillStyle = '#ffe066';
 ctx.beginPath(); ctx.arc(0, -140, 14, 0, Math.PI * 2); ctx.fill();
 ctx.fillStyle = '#ff5983';
 ctx.beginPath(); ctx.arc(0, -140, 6, 0, Math.PI * 2); ctx.fill();
+
+if (snowS > 0.02) {
+const tone = seasonSnowTone(night);
+ctx.save();
+ctx.lineCap = 'round';
+for (const wx of [-92, 92]) {
+ctx.globalAlpha = snowS * 0.95;
+ctx.strokeStyle = tone.mid;
+ctx.lineWidth = 5.2;
+ctx.beginPath(); ctx.ellipse(wx, -80, 24.5, 35, 0, -Math.PI * 0.82, -Math.PI * 0.18); ctx.stroke();
+ctx.strokeStyle = tone.light;
+ctx.lineWidth = 1.9;
+ctx.beginPath(); ctx.ellipse(wx, -80, 25, 35.5, 0, -Math.PI * 0.76, -Math.PI * 0.32); ctx.stroke();
+}
+ctx.restore();
+drawSeasonSnowBlob(ctx, -156, 2, 30, 9, night, snowS * 0.95);
+drawSeasonSnowBlob(ctx, 156, 2, 28, 8.5, night, snowS * 0.92);
+}
 ctx.restore();
 }
  
-function drawPvGazebo(ctx, x, y, night, roofColor = '#ff85c0') {
+function drawPvGazebo(ctx, x, y, night, roofColor = '#ff85c0', season = null) {
+const snowS = safeWeights(season || [0, 1, 0, 0])[3];
 ctx.save();
 ctx.translate(x, y);
 const white = lerpColor('#fffdf8', '#8e92b0', night * 0.5);
@@ -7561,6 +8493,15 @@ ctx.fillRect(cx - 5, -124, 10, 106); ctx.strokeRect(cx - 5, -124, 10, 106);
 }
 ctx.fillStyle = roof;
 ctx.beginPath(); ctx.moveTo(-98, -122); ctx.quadraticCurveTo(0, -214, 98, -122); ctx.closePath(); ctx.fill(); ctx.stroke();
+if (snowS > 0.02) {
+drawSeasonRoofSnowCap(ctx, [
+[-78, -132], [-46, -152], [0, -162], [46, -152], [78, -132],
+], [
+[40, -140], [0, -148], [-40, -140],
+], night, snowS);
+drawSeasonSnowBlob(ctx, -94, 2, 22, 7, night, snowS * 0.92);
+drawSeasonSnowBlob(ctx, 94, 2, 22, 7, night, snowS * 0.92);
+}
 ctx.fillStyle = '#ffd942';
 ctx.beginPath(); ctx.arc(0, -172, 7, 0, Math.PI * 2); ctx.fill();
 ctx.restore();
@@ -7627,12 +8568,14 @@ ctx.restore();
 }
 
  
-function drawPvForestBackdrop(ctx, x0, x1, y, night) {
+function drawPvForestBackdrop(ctx, x0, x1, y, night, season = null) {
+const sw = safeWeights(season || [0, 1, 0, 0]);
+const farBase = mixSeason(sw, ['#489e70', '#3a8c60', '#9c7e3a', '#5e7a8a']);
+const nearBase = mixSeason(sw, ['#2f7a55', '#266b48', '#7a5f2c', '#3f5a68']);
 const step = 68;
 const startX = Math.floor(x0 / step) * step;
 const endX = Math.ceil(x1 / step) * step;
-const traceLayer = (baseH, extra, col) => {
-ctx.fillStyle = col;
+const traceTop = (baseH, extra) => {
 ctx.beginPath();
 ctx.moveTo(startX, y + 18);
 for (let x = startX; x <= endX; x += step) {
@@ -7644,38 +8587,218 @@ ctx.lineTo(x + step, y - 55 - extra * 0.3);
 }
 ctx.lineTo(endX + step, y + 18);
 ctx.closePath();
+};
+const traceLayer = (baseH, extra, col) => {
+ctx.fillStyle = col;
+traceTop(baseH, extra);
 ctx.fill();
 };
 ctx.save();
 
-traceLayer(176, 30, lerpColor('#3a8c60', '#163a30', night * 0.65));
-traceLayer(136, 0, lerpColor('#266b48', '#0f2923', night * 0.65));
+traceLayer(176, 30, lerpColor(farBase, '#163a30', night * 0.65));
+traceLayer(136, 0, lerpColor(nearBase, '#0f2923', night * 0.65));
+
+if (sw[3] > 0.02) {
+const tone = seasonSnowTone(night);
+ctx.save();
+ctx.globalAlpha = Math.min(1, sw[3] * 0.95);
+traceTop(176, 30);
+ctx.clip();
+for (let x = startX; x <= endX; x += step) {
+const idx = Math.round(x / step);
+const hash = Math.abs((idx * 37 + 19) * 17) % 76;
+const h = 176 + hash + 30;
+const px = x + step * 0.5;
+const py = y - h + 10;
+const rx = 22;
+ctx.save();
+ctx.translate(px, py);
+ctx.scale(1, 0.5);
+const sg = ctx.createRadialGradient(-rx * 0.25, -rx * 0.5, 1, 0, 0, rx);
+sg.addColorStop(0, tone.light);
+sg.addColorStop(0.62, tone.mid);
+sg.addColorStop(1, colorAlpha(tone.shade, 0.6));
+ctx.fillStyle = sg;
+ctx.beginPath();
+ctx.arc(0, 0, rx, 0, Math.PI * 2);
+ctx.fill();
+ctx.restore();
+}
+ctx.restore();
+}
 ctx.restore();
 }
  
-function drawPvPineTree(ctx, x, y, s, col, dark, night) {
-drawSoftShadow(ctx, x, y + 2, 58 * s, 18 * s, 0.32);
+function drawPvPineTree(ctx, x, y, s, col, dark, night, season = null) {
+const sw = safeWeights(season || [0, 1, 0, 0]);
+const bare = sw[3];
+
+let hh = Math.imul((Math.round(x) + 4099) | 0, 2654435761);
+hh ^= hh >>> 15;
+const rnd = (k) => {
+let v = Math.imul((hh ^ Math.imul(k + 17, 374761393)) | 0, 668265263);
+v = Math.imul(v ^ (v >>> 13), 1274126177);
+return ((v ^ (v >>> 16)) >>> 0) / 4294967296;
+};
+const nTiers = 4 + Math.floor(rnd(1) * 2.99);
+const tall = 0.88 + rnd(2) * 0.3;
+const wide = 0.9 + rnd(3) * 0.26;
+
+const colMix = mixSeason(sw, [lerpColor(col, '#8fd45a', 0.28), col, lerpColor(col, '#8a7a2e', 0.42), '#2f5a4a']);
+const darkMix = mixSeason(sw, [lerpColor(dark, '#2f7a3c', 0.3), dark, lerpColor(dark, '#4a3a1c', 0.45), '#16382f']);
+const tone = seasonSnowTone(night);
+drawSoftShadow(ctx, x, y + 2, 56 * s * wide, 17 * s, 0.32);
 ctx.save();
 ctx.translate(x, y);
 ctx.scale(s, s);
 
-ctx.rotate(swayWave(1.2, x * 0.014) * 0.016 + swayWave(2.1, x * 0.021 + 0.4) * 0.006);
-ctx.fillStyle = lerpColor('#6b4226', '#2e1d16', night * 0.6);
-ctx.fillRect(-10, -48, 20, 50);
-ctx.fillStyle = lerpColor(col, '#174030', night * 0.65);
-ctx.strokeStyle = lerpColor(dark, '#0d261c', night * 0.65);
-ctx.lineWidth = 2.6;
-for (const [ty, w, h] of [[-38, 72, 74], [-90, 58, 68], [-138, 44, 62]]) {
-ctx.beginPath(); ctx.moveTo(-w, ty); ctx.lineTo(0, ty - h); ctx.lineTo(w, ty); ctx.closePath(); ctx.fill(); ctx.stroke();
+ctx.rotate(swayWave(1.2, x * 0.014) * 0.014 + swayWave(2.1, x * 0.021 + 0.4) * 0.005);
+const H = (192 + (nTiers - 4) * 14) * tall;
+const apexY = -H;
+const bottomY = -(22 + rnd(4) * 8); 
+
+const trunkCol = lerpColor('#6b4226', '#2e1d16', night * 0.6);
+const trunkEdge = lerpColor('#4a2b18', '#1c110c', night * 0.6);
+ctx.fillStyle = trunkCol;
+ctx.strokeStyle = trunkEdge;
+ctx.lineWidth = 2;
+ctx.beginPath();
+ctx.moveTo(-13, 2);
+ctx.quadraticCurveTo(-10, -H * 0.12, -7, -H * 0.34);
+ctx.lineTo(7, -H * 0.34);
+ctx.quadraticCurveTo(10, -H * 0.12, 13, 2);
+ctx.closePath();
+ctx.fill();
+ctx.stroke();
+
+const step = (bottomY - apexY - 8) / (nTiers + 0.5);
+const maxW = (60 + (nTiers - 4) * 3) * wide;
+const topW = (16 + rnd(5) * 5) * wide;
+
+
+const traceTier = (ay, w, h) => {
+ctx.beginPath();
+ctx.moveTo(0, ay);
+ctx.bezierCurveTo(w * 0.26, ay + h * 0.16, w * 0.66, ay + h * 0.52, w, ay + h);
+ctx.quadraticCurveTo(w * 0.84, ay + h * 0.66, w * 0.68, ay + h * 0.72);
+ctx.quadraticCurveTo(w * 0.57, ay + h * 0.64, w * 0.47, ay + h * 0.82);
+ctx.quadraticCurveTo(w * 0.35, ay + h * 0.66, w * 0.23, ay + h * 0.84);
+ctx.quadraticCurveTo(w * 0.11, ay + h * 0.72, 0, ay + h * 0.78);
+ctx.quadraticCurveTo(-w * 0.11, ay + h * 0.72, -w * 0.23, ay + h * 0.84);
+ctx.quadraticCurveTo(-w * 0.35, ay + h * 0.66, -w * 0.47, ay + h * 0.82);
+ctx.quadraticCurveTo(-w * 0.57, ay + h * 0.64, -w * 0.68, ay + h * 0.72);
+ctx.quadraticCurveTo(-w * 0.84, ay + h * 0.66, -w, ay + h);
+ctx.bezierCurveTo(-w * 0.66, ay + h * 0.52, -w * 0.26, ay + h * 0.16, 0, ay);
+ctx.closePath();
+};
+
+const tierEdge = (ay, w, h, t, sgn) => {
+const u = 1 - t;
+const bx = 3 * u * u * t * (w * 0.26) + 3 * u * t * t * (w * 0.66) + t * t * t * w;
+const by = ay + 3 * u * u * t * (h * 0.16) + 3 * u * t * t * (h * 0.52) + t * t * t * h;
+return [sgn * bx, by];
+};
+
+const tierList = [];
+for (let ti = 0; ti < nTiers; ti++) {
+const k = ti / (nTiers - 1);
+const h = step * 1.5 + 8;
+const ay = bottomY - h - (nTiers - 1 - ti) * step;
+const w = Math.max(10, topW + (maxW - topW) * Math.pow(k, 0.9) + (rnd(10 + ti) - 0.5) * 4);
+tierList.push({ ay, w, h, k });
+}
+for (let ti = 0; ti < nTiers; ti++) {
+const { ay, w, h, k } = tierList[ti];
+ctx.fillStyle = lerpColor(lerpColor(colMix, '#5aa864', 0.22 * (1 - k)), '#174030', night * 0.65);
+ctx.strokeStyle = lerpColor(darkMix, '#0d261c', night * 0.65);
+ctx.lineWidth = 2.0;
+traceTier(ay, w, h);
+ctx.fill();
+ctx.stroke();
+
+if (bare > 0.02) {
+ctx.save();
+ctx.globalAlpha = Math.min(1, bare * 0.96);
+const g = ctx.createLinearGradient(0, ay, 0, ay + h);
+g.addColorStop(0, tone.light);
+g.addColorStop(0.6, tone.mid);
+g.addColorStop(1, tone.shade);
+for (const sgn of [-1, 1]) {
+const N = 8;
+const pts = [];
+for (let i = 0; i <= N; i++) {
+const t = i / N;
+const [ex, ey] = tierEdge(ay, w, h, t, sgn);
+const th = 0.9 + 5.2 * Math.sin(Math.PI * Math.pow(t, 0.85)) * (0.7 + 0.3 * t);
+pts.push([ex, ey, th]);
+}
+ctx.fillStyle = g;
+ctx.beginPath();
+ctx.moveTo(pts[0][0], pts[0][1]);
+for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+for (let i = pts.length - 1; i >= 0; i--) {
+const p = pts[i];
+ctx.lineTo(p[0] - sgn * p[2] * 0.55, p[1] + p[2] * 0.76);
+}
+ctx.closePath();
+ctx.fill();
+
+ctx.fillStyle = tone.mid;
+ctx.beginPath();
+ctx.ellipse(sgn * (w - 5.5), ay + h - 2.8, 4.4, 2.8, sgn * 0.35, 0, Math.PI * 2);
+ctx.fill();
+ctx.fillStyle = colorAlpha(tone.glint, 0.65);
+ctx.beginPath();
+ctx.ellipse(sgn * (w - 6), ay + h - 3.8, 2.2, 1.3, sgn * 0.35, 0, Math.PI * 2);
+ctx.fill();
+
+ctx.strokeStyle = colorAlpha(tone.glint, 0.55);
+ctx.lineWidth = 1.2;
+ctx.lineCap = 'round';
+ctx.beginPath();
+ctx.moveTo(pts[0][0], pts[0][1]);
+for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+ctx.stroke();
+}
+
+ctx.fillStyle = tone.mid;
+ctx.beginPath();
+ctx.ellipse(0, ay + h * 0.07, Math.min(7, w * 0.26), Math.max(2.4, h * 0.07), 0, 0, Math.PI * 2);
+ctx.fill();
+ctx.restore();
+}
+}
+
+if (bare > 0.02) {
+drawSeasonSnowBlob(ctx, -27, 4, 23, 7, night, bare * 0.92);
+drawSeasonSnowBlob(ctx, 27, 4, 21, 6.5, night, bare * 0.9);
+drawSeasonSnowBlob(ctx, 0, 6, 30, 6, night, bare * 0.9);
 }
 ctx.restore();
 }
  
-function drawPvGnarledTree(ctx, x, y, s, col, dark, night, withVines = false) {
+function drawPvGnarledTree(ctx, x, y, s, col, dark, night, withVines = false, season = null) {
+const sw = safeWeights(season || [0, 1, 0, 0]);
+const variant = Math.abs(Math.round(x / 41)) % DECID_AUTUMN.length;
+const spring = DECID_SPRING[variant % DECID_SPRING.length];
+const autumn = DECID_AUTUMN[variant];
+const leafMix = mixSeason(sw, [spring.leaf, col, autumn.leaf, DECID_WINTER.leaf]);
+const darkMix = mixSeason(sw, [spring.dark, dark, autumn.dark, DECID_WINTER.dark]);
+const lightMix = mixSeason(sw, [spring.light, '#a4e67a', autumn.light, '#b8c9da']);
+const bare = sw[3];
+const thinning = sw[2];
+const blossom = sw[0];
+const crownBase = Math.max(0, 1 - bare);
+const detail = Math.max(blossom * 0.75, thinning) * crownBase;
 drawSoftShadow(ctx, x, y + 2, 62 * s, 19 * s, 0.32);
 ctx.save();
 ctx.translate(x, y);
 ctx.scale(s, s);
+
+const gnarledBark = lerpColor('#5c3c26', '#261913', night * 0.62);
+if (bare < 0.98) {
+ctx.save();
+ctx.globalAlpha *= 1 - bare;
 ctx.fillStyle = lerpColor('#6e4427', '#2e1e18', night * 0.62);
 ctx.strokeStyle = lerpColor('#3d2414', '#1a110e', night * 0.62);
 ctx.lineWidth = 2.8;
@@ -7683,29 +8806,78 @@ ctx.beginPath();
 ctx.moveTo(-26, 2); ctx.quadraticCurveTo(-16, -68, -18, -148);
 ctx.lineTo(18, -148); ctx.quadraticCurveTo(16, -68, 26, 2);
 ctx.closePath(); ctx.fill(); ctx.stroke();
+ctx.restore();
+}
+if (bare > 0.02) {
+drawSeasonBareTree(ctx, {
+trunkOnly: true, seed: variant * 3 + 17, forkY: -132, baseHalfW: 27, topHalfW: 12,
+lean: (variant - 1.5) * 4, bark: gnarledBark, night, alpha: bare,
+});
+}
+
+if (thinning > 0.02) {
+drawSeasonFallenLeaves(ctx, 0, 4, 76, 9, DECID_AUTUMN.map((a) => a.leaf), night, thinning, variant + 2);
+}
+if (bare > 0.02) {
+drawSeasonSnowBlob(ctx, 2, 3, 62, 14, night, bare);
+drawSeasonSnowBlob(ctx, -40, 1, 30, 8, night, bare * 0.88);
+drawSeasonSnowBlob(ctx, 40, 1, 28, 7, night, bare * 0.85);
+}
 
 const swing = swayWave(1.08, x * 0.012) * 0.024 + swayWave(1.95, x * 0.018 + 0.9) * 0.008;
 ctx.save();
 ctx.translate(0, -140);
 ctx.rotate(swing);
 ctx.translate(0, 140);
-const puffs = [[-52, -162, 42], [52, -162, 42], [-28, -206, 48], [28, -206, 48], [0, -178, 54]];
-ctx.fillStyle = lerpColor(dark, '#0d261d', night * 0.65);
-for (const [cx, cy, r] of puffs) {
+const puffs = [[-52, -162, 42, 0], [52, -162, 42, 0], [-28, -206, 48, 1], [28, -206, 48, 1], [0, -178, 54, 1]];
+
+if (sw[1] < 0.999) {
+drawSeasonBareTree(ctx, {
+noTrunk: true, seed: variant * 5 + 19 + Math.abs(Math.round(x / 41)), forkY: -132, topHalfW: 12,
+spread: 94, crownCY: -56, crownRY: 70, forkSpan: 13, lean: (variant - 1.5) * 4,
+bark: gnarledBark, night, alpha: 1 - sw[1], snow: bare,
+});
+}
+if (crownBase > 0.02) {
+const puffAlpha = (keep) => crownBase * (keep ? 1 : 1 - thinning * 0.1);
+ctx.fillStyle = lerpColor(darkMix, '#0d261d', night * 0.65);
+for (let i = 0; i < puffs.length; i++) {
+const [cx, cy, r, keep] = puffs[i];
+const a = puffAlpha(keep);
+if (a <= 0.02) continue;
+ctx.globalAlpha = a;
 ctx.beginPath(); ctx.arc(cx, cy, r + 3.2, 0, Math.PI * 2); ctx.fill();
 }
-ctx.fillStyle = lerpColor(col, '#184231', night * 0.65);
-for (const [cx, cy, r] of puffs) {
+ctx.fillStyle = lerpColor(leafMix, '#184231', night * 0.65);
+for (let i = 0; i < puffs.length; i++) {
+const [cx, cy, r, keep] = puffs[i];
+const a = puffAlpha(keep);
+if (a <= 0.02) continue;
+ctx.globalAlpha = a;
 ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
 }
+ctx.globalAlpha = crownBase;
 ctx.fillStyle = 'rgba(255,255,255,0.08)';
 ctx.beginPath(); ctx.arc(-20, -212, 32, 0, Math.PI * 2); ctx.fill();
-if (withVines) {
+ctx.globalAlpha = 1;
+if (detail > 0.02) {
+drawSeasonLeafDabs(ctx, puffs, lightMix, night, detail, variant + 4);
+}
+
+if (blossom > 0.02) {
+const spots = [[-34, -190, 7], [6, -224, 8], [36, -190, 7], [-14, -170, 6], [24, -166, 6], [-52, -164, 6], [54, -166, 6]];
+drawSeasonBlossoms(ctx, spots, night, blossom * crownBase * 0.93, variant + 5);
+}
+}
+
+if (withVines && bare < 0.98) {
+ctx.globalAlpha = Math.max(0, 1 - bare);
 ctx.strokeStyle = lerpColor('#4ca85c', '#1f5233', night * 0.6);
 ctx.lineWidth = 3;
 for (const [vx, vh] of [[-58, 58], [-22, 44], [34, 62], [62, 48]]) {
 ctx.beginPath(); ctx.moveTo(vx, -138); ctx.quadraticCurveTo(vx + 6, -138 + vh * 0.5, vx - 2, -138 + vh); ctx.stroke();
 }
+ctx.globalAlpha = 1;
 }
 ctx.restore();
 ctx.restore();
@@ -8001,7 +9173,8 @@ ctx.restore();
 ctx.restore();
 }
  
-function drawPvCadancePalace(ctx, x, y, night = 0, elapsed = 0) {
+function drawPvCadancePalace(ctx, x, y, night = 0, elapsed = 0, season = null) {
+const snowS = safeWeights(season || [0, 1, 0, 0])[3];
 drawSoftShadow(ctx, x, y + 4, 200, 32, 0.32);
 ctx.save(); ctx.translate(x, y); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
 const wall=lerpColor('#fff4f8','#8f7899',night*.52), trim=lerpColor('#f0d58a','#80654b',night*.48);
@@ -8045,6 +9218,24 @@ ctx.fillStyle='#fff3bc';ctx.beginPath();ctx.moveTo(0,-248);ctx.bezierCurveTo(-16
 ctx.strokeStyle=lerpColor('#77aa72','#476850',night*.42);ctx.lineWidth=3;
 for(const side of [-1,1]){ctx.beginPath();ctx.moveTo(side*176,-8);ctx.quadraticCurveTo(side*184,-74,side*173,-140);ctx.stroke();for(const [yy,xx]of [[-32,180],[-71,177],[-111,175]]){ctx.fillStyle='#f4a3c5';ctx.beginPath();ctx.arc(side*xx,yy,7,0,Math.PI*2);ctx.fill();}}
 for(let i=0;i<9;i++){const fx=-170+i*42;ctx.fillStyle=['#f7a8c7','#fff1ca','#c9a5e8'][i%3];ctx.beginPath();ctx.arc(fx,-4+Math.sin(elapsed*1.5+i)*1.2,7,0,Math.PI*2);ctx.fill();ctx.fillStyle='#e5c35e';ctx.beginPath();ctx.arc(fx,-4,3,0,Math.PI*2);ctx.fill();}
+
+if (snowS > 0.02) {
+
+drawSeasonSnowBlob(ctx, -188, -203, 9, 4.5, night, snowS * 0.95);
+drawSeasonSnowBlob(ctx, -104, -203, 9, 4.5, night, snowS * 0.95);
+drawSeasonSnowBlob(ctx, 104, -203, 9, 4.5, night, snowS * 0.95);
+drawSeasonSnowBlob(ctx, 188, -203, 9, 4.5, night, snowS * 0.95);
+drawSeasonRoofSnowCap(ctx, [[-60, -206], [-30, -246], [0, -289], [30, -246], [60, -206]], [[36, -228], [0, -248], [-36, -228]], night, snowS);
+for (const tx of [-148, 148]) {
+drawSeasonRoofSnowCap(ctx, [[tx - 28, -292], [tx, -346], [tx + 28, -292]], [[tx + 18, -305], [tx, -314], [tx - 18, -305]], night, snowS);
+}
+drawSeasonSnowStrip(ctx, -70, -210, 140, 6, night, snowS * 0.95, 3);
+for (const wx of [-92, 92]) {
+drawSeasonSnowStrip(ctx, wx - 26, -83, 52, 5, night, snowS * 0.92, 2.5);
+}
+drawSeasonSnowBlob(ctx, -190, 2, 30, 9, night, snowS * 0.92);
+drawSeasonSnowBlob(ctx, 190, 2, 28, 8, night, snowS * 0.9);
+}
 ctx.restore();
 }
 
@@ -8197,7 +9388,8 @@ ctx.restore();
 }
 
 
-function drawTownHall(ctx, x, y, night, elapsed, clockPulse) {
+function drawTownHall(ctx, x, y, night, elapsed, clockPulse, season = null) {
+const snowS = safeWeights(season || [0, 1, 0, 0])[3];
 drawSoftShadow(ctx, x, y + 5, 178, 34, 0.34);
 ctx.save();
 ctx.translate(x, y);
@@ -8310,6 +9502,25 @@ ctx.strokeStyle = '#b0a899';
 ctx.lineWidth = 2;
 ctx.fillRect(-58, -12, 116, 12); ctx.strokeRect(-58, -12, 116, 12);
 ctx.fillRect(-70, -2, 140, 12); ctx.strokeRect(-70, -2, 140, 12);
+
+if (snowS > 0.02) {
+drawSeasonRoofSnowCap(ctx, [
+[-96, -330], [-62, -384], [-28, -404], [0, -413], [28, -404], [62, -384], [96, -330],
+], [
+[56, -346], [28, -368], [0, -376], [-28, -368], [-56, -346],
+], night, snowS);
+drawSeasonRoofSnowCap(ctx, [
+[-162, -170], [-134, -180], [-104, -218], [-40, -218], [0, -218], [40, -218],
+[104, -218], [134, -180], [162, -170],
+], [
+[126, -176], [86, -196], [42, -190], [0, -202], [-42, -190], [-86, -196], [-126, -176],
+], night, snowS);
+drawSeasonSnowStrip(ctx, -168, -170, 336, 6, night, snowS * 0.95, 3);
+drawSeasonSnowStrip(ctx, -108, -232, 216, 5, night, snowS * 0.9, 2.5);
+drawSeasonSnowStrip(ctx, -44, -134, 88, 5, night, snowS * 0.8, 2.5);
+drawSeasonSnowBlob(ctx, -170, 2, 32, 10, night, snowS * 0.95);
+drawSeasonSnowBlob(ctx, 170, 2, 30, 9, night, snowS * 0.92);
+}
 ctx.restore();
 }
  
@@ -8593,24 +9804,28 @@ const FRONT_HOUSES = [
 ];
 function renderSixteenZones(wr, ctx, pal, night, elapsed, viewLeft, viewRight, bottomY) {
 const inView = (x0, x1) => viewRight > x0 - 260 && viewLeft < x1 + 260;
+const sw = wr.getSeasonWeights();
 
-if (inView(0, 3880)) drawPvForestBackdrop(ctx, Math.max(-200, viewLeft - 100), Math.min(3920, viewRight + 100), 530, night);
-if (inView(19160, 20600)) drawPvForestBackdrop(ctx, Math.max(19120, viewLeft - 100), Math.min(20680, viewRight + 100), 530, night);
+if (inView(0, 3880)) drawPvForestBackdrop(ctx, Math.max(-200, viewLeft - 100), Math.min(3920, viewRight + 100), 530, night, sw);
+if (inView(19160, 20600)) drawPvForestBackdrop(ctx, Math.max(19120, viewLeft - 100), Math.min(20680, viewRight + 100), 530, night, sw);
 
 if (inView(8960, 16800)) {
 for (const h of BACK_HOUSES) {
 if (h.x + 220 < viewLeft || h.x - 220 > viewRight) continue;
-drawPvTownHouse(ctx, h.x, 514, { ...h, isBack: true }, night);
+drawPvTownHouse(ctx, h.x, 514, { ...h, isBack: true }, night, sw);
 }
 }
 
 if (inView(0, 1280)) {
 for (const [x, s] of [[60, 1.35], [210, 1.15], [390, 1.28], [720, 1.18], [940, 1.3], [1160, 1.22]]) {
-drawPvPineTree(ctx, x, 534, s, '#22784a', '#104028', night);
+drawPvPineTree(ctx, x, 534, s, '#22784a', '#104028', night, sw);
 }
 for (const [x, s, v] of [[140, 1.18, true], [470, 1.08, true], [860, 1.12, true], [1090, 1.06, false]]) {
-drawPvGnarledTree(ctx, x, 538, s, '#2f9458', '#165232', night, v);
+drawPvGnarledTree(ctx, x, 538, s, '#2f9458', '#165232', night, v, sw);
 }
+
+drawPvPineTree(ctx, 520, 541, 1.0, '#22784a', '#104028', night, sw);
+drawPvPineTree(ctx, 1030, 542, 0.94, '#298750', '#144a2c', night, sw);
 wr._drawFlowerBush(ctx, 320, 536, 30, '#7de8ff', night);
 wr._drawFlowerBush(ctx, 680, 536, 32, '#d6a3ff', night);
 wr._drawFlowerBush(ctx, 1180, 536, 28, '#9effa8', night);
@@ -8618,11 +9833,14 @@ wr._drawFlowerBush(ctx, 1180, 536, 28, '#9effa8', night);
 
 if (inView(1280, 2560)) {
 for (const [x, s] of [[1340, 1.25], [1510, 1.12], [1780, 1.2], [2140, 1.22], [2350, 1.16], [2510, 1.24]]) {
-drawPvPineTree(ctx, x, 534, s, '#298750', '#144a2c', night);
+drawPvPineTree(ctx, x, 534, s, '#298750', '#144a2c', night, sw);
 }
 for (const [x, s, v] of [[1420, 1.08, true], [1710, 1.02, false], [2190, 1.06, true], [2420, 1.12, true]]) {
-drawPvGnarledTree(ctx, x, 538, s, '#369e5d', '#1a5934', night, v);
+drawPvGnarledTree(ctx, x, 538, s, '#369e5d', '#1a5934', night, v, sw);
 }
+
+drawPvPineTree(ctx, 1600, 541, 1.0, '#298750', '#144a2c', night, sw);
+drawPvPineTree(ctx, 2280, 542, 1.06, '#22784a', '#104028', night, sw);
 
 ctx.save();
 ctx.fillStyle = lerpColor('#b8f0e8', '#446888', night * 0.6);
@@ -8635,8 +9853,11 @@ wr._drawCrystalCluster(ctx, 2440, 530, '#8ce8ff', '#2c8eb5', wr.propPulse.get('c
 
 if (inView(2560, 3840)) {
 for (const [x, s] of [[2620, 1.15], [2840, 1.05], [3560, 1.08], [3780, 1.14]]) {
-drawPvPineTree(ctx, x, 532, s, '#3b9e54', '#1d5c32', night);
+drawPvPineTree(ctx, x, 532, s, '#3b9e54', '#1d5c32', night, sw);
 }
+
+drawPvPineTree(ctx, 2980, 540, 0.95, '#3b9e54', '#1d5c32', night, sw);
+drawPvPineTree(ctx, 3430, 541, 1.0, '#298750', '#144a2c', night, sw);
 ctx.save();
 ctx.translate(1280, 0); 
 wr._drawZoneFluttershy(ctx, pal, night, elapsed);
@@ -8666,6 +9887,10 @@ wr._drawForestTree(ctx, 6480, 530, 0.98, '#58c456', '#2b7834', night);
 wr._drawForestTree(ctx, 6860, 526, 0.86, '#62cc5c', '#2f7f38', night);
 wr._drawForestTree(ctx, 7380, 528, 0.92, '#54bf52', '#297332', night);
 wr._drawForestTree(ctx, 7620, 532, 1.04, '#58c456', '#2b7834', night);
+
+drawPvPineTree(ctx, 6600, 539, 1.08, '#2b8a52', '#12432a', night, sw);
+drawPvPineTree(ctx, 7060, 540, 1.0, '#22784a', '#104028', night, sw);
+drawPvPineTree(ctx, 7460, 539, 1.1, '#2b8a52', '#12432a', night, sw);
 wr._drawWoodFence(ctx, 6660, 530, 320, night);
 wr._drawWoodFence(ctx, 7180, 530, 260, night);
 wr._drawFlowerBush(ctx, 6700, 532, 28, '#fff07a', night);
@@ -8689,7 +9914,7 @@ drawCloudominium(ctx, 8480, 317, night, elapsed);
 if (inView(8960, 19300)) {
 for (const h of FRONT_HOUSES) {
 if (h.x + 220 < viewLeft || h.x - 220 > viewRight) continue;
-drawPvTownHouse(ctx, h.x, 534, h, night);
+drawPvTownHouse(ctx, h.x, 534, h, night, sw);
 }
 }
 
@@ -8714,8 +9939,8 @@ drawBunting(ctx, 11020, 368, 11360, 368, elapsed + 1.1);
 if (inView(11520, 12800)) {
 drawMarketStall(ctx, 11690, 534, '#ff8c42', '#fff3c4', night);
 drawTownFountain(ctx, 11790, 538, night, elapsed, wr.propPulse.get('fountain_pv') || 0);
-drawTownHall(ctx, 12160, 542, night, elapsed, wr.propPulse.get('clock_townhall') || 0);
-drawPvCadancePalace(ctx, 12485, 534, night, elapsed);
+drawTownHall(ctx, 12160, 542, night, elapsed, wr.propPulse.get('clock_townhall') || 0, sw);
+drawPvCadancePalace(ctx, 12485, 534, night, elapsed, sw);
 drawStreetLamp(ctx, 11600, 536, night);
 drawStreetLamp(ctx, 11960, 536, night);
 drawStreetLamp(ctx, 12360, 536, night);
@@ -8726,7 +9951,7 @@ drawBunting(ctx, 12360, 368, 12720, 368, elapsed + 1.5);
 if (inView(12800, 14080)) {
 drawMarketStall(ctx, 12890, 534, '#4cc9b0', '#ffffff', night);
 drawMarketStall(ctx, 13155, 534, '#ff7eb8', '#fff394', night);
-drawPvSugarcubeCanon(ctx, 13520, 530, night, elapsed);
+drawPvSugarcubeCanon(ctx, 13520, 530, night, elapsed, sw);
 drawMarketStall(ctx, 13885, 534, '#70c458', '#fff08a', night);
 drawStreetLamp(ctx, 13010, 536, night);
 drawStreetLamp(ctx, 13320, 536, night);
@@ -8750,7 +9975,7 @@ drawStreetLamp(ctx, 15280, 536, night);
 }
 if (inView(15360, 16640)) {
 drawPvFlowerArch(ctx, 15590, 534, 118, 156, '#d6b8ff', night);
-drawPvBoutiqueCanon(ctx, 16020, 532, night, elapsed);
+drawPvBoutiqueCanon(ctx, 16020, 532, night, elapsed, sw);
 drawTownFountain(ctx, 16320, 538, night, elapsed, wr.propPulse.get('fountain_rarity') || 0);
 drawPvFlowerArch(ctx, 16590, 534, 118, 156, '#ff9ed2', night);
 drawStreetLamp(ctx, 15460, 536, night);
@@ -8762,7 +9987,7 @@ for (const [x, s] of [[16710, 1.12], [16920, 0.92], [17100, 1.05], [17410, 0.94]
 wr._drawSakuraTree(ctx, x, 534, s, night);
 }
 wr._drawGardenBalustrade(ctx, 16760, 528, 340, night);
-drawPvGazebo(ctx, 17260, 534, night, '#ff85c0');
+drawPvGazebo(ctx, 17260, 534, night, '#ff85c0', sw);
 wr._drawGardenBalustrade(ctx, 17420, 528, 360, night);
 wr._drawCrystalCluster(ctx, 16860, 530, '#7de8ff', '#2ca0cc', wr.propPulse.get('crystal_left') || 0, elapsed);
 wr._drawCrystalCluster(ctx, 17760, 530, '#ff9ed2', '#c24885', wr.propPulse.get('crystal_right') || 0, elapsed + 1.2);
@@ -8772,13 +9997,16 @@ if (inView(17920, 19200)) {
 wr._drawSakuraTree(ctx, 18240, 534, 0.96, night);
 wr._drawSakuraTree(ctx, 18880, 534, 1.04, night);
 drawPvFlowerArch(ctx, 18380, 534, 170, 186, '#7de8ff', night);
+
+drawPvPineTree(ctx, 17930, 539, 1.0, '#2b8a52', '#12432a', night, sw);
+drawPvPineTree(ctx, 19010, 538, 0.95, '#22784a', '#104028', night, sw);
 wr._drawFlowerBush(ctx, 18180, 532, 30, '#ff9ed2', night);
 wr._drawFlowerBush(ctx, 18720, 532, 32, '#d6b8ff', night);
 }
 
 if (inView(19200, 20600)) {
 for (const [x, s] of [[19280, 1.2], [19480, 1.1], [19820, 1.18], [20120, 1.25], [20360, 1.32]]) {
-drawPvPineTree(ctx, x, 534, s, '#2e7d6b', '#14403a', night);
+drawPvPineTree(ctx, x, 534, s, '#2e7d6b', '#14403a', night, sw);
 }
 wr._drawSakuraTree(ctx, 19580, 534, 1.06, night);
 wr._drawCrystalCluster(ctx, 19410, 530, '#b388ff', '#5e35b1', 0, elapsed + 0.4);
@@ -8787,6 +10015,30 @@ wr._drawCrystalCluster(ctx, 20240, 530, '#7de8ff', '#2576b5', 0, elapsed + 1.8);
 }
 
 const FOREGROUND_GRASS_TUFTS = [[-12, 22], [0, 29], [11, 20]];
+ 
+const SNOW_DRIFT_HOUSES_FRONT = [9120, 9380, 9935, 10185, 10490, 10885, 11215, 11460, 11610, 12760, 12950, 14030, 14250, 14865, 15175, 15495, 15740, 16510, 18060, 18595, 19120];
+const SNOW_DRIFT_HOUSES_BACK = [9180, 9420, 9910, 10160, 10390, 10680, 11040, 11380, 11640, 11920, 12420, 12720, 12960, 13220, 13840, 14040, 14280, 14880, 15180, 15520, 15790, 16290, 16560];
+const SNOW_DRIFT_TREES = [
+[60, 538, 44], [210, 538, 38], [390, 540, 42], [720, 538, 40], [940, 540, 44], [1160, 538, 40],
+[140, 542, 38], [470, 540, 36], [860, 542, 36], [1090, 540, 34],
+[1340, 538, 42], [1510, 538, 38], [1780, 540, 40], [2140, 538, 42], [2350, 538, 38], [2510, 538, 42],
+[1420, 542, 36], [1710, 540, 34], [2190, 540, 36], [2420, 542, 38],
+[2620, 536, 38], [2840, 536, 36], [3560, 536, 36], [3780, 536, 38],
+[3910, 530, 40], [4180, 532, 40], [4560, 532, 40], [4880, 530, 40],
+[6480, 540, 40], [6860, 538, 36], [7380, 538, 38], [7620, 540, 42],
+[7800, 540, 40], [8880, 540, 40],
+[16710, 542, 44], [16920, 540, 40], [17100, 540, 42], [17410, 540, 40], [17680, 542, 42], [17860, 542, 44],
+[18240, 542, 40], [18880, 542, 42], [19580, 542, 42],
+[19280, 538, 40], [19480, 538, 38], [19820, 538, 40], [20120, 538, 42], [20360, 538, 44],
+];
+const SNOW_DRIFT_LANDMARKS = [
+[3200, 534, 60, 14], [9660, 540, 58, 14], [12160, 544, 70, 15], [12485, 536, 62, 14],
+[13520, 534, 60, 14], [16020, 536, 60, 14], [17260, 538, 44, 12], [5760, 534, 62, 14],
+];
+const SNOW_DRIFT_FENCES = [
+[3880, 528, 1200], [6660, 530, 320], [7180, 530, 260],
+];
+const SNOW_DRIFT_PATHS = [1960, 5477, 8030, 14620];
 const TIME_KEYS = ['morning', 'day', 'sunset', 'night'];
 const FLOWER_PALETTE = ['#fff59d', '#ff9ec7', '#b3e5fc', '#ffffff', '#e1bee7', '#ffd59e'];
  
@@ -8884,10 +10136,15 @@ this._morningGrad = null;
 this._groundGrad = null;
 this._groundGradKey = '';
 this._biomeTintGrad = null;
-this._groundTiles = [null, null, null, null];
+this._groundTiles = new Map();
 this._cityTiles = [[null, null, null], [null, null, null], [null, null, null], [null, null, null]];
 this._cityDecor = null;
-this._groundPatterns = [null, null, null, null];
+this._groundPatterns = new Map();
+
+this.seasonPhase = 1;
+this.targetSeason = 1;
+this._seasonWeights = [0, 1, 0, 0];
+this._seasonWeightsPhase = 1;
 this._groundDepthGrad = null;
 this._groundDepthGradKey = '';
 this._hazeGrad = null;
@@ -8948,6 +10205,53 @@ return ['morning', 'day', 'sunset', 'night'][idx];
 getPhaseBucket() {
 return ((Math.round(this.timeOfDay) % 4) + 4) % 4;
 }
+ 
+cycleSeason() {
+this.targetSeason = (Math.round(this.targetSeason) + 1) % 4;
+return this.targetSeason;
+}
+ 
+setSeason(season) {
+let idx = typeof season === 'number' ? season : SEASON_KEYS.indexOf(String(season).toLowerCase());
+idx = ((Math.round(idx) % 4) + 4) % 4;
+this.targetSeason = idx;
+this.seasonPhase = idx;
+this._seasonWeightsPhase = NaN;
+return idx;
+}
+getSeasonIndex() {
+return ((Math.round(this.targetSeason) % 4) + 4) % 4;
+}
+getSeasonName() {
+return SEASON_KEYS[this.getSeasonIndex()];
+}
+ 
+getSeasonWeights() {
+const p = ((this.seasonPhase % 4) + 4) % 4;
+if (this._seasonWeightsPhase === p) return this._seasonWeights;
+const w = [0, 0, 0, 0];
+let sum = 0;
+for (let k = 0; k < 4; k++) {
+let d = Math.abs(p - k);
+d = Math.min(d, 4 - d);
+w[k] = Math.max(0, 1 - d);
+sum += w[k];
+}
+if (sum <= 0.0001) {
+w[0] = 0; w[1] = 1; w[2] = 0; w[3] = 0;
+sum = 1;
+}
+for (let k = 0; k < 4; k++) w[k] /= sum;
+this._seasonWeights = w;
+this._seasonWeightsPhase = p;
+return w;
+}
+ 
+getSeasonMix() {
+const p = ((this.seasonPhase % 4) + 4) % 4;
+const from = Math.floor(p) % 4;
+return { from, to: (from + 1) % 4, t: p - Math.floor(p) };
+}
 shakeTree(treeId) {
 this.treeShake.set(treeId, 1.0);
 }
@@ -8993,7 +10297,8 @@ const t = ((this.timeOfDay % 4) + 4) % 4;
 const keys = ['morning', 'day', 'sunset', 'night'];
 const i0 = Math.floor(t) % 4;
 const i1 = (i0 + 1) % 4;
-return blendPalette(SKY_PALETTES[keys[i0]], SKY_PALETTES[keys[i1]], t - Math.floor(t));
+const base = blendPalette(SKY_PALETTES[keys[i0]], SKY_PALETTES[keys[i1]], t - Math.floor(t));
+return seasonGroundPalette(base, this.getSeasonWeights(), SKY_PALETTES.day);
 }
 update(dt) {
 const diff = ((this.targetTimeOfDay - this.timeOfDay + 6) % 4) - 2;
@@ -9001,6 +10306,13 @@ if (Math.abs(diff) > 0.002) {
 this.timeOfDay = (this.timeOfDay + diff * Math.min(1, dt * 3.0) + 4) % 4;
 } else {
 this.timeOfDay = this.targetTimeOfDay;
+}
+
+const sdiff = ((this.targetSeason - this.seasonPhase + 6) % 4) - 2;
+if (Math.abs(sdiff) > 0.002) {
+this.seasonPhase = (this.seasonPhase + sdiff * Math.min(1, dt * 2.2) + 4) % 4;
+} else {
+this.seasonPhase = this.targetSeason;
 }
 for (const [id, val] of this.treeShake.entries()) {
 if (val > 0) this.treeShake.set(id, Math.max(0, val - dt * 2.4));
@@ -10395,6 +11707,63 @@ ctx.fillRect(x - 5, y - 12, 10, 8);
 }
 }
  
+ 
+_drawSnowDrifts(ctx, night, viewLeft, viewRight, weight) {
+const inView = (x) => x > viewLeft - 100 && x < viewRight + 100;
+
+const startX = Math.max(340, Math.floor((viewLeft - 100) / 150) * 150);
+const endX = Math.min(20100, viewRight + 100);
+for (let x = startX; x <= endX; x += 150) {
+const idx = Math.round(x / 150);
+if (x > 9020 && x < 16640) continue;
+let nearBrook = false;
+for (const bx of SNOW_DRIFT_PATHS) if (Math.abs(x - bx) < 130) nearBrook = true;
+if (nearBrook) continue;
+const side = hash2(idx, 301) > 0.5 ? 1 : -1;
+const half = 40 * (0.86 + Math.sin(x * 0.005) * 0.14);
+const py = this._pathCenterY(x);
+const z = py + side * (half + 12 + hash2(idx, 303) * 16);
+const rx = 34 + hash2(idx, 305) * 30;
+drawSeasonSnowBlob(ctx, x + (hash2(idx, 307) - 0.5) * 60, z, rx, 8 + hash2(idx, 309) * 5, night, weight * 0.95);
+if (hash2(idx, 311) > 0.55) {
+drawSeasonSnowBlob(ctx, x + 40 + hash2(idx, 313) * 30, z - side * 8, rx * 0.48, 6, night, weight * 0.85);
+}
+}
+
+for (const [fx, fz, fw] of SNOW_DRIFT_FENCES) {
+if (fx + fw < viewLeft - 120 || fx > viewRight + 120) continue;
+for (let x = fx + 30; x <= fx + fw - 20; x += 96) {
+const i = Math.round(x / 96);
+drawSeasonSnowBlob(ctx, x + (hash2(i, 331) - 0.5) * 26, fz + 6, 28 + hash2(i, 333) * 12, 7 + hash2(i, 335) * 3, night, weight * 0.9);
+}
+}
+
+for (let i = 0; i < SNOW_DRIFT_TREES.length; i++) {
+const [tx, tz, tr] = SNOW_DRIFT_TREES[i];
+if (!inView(tx)) continue;
+drawSeasonSnowBlob(ctx, tx + (hash2(i, 351) - 0.5) * 22, tz + 2, tr + 8, 11 + hash2(i, 353) * 4, night, weight * 0.92);
+drawSeasonSnowBlob(ctx, tx + tr * 0.8, tz + 6, tr * 0.46, 7, night, weight * 0.82);
+}
+
+for (let i = 0; i < SNOW_DRIFT_HOUSES_FRONT.length; i++) {
+const hx = SNOW_DRIFT_HOUSES_FRONT[i];
+if (!inView(hx)) continue;
+drawSeasonSnowBlob(ctx, hx - 58 - hash2(i, 371) * 10, 536, 34 + hash2(i, 373) * 12, 9 + hash2(i, 375) * 3, night, weight * 0.95);
+drawSeasonSnowBlob(ctx, hx + 60 + hash2(i, 377) * 10, 536, 32 + hash2(i, 379) * 12, 9 + hash2(i, 381) * 3, night, weight * 0.92);
+}
+for (let i = 0; i < SNOW_DRIFT_HOUSES_BACK.length; i++) {
+const hx = SNOW_DRIFT_HOUSES_BACK[i];
+if (!inView(hx)) continue;
+drawSeasonSnowBlob(ctx, hx - 48, 520, 26 + hash2(i, 391) * 10, 7 + hash2(i, 393) * 2, night, weight * 0.82);
+drawSeasonSnowBlob(ctx, hx + 50, 520, 25 + hash2(i, 395) * 10, 7 + hash2(i, 397) * 2, night, weight * 0.8);
+}
+for (let i = 0; i < SNOW_DRIFT_LANDMARKS.length; i++) {
+const [lx, lz, rx, ry] = SNOW_DRIFT_LANDMARKS[i];
+if (!inView(lx)) continue;
+drawSeasonSnowBlob(ctx, lx - rx, lz, rx * 0.62, ry, night, weight * 0.95);
+drawSeasonSnowBlob(ctx, lx + rx, lz, rx * 0.58, ry * 0.95, night, weight * 0.92);
+}
+}
 _drawMeadowGround(ctx, pal, night, viewLeft, viewRight, bottomY) {
 const startX = Math.max(-320, viewLeft - 60);
 const endX = Math.min(WORLD_WIDTH + 320, viewRight + 60);
@@ -10459,14 +11828,19 @@ ctx.fillRect(startX, topY, endX - startX, h);
 
 
 const modeIdx = this.getPhaseBucket();
-const grassPattern = this._getGroundPattern(ctx, modeIdx);
-if (grassPattern) {
+const seasonMix = this.getSeasonMix();
+const drawGroundPattern = (seasonIdx, alpha) => {
+const pat = this._getGroundPattern(ctx, modeIdx, seasonIdx);
+if (!pat) return;
 ctx.save();
-ctx.fillStyle = grassPattern;
+ctx.globalAlpha = alpha;
+ctx.fillStyle = pat;
 ctx.translate(0, GROUND_TILE_TOP);
 ctx.fillRect(startX, 0, endX - startX, groundBottom - GROUND_TILE_TOP + 80);
 ctx.restore();
-}
+};
+drawGroundPattern(seasonMix.from, 1);
+if (seasonMix.t > 0.002 && seasonMix.to !== seasonMix.from) drawGroundPattern(seasonMix.to, seasonMix.t);
 
 this._drawSwayingGrass(ctx, pal, night, viewLeft, viewRight);
 
@@ -10538,6 +11912,9 @@ ctx.fill();
 }
 ctx.globalAlpha = 1;
 ctx.restore();
+
+const snowWeight = this.getSeasonWeights()[3];
+if (snowWeight > 0.02) this._drawSnowDrifts(ctx, night, viewLeft, viewRight, snowWeight);
 
 if (viewRight > 9020 && viewLeft < 16640) {
 const cx0 = 9080;
@@ -10685,11 +12062,17 @@ ctx.globalAlpha = 1;
 _drawSwayingGrass(ctx, pal, night, viewLeft, viewRight) {
 const t = animTime();
 const calm = reducedMotion();
+const w = this.getSeasonWeights();
+const flowerAlpha = Math.max(0, Math.min(1, 1 - 0.7 * w[2] - 1.0 * w[3]));
+const autumnLeaf = w[2];
+const winterSnow = w[3];
 const x0 = Math.max(20, Math.floor((viewLeft - 60) / 112) * 112);
 const x1 = Math.min(20100, viewRight + 60);
 if (x1 < x0) return;
 const bladeA = lerpColor(pal.grassMid, pal.grassDeep, 0.22);
 const bladeB = lerpColor(pal.grassTop, pal.grassPatch, 0.35);
+const leafCols = ['#e0902f', '#c96a2e', '#d9a83a', '#b9542f'];
+const snowCol = lerpColor('#f7fbff', '#8e9bb8', night * 0.55);
 ctx.save();
 ctx.lineCap = 'round';
 for (let x = x0; x <= x1; x += 112) {
@@ -10717,18 +12100,18 @@ ctx.closePath();
 ctx.fill();
 }
 
-if (idx % 2 === 0) {
+if (idx % 2 === 0 && flowerAlpha > 0.02) {
 const fh = 13 + c2 * 6;
 const fx = bx + wind * 1.25;
 const fy = gy - fh;
-ctx.globalAlpha = 0.62;
+ctx.globalAlpha = 0.62 * flowerAlpha;
 ctx.strokeStyle = bladeA;
 ctx.lineWidth = 1.3;
 ctx.beginPath();
 ctx.moveTo(bx, gy);
 ctx.quadraticCurveTo(bx + wind * 0.35, gy - fh * 0.55, fx, fy);
 ctx.stroke();
-ctx.globalAlpha = 0.94;
+ctx.globalAlpha = 0.94 * flowerAlpha;
 ctx.fillStyle = lerpColor(FLOWER_PALETTE[((idx % FLOWER_PALETTE.length) + FLOWER_PALETTE.length) % FLOWER_PALETTE.length], '#3a4460', night * 0.42);
 for (let p = 0; p < 5; p++) {
 const pa = (p * Math.PI * 2) / 5 + a;
@@ -10741,12 +12124,40 @@ ctx.beginPath();
 ctx.arc(fx, fy, 1.7, 0, Math.PI * 2);
 ctx.fill();
 }
+
+if (autumnLeaf > 0.02 && hash2(idx, 151) > 0.42) {
+const lx = bx + (hash2(idx, 152) - 0.5) * 42;
+const ly = gy + 6 + hash2(idx, 153) * 14;
+ctx.globalAlpha = 0.85 * autumnLeaf;
+ctx.fillStyle = leafCols[((idx % 4) + 4) % 4];
+ctx.beginPath();
+ctx.ellipse(lx, ly, 5.2, 2.4, hash2(idx, 154) * 1.6 - 0.8, 0, Math.PI * 2);
+ctx.fill();
+}
+
+if (winterSnow > 0.02 && idx % 3 === 1) {
+const dx = bx + (hash2(idx, 161) - 0.5) * 26;
+const dh = 8 + hash2(idx, 162) * 6;
+ctx.globalAlpha = 0.7 * winterSnow;
+ctx.strokeStyle = lerpColor('#8a7648', '#3c3a4a', night * 0.5);
+ctx.lineWidth = 1.6;
+ctx.beginPath();
+ctx.moveTo(dx, gy + 2);
+ctx.quadraticCurveTo(dx + 2, gy - dh * 0.6, dx + (a - 0.5) * 8, gy - dh);
+ctx.moveTo(dx + 4, gy + 2);
+ctx.quadraticCurveTo(dx + 5, gy - dh * 0.5, dx + 3 + (b2 - 0.5) * 8, gy - dh * 0.8);
+ctx.stroke();
+}
 }
 ctx.restore();
 }
  
-_getGroundTileCanvas(modeIdx) {
-if (this._groundTiles[modeIdx]) return this._groundTiles[modeIdx];
+_getGroundTileCanvas(modeIdx, seasonIdx = 1) {
+const season = ((seasonIdx % 4) + 4) % 4;
+const tileKey = `${modeIdx}|${season}`;
+const cachedTile = this._groundTiles.get(tileKey);
+if (cachedTile) return cachedTile;
+const tcfg = TILE_SEASONS[season] || null;
 const base = SKY_PALETTES[TIME_KEYS[modeIdx]];
 const night = modeIdx === 3 ? 1 : 0;
 const cv = document.createElement('canvas');
@@ -10756,9 +12167,13 @@ const c = cv.getContext('2d');
 c.scale(GROUND_TILE_RES, GROUND_TILE_RES);
 const W = GROUND_TILE_W;
 const H = GROUND_TILE_H;
-const bladeDark = lerpColor(base.grassDeep, '#0d2a1c', night * 0.4);
-const bladeMid = lerpColor(base.grassMid, '#153524', night * 0.4);
-const bladeLight = lerpColor(base.grassPatch, '#1d4030', night * 0.45);
+const bladeDark = tcfg ? lerpColor(tcfg.blades[0], '#0d2a1c', night * 0.4) : lerpColor(base.grassDeep, '#0d2a1c', night * 0.4);
+const bladeMid = tcfg ? lerpColor(tcfg.blades[1], '#153524', night * 0.4) : lerpColor(base.grassMid, '#153524', night * 0.4);
+const bladeLight = tcfg ? lerpColor(tcfg.blades[2], '#1d4030', night * 0.45) : lerpColor(base.grassPatch, '#1d4030', night * 0.45);
+const bladeCount = tcfg ? tcfg.bladeCount : 92;
+const cloverCount = tcfg ? tcfg.clover : 9;
+const flowerCount = tcfg ? tcfg.flowers : 16;
+const flowerPal = tcfg && tcfg.flowerPal.length ? tcfg.flowerPal : FLOWER_PALETTE;
 const stoneLight = lerpColor('#e6ebf2', '#6f7791', night * 0.55);
 const stoneMid = lerpColor('#c9d2de', '#5a627b', night * 0.55);
 const stoneDark = lerpColor('#a9b5c6', '#474e66', night * 0.55);
@@ -10780,7 +12195,7 @@ c.quadraticCurveTo(x + h * 0.24, y - h * 0.5, x + h * 0.3, y);
 c.closePath();
 c.fill();
 };
-for (let i = 0; i < 92; i++) {
+for (let i = 0; i < bladeCount; i++) {
 const x = 8 + hash2(i, 1) * (W - 16);
 const y = 12 + hash2(i, 2) * (H - 18);
 const h = 5 + hash2(i, 3) * 7;
@@ -10789,7 +12204,7 @@ tuft(x, y, h, col, (hash2(i, 4) - 0.5) * 5);
 if (hash2(i, 5) > 0.55) tuft(x + 5 + hash2(i, 6) * 4, y + 1, h * 0.75, i % 2 ? bladeMid : bladeDark, 2);
 }
 
-for (let i = 0; i < 9; i++) {
+for (let i = 0; i < cloverCount; i++) {
 const x = 18 + hash2(i, 11) * (W - 36);
 const y = 20 + hash2(i, 12) * (H - 30);
 c.fillStyle = bladeLight;
@@ -10800,12 +12215,12 @@ c.fill();
 }
 }
 
-for (let i = 0; i < 16; i++) {
+for (let i = 0; i < flowerCount; i++) {
 const x = 16 + hash2(i, 21) * (W - 32);
 const y = 20 + hash2(i, 22) * (H - 28);
 const r = 2.2 + hash2(i, 23) * 1.3;
 const type = i % 4;
-const col = lerpColor(FLOWER_PALETTE[i % FLOWER_PALETTE.length], '#3a4460', night * 0.45);
+const col = lerpColor(flowerPal[i % flowerPal.length], '#3a4460', night * 0.45);
 c.strokeStyle = bladeMid;
 c.lineWidth = 1.2;
 c.beginPath();
@@ -10900,14 +12315,57 @@ c.fillStyle = lerpColor('#ffffff', '#8b8eab', night * 0.5);
 c.beginPath(); c.arc(mx - 1.4, my - 5.2, 0.8, 0, Math.PI * 2); c.fill();
 c.beginPath(); c.arc(mx + 1.5, my - 4.6, 0.65, 0, Math.PI * 2); c.fill();
 }
-this._groundTiles[modeIdx] = cv;
+
+if (season === 2) {
+const leafCols = ['#e0902f', '#c96a2e', '#d9a83a', '#b9542f'];
+for (let i = 0; i < (tcfg.leaves || 0); i++) {
+const x = 14 + hash2(i, 71) * (W - 28);
+const y = 18 + hash2(i, 72) * (H - 26);
+c.save();
+c.translate(x, y);
+c.rotate(hash2(i, 73) * 2.4 - 1.2);
+c.globalAlpha = 0.88;
+c.fillStyle = lerpColor(leafCols[i % 4], '#3a2a1e', night * 0.45);
+c.beginPath(); c.ellipse(0, 0, 5.6, 2.7, 0, 0, Math.PI * 2); c.fill();
+c.strokeStyle = 'rgba(90,50,20,0.45)';
+c.lineWidth = 0.8;
+c.beginPath(); c.moveTo(-4.6, 0); c.lineTo(4.6, 0); c.stroke();
+c.restore();
+}
+}
+
+if (season === 3) {
+const snowLight = lerpColor('#ffffff', '#9fb0cf', night * 0.5);
+const snowShade = lerpColor('#dbe8f6', '#7e90b2', night * 0.5);
+c.save();
+for (let i = 0; i < 7; i++) {
+const x = 90 + hash2(i, 81) * (W - 180);
+const y = 60 + hash2(i, 82) * (H - 120);
+const rx = 54 + hash2(i, 83) * 38;
+const ry = rx * (0.28 + hash2(i, 84) * 0.08);
+c.save();
+c.translate(x, y);
+c.scale(1, ry / rx);
+const g = c.createRadialGradient(-rx * 0.18, -rx * 0.22, rx * 0.1, 0, 0, rx);
+g.addColorStop(0, colorAlpha(snowLight, 0.78));
+g.addColorStop(0.6, colorAlpha(snowShade, 0.48));
+g.addColorStop(1, colorAlpha(snowShade, 0));
+c.fillStyle = g;
+c.beginPath(); c.arc(0, 0, rx, 0, Math.PI * 2); c.fill();
+c.restore();
+}
+c.restore();
+}
+this._groundTiles.set(tileKey, cv);
 return cv;
 }
  
-_getGroundPattern(ctx, modeIdx) {
-const cached = this._groundPatterns[modeIdx];
+_getGroundPattern(ctx, modeIdx, seasonIdx = 1) {
+const season = ((seasonIdx % 4) + 4) % 4;
+const key = `${modeIdx}|${season}`;
+const cached = this._groundPatterns.get(key);
 if (cached && cached.ctx === ctx) return cached.pattern;
-const tile = this._getGroundTileCanvas(modeIdx);
+const tile = this._getGroundTileCanvas(modeIdx, season);
 let pattern = null;
 if (typeof DOMMatrix !== 'undefined') {
 pattern = ctx.createPattern(tile, 'repeat');
@@ -10926,7 +12384,7 @@ const sc = small.getContext('2d');
 sc.drawImage(tile, 0, 0, GROUND_TILE_W, GROUND_TILE_H);
 pattern = ctx.createPattern(small, 'repeat');
 }
-this._groundPatterns[modeIdx] = { ctx, pattern };
+this._groundPatterns.set(key, { ctx, pattern });
 return pattern;
 }
 _getCityTileCanvas(modeIdx, variant = 0) {
@@ -11547,9 +13005,26 @@ this._drawFlowerBush(ctx, 772, 530, 34, '#ff9ec9', night);
 }
 _drawForestTree(ctx, x, y, s, leafCol, darkCol, night) {
 drawSoftShadow(ctx, x, y + 2, 84 * s, 24 * s, 0.34);
+const w = this.getSeasonWeights();
+const variant = Math.abs(Math.round(x / 53)) % 4;
+const spring = DECID_SPRING[variant % DECID_SPRING.length];
+const autumn = DECID_AUTUMN[variant % DECID_AUTUMN.length];
+const leafMix = mixSeason(w, [spring.leaf, leafCol, autumn.leaf, DECID_WINTER.leaf]);
+const darkMix = mixSeason(w, [spring.dark, darkCol, autumn.dark, DECID_WINTER.dark]);
+const lightMix = mixSeason(w, [spring.light, '#a4e67a', autumn.light, '#b8c9da']);
+const bare = w[3];
+const thinning = w[2];
+const blossom = w[0];
+const crownBase = Math.max(0, 1 - bare);
+const detail = Math.max(blossom * 0.8, thinning) * crownBase;
 ctx.save();
 ctx.translate(x, y);
 ctx.scale(s, s);
+
+const barkMix = lerpColor('#6f4a2e', '#2a1c14', night * 0.62);
+if (bare < 0.98) {
+ctx.save();
+ctx.globalAlpha *= 1 - bare;
 ctx.fillStyle = lerpColor('#7d4e2d', '#3b261b', night * 0.62);
 ctx.strokeStyle = '#472a16';
 ctx.lineWidth = 3;
@@ -11557,21 +13032,84 @@ ctx.beginPath();
 ctx.moveTo(-28, 0); ctx.quadraticCurveTo(-18, -95, -20, -210);
 ctx.lineTo(20, -210); ctx.quadraticCurveTo(18, -95, 28, 0);
 ctx.closePath(); ctx.fill(); ctx.stroke();
+ctx.restore();
+}
+if (bare > 0.02) {
+drawSeasonBareTree(ctx, {
+trunkOnly: true, seed: variant * 3 + 2, forkY: -188, baseHalfW: 29, topHalfW: 15,
+lean: (variant - 1.5) * 4, bark: barkMix, night, alpha: bare,
+});
+}
+
+if (thinning > 0.02) {
+drawSeasonFallenLeaves(ctx, 0, 4, 98, 11, DECID_AUTUMN.map((a) => a.leaf), night, thinning, variant + 1);
+}
+if (bare > 0.02) {
+drawSeasonSnowBlob(ctx, 2, 3, 78, 16, night, bare);
+drawSeasonSnowBlob(ctx, -50, 1, 36, 9, night, bare * 0.9);
+drawSeasonSnowBlob(ctx, 48, 1, 32, 8, night, bare * 0.85);
+}
 
 const swing = swayWave(1.15, x * 0.011) * 0.022 + swayWave(2.05, x * 0.017 + 1.3) * 0.008;
 ctx.save();
 ctx.translate(0, -160);
 ctx.rotate(swing);
 ctx.translate(0, 160);
-const puffs = [[-64, -215, 52], [-28, -268, 62], [28, -266, 60], [64, -212, 50], [0, -220, 62]];
-ctx.fillStyle = lerpColor(darkCol, '#143620', night * 0.62);
-for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr + 4, 0, Math.PI * 2); ctx.fill(); }
-ctx.fillStyle = lerpColor(leafCol, '#245733', night * 0.62);
-for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
+const puffs = [[-64, -215, 52, 0], [-28, -268, 62, 1], [28, -266, 60, 1], [64, -212, 50, 0], [0, -220, 62, 1]];
+
+
+if (w[1] < 0.999) {
+drawSeasonBareTree(ctx, {
+noTrunk: true, seed: variant * 5 + 3 + Math.abs(Math.round(x / 53)), forkY: -188, topHalfW: 15,
+spread: 116, crownCY: -56, crownRY: 92, forkSpan: 16, lean: (variant - 1.5) * 4,
+bark: barkMix, night, alpha: 1 - w[1], snow: bare,
+});
+}
+
+if (crownBase > 0.02) {
+ctx.fillStyle = lerpColor(darkMix, '#143620', night * 0.62);
+for (let i = 0; i < puffs.length; i++) {
+const [px, py, pr, keep] = puffs[i];
+const a = crownBase * (keep ? 1 : 1 - thinning * 0.1);
+if (a <= 0.02) continue;
+ctx.globalAlpha = a;
+ctx.beginPath(); ctx.arc(px, py, pr + 4, 0, Math.PI * 2); ctx.fill();
+}
+ctx.fillStyle = lerpColor(leafMix, '#245733', night * 0.62);
+for (let i = 0; i < puffs.length; i++) {
+const [px, py, pr, keep] = puffs[i];
+const a = crownBase * (keep ? 1 : 1 - thinning * 0.1);
+if (a <= 0.02) continue;
+ctx.globalAlpha = a;
+ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
+}
+ctx.globalAlpha = 1;
+
+if (detail > 0.02) {
+drawSeasonLeafDabs(ctx, puffs, lightMix, night, detail, variant + 1);
+}
+
+if (blossom > 0.02) {
+const spots = [[-42, -246, 8], [8, -282, 9], [44, -238, 8], [-16, -214, 7], [30, -208, 7], [-60, -212, 7], [64, -236, 7], [0, -258, 8]];
+drawSeasonBlossoms(ctx, spots, night, blossom * crownBase * 0.95, variant + 3);
+}
+}
 ctx.restore();
 ctx.restore();
 }
 _drawFluttershyCottage(ctx, x, y, night) {
+const w = this.getSeasonWeights();
+const bare = w[3];
+const thinning = w[2];
+const blossom = w[0];
+const crownBase = Math.max(0, 1 - bare);
+const variant = Math.abs(Math.round(x / 43)) % DECID_AUTUMN.length;
+const autumn = DECID_AUTUMN[variant];
+const roofDark = mixSeason(w, ['#2c6e3a', '#328238', autumn.dark, '#5c3f2a']);
+const roofMid = mixSeason(w, ['#68c85a', '#63c24a', autumn.leaf, '#a67244']);
+const roofLight = mixSeason(w, ['#b0ee8c', '#8fe060', autumn.light, '#c9985e']);
+const snowMid = lerpColor('#e7f1fc', '#909ebc', night * 0.5);
+const snowLight = lerpColor('#ffffff', '#b6c2dc', night * 0.5);
 ctx.save();
 ctx.translate(x, y);
 ctx.lineJoin = 'round';
@@ -11607,20 +13145,67 @@ ctx.moveTo(-110, -138); ctx.lineTo(-116, 0);
 ctx.moveTo(110, -138); ctx.lineTo(116, 0);
 ctx.stroke();
 
-ctx.fillStyle = lerpColor('#328238', '#143822', night * 0.62);
-const roofPuffs = [[-136, -182, 58], [-68, -242, 76], [8, -268, 86], [84, -238, 74], [140, -180, 56], [0, -206, 92]];
-for (const [px, py, pr] of roofPuffs) { ctx.beginPath(); ctx.arc(px, py, pr + 4.5, 0, Math.PI * 2); ctx.fill(); }
-ctx.fillStyle = lerpColor('#63c24a', '#265c36', night * 0.62);
-for (const [px, py, pr] of roofPuffs) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
-ctx.fillStyle = lerpColor('#8fe060', '#387547', night * 0.62);
+if (thinning > 0.02) {
+drawSeasonFallenLeaves(ctx, -62, 8, 128, 11, DECID_AUTUMN.map((a) => a.leaf), night, thinning, 4);
+}
+if (bare > 0.02) {
+drawSeasonSnowBlob(ctx, -120, 4, 62, 15, night, bare);
+drawSeasonSnowBlob(ctx, 120, 4, 60, 15, night, bare);
+drawSeasonSnowBlob(ctx, -170, 6, 30, 9, night, bare * 0.9);
+drawSeasonSnowBlob(ctx, 172, 6, 28, 8, night, bare * 0.9);
+}
+
+
+const roofPuffs = [[-136, -182, 58, 0], [-68, -242, 76, 1], [8, -268, 86, 2], [84, -238, 74, 1], [140, -180, 56, 0], [0, -206, 92, 2]];
+if (bare > 0.02) {
+drawSeasonSnowMound(ctx, roofPuffs, night, bare);
+}
+const roofAlpha = (k) => crownBase * (k === 0 ? 1 - thinning * 0.06 : k === 2 ? 1 : 1 - thinning * 0.03);
+if (crownBase > 0.02) {
+ctx.fillStyle = lerpColor(roofDark, '#143822', night * 0.62);
+for (const [px, py, pr, k] of roofPuffs) {
+const a = roofAlpha(k);
+if (a <= 0.02) continue;
+ctx.globalAlpha = a;
+ctx.beginPath(); ctx.arc(px, py, pr + 4.5, 0, Math.PI * 2); ctx.fill();
+}
+ctx.fillStyle = lerpColor(roofMid, '#265c36', night * 0.62);
+for (const [px, py, pr, k] of roofPuffs) {
+const a = roofAlpha(k);
+if (a <= 0.02) continue;
+ctx.globalAlpha = a;
+ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
+}
+ctx.fillStyle = lerpColor(roofLight, '#387547', night * 0.62);
+ctx.globalAlpha = crownBase * Math.max(0.15, 1 - thinning * 0.22);
 for (const [px, py, pr] of [[-58, -258, 42], [12, -288, 48], [80, -252, 40]]) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
+ctx.globalAlpha = 1;
+const detail = Math.max(blossom * 0.75, thinning) * crownBase;
+if (detail > 0.02) {
+drawSeasonLeafDabs(ctx, roofPuffs.map((p) => [p[0], p[1], p[2]]), roofLight, night, detail, variant + 2);
+}
+}
+
+if (bare > 0.02) {
+drawSeasonSnowStrip(ctx, 84, -336, 40, 10, night, bare);
+}
+
+if (blossom > 0.02) {
+drawSeasonBlossoms(ctx, [[-120, -224, 12], [-62, -272, 14], [6, -302, 15], [78, -268, 14], [132, -220, 12], [-20, -232, 11], [40, -236, 11]], night, blossom * crownBase * 0.95, variant + 3);
+}
 
 const roofFlowers = [[-104, -208, '#ff9ec9'], [-36, -248, '#fff07a'], [38, -256, '#ff9ec9'], [108, -214, '#fff07a'], [4, -214, '#ffffff']];
+const flowerA = Math.max(0, Math.min(1, (1 + 0.2 * blossom) * (1 - 0.85 * thinning - 1.0 * bare)));
+if (flowerA > 0.02) {
+ctx.save();
+ctx.globalAlpha = flowerA;
 for (const [fx, fy, fc] of roofFlowers) {
 ctx.fillStyle = fc;
 ctx.beginPath(); ctx.arc(fx, fy, 7.5, 0, Math.PI * 2); ctx.fill();
 ctx.fillStyle = '#ffd54f';
 ctx.beginPath(); ctx.arc(fx, fy, 3.2, 0, Math.PI * 2); ctx.fill();
+}
+ctx.restore();
 }
 
 ctx.fillStyle = lerpColor('#8fe060', '#34663c', night * 0.55);
@@ -11647,6 +13232,21 @@ ctx.beginPath();
 ctx.moveTo(wx - wr, wy); ctx.lineTo(wx + wr, wy);
 ctx.moveTo(wx, wy - wr); ctx.lineTo(wx, wy + wr);
 ctx.stroke();
+}
+
+if (bare > 0.02) {
+ctx.save();
+ctx.lineCap = 'round';
+for (const [wx, wy, wr] of [[-86, -68, 22], [86, -68, 22], [0, -182, 24]]) {
+ctx.globalAlpha = bare * 0.95;
+ctx.strokeStyle = snowMid;
+ctx.lineWidth = 5.5;
+ctx.beginPath(); ctx.arc(wx, wy, wr + 1.5, -Math.PI * 0.8, -Math.PI * 0.2); ctx.stroke();
+ctx.strokeStyle = snowLight;
+ctx.lineWidth = 2;
+ctx.beginPath(); ctx.arc(wx, wy, wr + 2.0, -Math.PI * 0.76, -Math.PI * 0.34); ctx.stroke();
+}
+ctx.restore();
 }
 ctx.restore();
 }
@@ -11752,6 +13352,14 @@ ctx.fillRect(x, y - 34, w, 9); ctx.strokeRect(x, y - 34, w, 9);
 ctx.fillRect(x, y - 16, w, 9); ctx.strokeRect(x, y - 16, w, 9);
 for (let px = x; px <= x + w; px += 48) {
 ctx.beginPath(); ctx.roundRect(px - 6, y - 48, 12, 48, 4); ctx.fill(); ctx.stroke();
+}
+
+const bare = this.getSeasonWeights()[3];
+if (bare > 0.02) {
+drawSeasonSnowStrip(ctx, x, y - 38, w, 6, night, bare, 3);
+for (let px = x; px <= x + w; px += 48) {
+drawSeasonSnowBlob(ctx, px, y - 50, 7, 4, night, bare * 0.95);
+}
 }
 ctx.restore();
 }
@@ -11994,9 +13602,27 @@ ctx.beginPath();
 ctx.moveTo(-52, -88); ctx.quadraticCurveTo(-18, -104, 0, -128);
 ctx.quadraticCurveTo(18, -104, 52, -88);
 ctx.closePath(); ctx.fill(); ctx.stroke();
+const bare = this.getSeasonWeights()[3];
+if (bare > 0.02) {
+drawSeasonSnowBlob(ctx, 0, -116, 24, 8, night, bare * 0.95);
+drawSeasonSnowBlob(ctx, 0, 4, 52, 11, night, bare * 0.9);
+}
 ctx.restore();
 }
 _drawGoldenOakLibrary(ctx, x, y, night) {
+const w = this.getSeasonWeights();
+const bare = w[3];
+const thinning = w[2];
+const blossom = w[0];
+const crownBase = Math.max(0, 1 - bare);
+const variant = Math.abs(Math.round(x / 61)) % DECID_AUTUMN.length;
+const autumn = DECID_AUTUMN[variant];
+const spring = DECID_SPRING[variant % DECID_SPRING.length];
+const crownDark = mixSeason(w, [spring.dark, '#328538', autumn.dark, '#5c3f2a']);
+const crownMid = mixSeason(w, [spring.leaf, '#63c44b', autumn.leaf, '#a67244']);
+const crownLight = mixSeason(w, [spring.light, '#8fe060', autumn.light, '#c9985e']);
+const snowMid = lerpColor('#e7f1fc', '#909ebc', night * 0.5);
+const snowLight = lerpColor('#ffffff', '#b6c2dc', night * 0.5);
 ctx.save();
 ctx.translate(x, y);
 ctx.scale(1.12, 1.12);
@@ -12008,16 +13634,81 @@ ctx.beginPath();
 ctx.moveTo(-140, 0); ctx.bezierCurveTo(-110, -46, -102, -140, -112, -238);
 ctx.lineTo(118, -238); ctx.bezierCurveTo(106, -140, 114, -46, 152, 0);
 ctx.closePath(); ctx.fill(); ctx.stroke();
+
+if (thinning > 0.02) {
+drawSeasonFallenLeaves(ctx, -52, 6, 140, 12, DECID_AUTUMN.map((a) => a.leaf), night, thinning, 5);
+}
+if (bare > 0.02) {
+drawSeasonSnowBlob(ctx, -128, 4, 70, 16, night, bare);
+drawSeasonSnowBlob(ctx, 138, 4, 66, 15, night, bare);
+drawSeasonSnowBlob(ctx, -176, 6, 34, 10, night, bare * 0.9);
+drawSeasonSnowBlob(ctx, 184, 6, 32, 9, night, bare * 0.9);
+}
+
+
+const libBark = lerpColor('#6a4630', '#2a1c14', night * 0.62);
+if (w[1] < 0.999) {
+const branchAlpha = 1 - w[1];
+drawSeasonBareTree(ctx, {
+noTrunk: true, seed: 21, forkY: -232, topHalfW: 24, spread: 222, crownCY: -70, crownRY: 132,
+forkSpan: 42, forkRise: 14, lean: 2,
+bark: libBark, night, alpha: branchAlpha, snow: bare,
+});
+
+ctx.save();
+ctx.globalAlpha *= branchAlpha;
+ctx.fillStyle = libBark;
+ctx.strokeStyle = lerpColor('#4a2c17', '#20130e', night * 0.62);
+ctx.lineWidth = 3;
+ctx.beginPath();
+ctx.moveTo(-114, -234);
+ctx.bezierCurveTo(-108, -254, -64, -266, 2, -266);
+ctx.bezierCurveTo(68, -266, 108, -252, 118, -234);
+ctx.quadraticCurveTo(4, -224, -114, -234);
+ctx.closePath();
+ctx.fill();
+ctx.stroke();
+ctx.restore();
+
+if (bare > 0.02) {
+drawSeasonSnowBlob(ctx, 2, -262, 88, 13, night, bare);
+drawSeasonSnowBlob(ctx, -66, -254, 34, 9, night, bare * 0.9);
+drawSeasonSnowBlob(ctx, 74, -254, 32, 9, night, bare * 0.9);
+}
+}
 const puffs = [
-[-155, -245, 72], [-88, -305, 86], [0, -335, 98], [94, -300, 88],
-[158, -242, 74], [-40, -250, 78], [48, -248, 80],
+[-155, -245, 72, 0], [-88, -305, 86, 1], [0, -335, 98, 1], [94, -300, 88, 1],
+[158, -242, 74, 0], [-40, -250, 78, 2], [48, -248, 80, 2],
 ];
-ctx.fillStyle = lerpColor('#328538', '#143822', night * 0.62);
-for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr + 4.5, 0, Math.PI * 2); ctx.fill(); }
-ctx.fillStyle = lerpColor('#63c44b', '#275c36', night * 0.62);
-for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
-ctx.fillStyle = lerpColor('#8fe060', '#387547', night * 0.62);
+const crownAlpha = (k) => crownBase * (k === 0 ? 1 - thinning * 0.06 : k === 2 ? 1 - thinning * 0.03 : 1);
+if (crownBase > 0.02) {
+ctx.fillStyle = lerpColor(crownDark, '#143822', night * 0.62);
+for (const [px, py, pr, k] of puffs) {
+const a = crownAlpha(k);
+if (a <= 0.02) continue;
+ctx.globalAlpha = a;
+ctx.beginPath(); ctx.arc(px, py, pr + 4.5, 0, Math.PI * 2); ctx.fill();
+}
+ctx.fillStyle = lerpColor(crownMid, '#275c36', night * 0.62);
+for (const [px, py, pr, k] of puffs) {
+const a = crownAlpha(k);
+if (a <= 0.02) continue;
+ctx.globalAlpha = a;
+ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
+}
+ctx.fillStyle = lerpColor(crownLight, '#387547', night * 0.62);
+ctx.globalAlpha = crownBase * Math.max(0.15, 1 - thinning * 0.2);
 for (const [px, py, pr] of [[-78, -324, 48], [6, -356, 56], [88, -318, 46]]) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
+ctx.globalAlpha = 1;
+const detail = Math.max(blossom * 0.75, thinning) * crownBase;
+if (detail > 0.02) {
+drawSeasonLeafDabs(ctx, puffs.map((p) => [p[0], p[1], p[2]]), crownLight, night, detail, variant + 6);
+}
+
+if (blossom > 0.02) {
+drawSeasonBlossoms(ctx, [[-140, -268, 14], [-82, -324, 16], [-24, -360, 16], [34, -362, 16], [96, -320, 16], [156, -264, 14], [0, -300, 14], [-52, -286, 12], [58, -284, 12]], night, blossom * crownBase * 0.95, variant + 7);
+}
+}
 ctx.strokeStyle = lerpColor('#784824', '#382217', night * 0.62);
 ctx.lineWidth = 2.4;
 ctx.beginPath();
@@ -12038,6 +13729,21 @@ ctx.fillStyle = lerpColor('#ffe999', '#ffd452', Math.min(1, 0.35 + night));
 ctx.strokeStyle = '#5c361a'; ctx.lineWidth = 3.2;
 ctx.beginPath(); ctx.arc(wx, wy, wr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 ctx.beginPath(); ctx.moveTo(wx - wr, wy); ctx.lineTo(wx + wr, wy); ctx.moveTo(wx, wy - wr); ctx.lineTo(wx, wy + wr); ctx.stroke();
+}
+
+if (bare > 0.02) {
+ctx.save();
+ctx.lineCap = 'round';
+for (const [wx, wy, wr] of [[-58, -166, 20], [64, -124, 21], [8, -198, 23]]) {
+ctx.globalAlpha = bare * 0.95;
+ctx.strokeStyle = snowMid;
+ctx.lineWidth = 5.2;
+ctx.beginPath(); ctx.arc(wx, wy, wr + 1.5, -Math.PI * 0.8, -Math.PI * 0.2); ctx.stroke();
+ctx.strokeStyle = snowLight;
+ctx.lineWidth = 1.9;
+ctx.beginPath(); ctx.arc(wx, wy, wr + 2.0, -Math.PI * 0.76, -Math.PI * 0.34); ctx.stroke();
+}
+ctx.restore();
 }
 ctx.restore();
 }
@@ -12062,32 +13768,100 @@ this._drawFlowerBush(ctx, 5950, 528, 34, '#8ce8ff', night);
 }
 _drawSakuraTree(ctx, x, y, s, night) {
 drawSoftShadow(ctx, x, y + 2, 94 * s, 26 * s, 0.32);
+const w = this.getSeasonWeights();
+const variant = Math.abs(Math.round(x / 47)) % SAKURA_AUTUMN.length;
+const autumn = SAKURA_AUTUMN[variant];
+const darkMix = mixSeason(w, [SAKURA_SPRING.dark, '#d46ca0', autumn.dark, SAKURA_WINTER.dark]);
+const leafMix = mixSeason(w, [SAKURA_SPRING.leaf, '#ffb3dc', autumn.leaf, SAKURA_WINTER.leaf]);
+const lightMix = mixSeason(w, [SAKURA_SPRING.light, '#ffe0f2', autumn.light, SAKURA_WINTER.light]);
+const bare = w[3];
+const thinning = w[2];
+const blossom = w[0];
+const crownBase = Math.max(0, 1 - bare);
+const detail = Math.max(blossom * 0.75, thinning) * crownBase;
 ctx.save();
 ctx.translate(x, y);
 ctx.scale(s, s);
+
+const sakuraBark = lerpColor('#6a4638', '#2c1f1c', night * 0.62);
+if (bare < 0.98) {
+ctx.save();
+ctx.globalAlpha *= 1 - bare;
 ctx.fillStyle = lerpColor('#8c5b4f', '#422c2e', night * 0.62);
 ctx.strokeStyle = '#4f2f2b'; ctx.lineWidth = 3;
 ctx.beginPath();
 ctx.moveTo(-26, 0); ctx.quadraticCurveTo(-16, -90, -18, -195);
 ctx.lineTo(18, -195); ctx.quadraticCurveTo(16, -90, 26, 0);
 ctx.closePath(); ctx.fill(); ctx.stroke();
+ctx.restore();
+}
+if (bare > 0.02) {
+drawSeasonBareTree(ctx, {
+trunkOnly: true, seed: variant * 3 + 5, forkY: -176, baseHalfW: 27, topHalfW: 13,
+lean: (variant - 1) * 4, bark: sakuraBark, night, alpha: bare,
+});
+}
+
+if (thinning > 0.02) {
+drawSeasonFallenLeaves(ctx, 0, 4, 108, 12, SAKURA_AUTUMN.map((a) => a.leaf), night, thinning, variant + 2);
+}
+if (bare > 0.02) {
+drawSeasonSnowBlob(ctx, 2, 3, 84, 17, night, bare);
+drawSeasonSnowBlob(ctx, -56, 1, 38, 9, night, bare * 0.9);
+drawSeasonSnowBlob(ctx, 54, 1, 34, 8, night, bare * 0.85);
+}
 
 const swing = swayWave(1.05, x * 0.013) * 0.02 + swayWave(1.9, x * 0.02 + 0.6) * 0.007;
 ctx.save();
 ctx.translate(0, -150);
 ctx.rotate(swing);
 ctx.translate(0, 150);
-const puffs = [[-68, -198, 52], [-30, -250, 62], [30, -248, 60], [68, -196, 50], [0, -206, 62]];
-ctx.fillStyle = lerpColor('#d46ca0', '#5e2e52', night * 0.62);
-for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr + 4, 0, Math.PI * 2); ctx.fill(); }
-ctx.fillStyle = lerpColor('#ffb3dc', '#8f4f7d', night * 0.62);
-for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
-ctx.fillStyle = lerpColor('#ffe0f2', '#b578a6', night * 0.62);
+const puffs = [[-68, -198, 52, 0], [-30, -250, 62, 1], [30, -248, 60, 1], [68, -196, 50, 0], [0, -206, 62, 1]];
+
+if (w[1] < 0.999) {
+drawSeasonBareTree(ctx, {
+noTrunk: true, seed: variant * 5 + 9 + Math.abs(Math.round(x / 47)), forkY: -176, topHalfW: 13,
+spread: 120, crownCY: -53, crownRY: 86, forkSpan: 14, lean: (variant - 1) * 4,
+bark: sakuraBark, night, alpha: 1 - w[1], snow: bare,
+});
+}
+if (crownBase > 0.02) {
+ctx.fillStyle = lerpColor(darkMix, '#5e2e52', night * 0.62);
+for (let i = 0; i < puffs.length; i++) {
+const [px, py, pr, keep] = puffs[i];
+const a = crownBase * (keep ? 1 : 1 - thinning * 0.1);
+if (a <= 0.02) continue;
+ctx.globalAlpha = a;
+ctx.beginPath(); ctx.arc(px, py, pr + 4, 0, Math.PI * 2); ctx.fill();
+}
+ctx.fillStyle = lerpColor(leafMix, '#8f4f7d', night * 0.62);
+for (let i = 0; i < puffs.length; i++) {
+const [px, py, pr, keep] = puffs[i];
+const a = crownBase * (keep ? 1 : 1 - thinning * 0.1);
+if (a <= 0.02) continue;
+ctx.globalAlpha = a;
+ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
+}
+ctx.globalAlpha = Math.min(1, crownBase) * 0.9;
+ctx.fillStyle = lerpColor(lightMix, '#b578a6', night * 0.62);
 for (const [px, py, pr] of [[-26, -264, 30], [28, -262, 28]]) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
+ctx.globalAlpha = 1;
+if (detail > 0.02) {
+drawSeasonLeafDabs(ctx, puffs, lightMix, night, detail, variant + 5);
+}
+
+if (blossom > 0.02) {
+const spots = [[-52, -222, 10], [-12, -274, 12], [32, -270, 11], [-78, -200, 9], [78, -200, 9], [10, -214, 10], [50, -230, 9], [-30, -240, 10]];
+drawSeasonBlossoms(ctx, spots, night, blossom * crownBase * 0.95, variant + 6);
+}
+}
 ctx.restore();
 ctx.restore();
 }
 _drawGardenBalustrade(ctx, x, y, w, night) {
+const sw = this.getSeasonWeights();
+const bare = sw[3];
+const thinning = sw[2];
 ctx.save();
 ctx.fillStyle = lerpColor('#ffffff', '#9da0c4', night * 0.6);
 ctx.strokeStyle = lerpColor('#b8a4d4', '#584e75', night * 0.6);
@@ -12098,6 +13872,12 @@ ctx.beginPath(); ctx.roundRect(px - 6, y - 46, 12, 46, 5); ctx.fill(); ctx.strok
 ctx.fillStyle = '#ffd966';
 ctx.beginPath(); ctx.arc(px, y - 50, 5.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 ctx.fillStyle = lerpColor('#ffffff', '#9da0c4', night * 0.6);
+}
+if (thinning > 0.02) {
+drawSeasonFallenLeaves(ctx, x + w * 0.5, y + 2, w * 0.45, 8, ['#e0902f', '#c96a2e', '#d9a83a', '#b9542f'], night, thinning, 6);
+}
+if (bare > 0.02) {
+drawSeasonSnowStrip(ctx, x, y - 38, w, 6, night, bare, 3);
 }
 ctx.restore();
 }
@@ -12201,19 +13981,51 @@ const puffs = seed === 0
 ? [[-r * 0.6, -r * 0.36, r * 0.58], [0, -r * 0.52, r * 0.7], [r * 0.62, -r * 0.28, r * 0.5]]
 : [[-r * 0.66, -r * 0.3, r * 0.54], [-r * 0.16, -r * 0.62, r * 0.64], [r * 0.38, -r * 0.56, r * 0.56], [r * 0.74, -r * 0.26, r * 0.46]];
 
-ctx.fillStyle = lerpColor('#2c7c36', '#143a22', night * 0.6);
+const w = this.getSeasonWeights();
+const bvariant = Math.abs(Math.round(x / 31)) % BUSH_AUTUMN.length;
+const bAutumn = BUSH_AUTUMN[bvariant];
+const bDark = mixSeason(w, [BUSH_SPRING.dark, '#2c7c36', bAutumn.dark, BUSH_WINTER.dark]);
+const bLeaf = mixSeason(w, [BUSH_SPRING.leaf, '#4fb143', bAutumn.leaf, BUSH_WINTER.leaf]);
+const bLight = mixSeason(w, [BUSH_SPRING.light, '#7fd957', bAutumn.light, BUSH_WINTER.light]);
+const bare = Math.max(0, Math.min(1, w[3]));
+const leafAlpha = Math.max(0, 1 - bare);
+
+if (bare > 0.02) {
+drawSeasonBareTree(ctx, {
+noTrunk: true, seed: bvariant * 7 + 4 + Math.abs(Math.round(x / 31)), forkY: -2,
+topHalfW: Math.max(3.2, r * 0.1), spread: r * 1.22, crownCY: -r * 0.62, crownRY: r * 0.62,
+forkSpan: r * 0.3, forkRise: 0,
+bark: lerpColor('#6b4b32', '#2a1c14', night * 0.6), night, alpha: bare, snow: bare * 0.95,
+});
+}
+if (leafAlpha > 0.02) {
+
+ctx.save();
+ctx.globalAlpha = leafAlpha;
+ctx.fillStyle = lerpColor(bDark, '#143a22', night * 0.6);
 for (const [bx, by, br] of puffs) { ctx.beginPath(); ctx.arc(bx, by, br + 3, 0, Math.PI * 2); ctx.fill(); }
 
-ctx.fillStyle = lerpColor('#4fb143', '#225a33', night * 0.6);
+ctx.fillStyle = lerpColor(bLeaf, '#225a33', night * 0.6);
 for (const [bx, by, br] of puffs) { ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill(); }
 
-ctx.fillStyle = lerpColor('#7fd957', '#32783f', night * 0.6);
+ctx.fillStyle = lerpColor(bLight, '#32783f', night * 0.6);
 for (const [bx, by, br] of puffs) {
 ctx.beginPath();
 ctx.ellipse(bx - br * 0.24, by - br * 0.3, br * 0.44, br * 0.3, -0.5, 0, Math.PI * 2);
 ctx.fill();
 }
+const dabs = Math.max(w[2], w[0] * 0.8);
+if (dabs > 0.02) drawSeasonLeafDabs(ctx, puffs, bLight, night, dabs * leafAlpha, bvariant + 4);
+ctx.restore();
+}
 
+if (bare > 0.02) {
+drawSeasonSnowBlob(ctx, 0, 2, r * 1.1, r * 0.24, night, bare * 0.9);
+}
+
+const flowerA = Math.max(0, Math.min(1, (1 + 0.25 * w[0]) * (1 - 0.55 * w[2] - 1.0 * w[3])));
+if (flowerA > 0.02 && leafAlpha > 0.02) {
+ctx.globalAlpha = flowerA;
 const petalNight = lerpColor(petalColor, '#3a4460', night * 0.45);
 for (let i = 0; i < puffs.length; i++) {
 const [bx, by, br] = puffs[i];
@@ -12227,7 +14039,10 @@ ctx.arc(fx + Math.cos(a) * 4.2, fy + Math.sin(a) * 3.2, 2.9, 0, Math.PI * 2);
 ctx.fill();
 }
 ctx.fillStyle = '#ffe066';
-ctx.beginPath(); ctx.arc(fx, fy, 2.0, 0, Math.PI * 2); ctx.fill();
+ctx.beginPath(); ctx.arc(fx, fy, 2.0, 0, Math.PI * 2);
+ctx.fill();
+}
+ctx.globalAlpha = 1;
 }
 ctx.restore();
 }
@@ -12235,9 +14050,26 @@ _drawAppleTree(ctx, tree, pal, shake, night) {
 const tx = tree.trunkX ?? tree.x;
 const ty = tree.groundZ ?? 550;
 drawSoftShadow(ctx, tx, ty + 2, 108, 30, 0.34);
+const w = this.getSeasonWeights();
+const variant = Math.abs(Math.round(tx / 59)) % APPLE_AUTUMN.length;
+const autumn = APPLE_AUTUMN[variant];
+const darkMix = mixSeason(w, [APPLE_SPRING.dark, '#2f8536', autumn.dark, APPLE_WINTER.dark]);
+const leafMix = mixSeason(w, [APPLE_SPRING.leaf, '#5ec447', autumn.leaf, APPLE_WINTER.leaf]);
+const lightMix = mixSeason(w, [APPLE_SPRING.light, '#8fe060', autumn.light, APPLE_WINTER.light]);
+const bare = w[3];
+const thinning = w[2];
+const blossom = w[0];
+const crownBase = Math.max(0, 1 - bare);
+const detail = Math.max(blossom * 0.75, thinning) * crownBase;
+const applesAlpha = Math.max(0, 1 - 1.0 * blossom - 1.0 * bare) * (1 - 0.4 * thinning);
 ctx.save();
 ctx.translate(tx, ty);
 if (shake > 0) ctx.rotate(Math.sin(shake * Math.PI * 7) * 0.045 * shake);
+
+const appleBark = lerpColor('#6a4a30', '#2a1c14', night * 0.62);
+if (bare < 0.98) {
+ctx.save();
+ctx.globalAlpha *= 1 - bare;
 ctx.fillStyle = lerpColor('#965e36', '#4a3022', night * 0.62);
 ctx.strokeStyle = lerpColor('#593318', '#291a12', night * 0.62);
 ctx.lineWidth = 3.2;
@@ -12245,24 +14077,93 @@ ctx.beginPath();
 ctx.moveTo(-36, 0); ctx.quadraticCurveTo(-22, -74, -24, -172);
 ctx.lineTo(24, -172); ctx.quadraticCurveTo(22, -74, 38, 0);
 ctx.closePath(); ctx.fill(); ctx.stroke();
+ctx.restore();
+}
+if (bare > 0.02) {
+drawSeasonBareTree(ctx, {
+trunkOnly: true, seed: variant * 3 + 11, forkY: -158, baseHalfW: 38, topHalfW: 16,
+lean: (variant - 1) * 4, bark: appleBark, night, alpha: bare,
+});
+}
+
+if (thinning > 0.02) {
+drawSeasonFallenLeaves(ctx, 0, 5, 116, 13, APPLE_AUTUMN.map((a) => a.leaf), night, thinning, variant + 7);
+}
+if (bare > 0.02) {
+drawSeasonSnowBlob(ctx, 2, 3, 86, 17, night, bare);
+drawSeasonSnowBlob(ctx, -58, 1, 40, 9, night, bare * 0.9);
+drawSeasonSnowBlob(ctx, 56, 1, 36, 8, night, bare * 0.85);
+}
 
 const swing = swayWave(1.1, tx * 0.012) * 0.02 + swayWave(2.0, tx * 0.019 + 1.1) * 0.007;
 ctx.save();
 ctx.translate(0, -160);
 ctx.rotate(swing);
 ctx.translate(0, 160);
-const puffs = [[-72, -182, 54], [-38, -228, 60], [18, -234, 62], [68, -196, 54], [48, -158, 46], [-28, -158, 48], [6, -188, 58]];
-ctx.fillStyle = lerpColor('#2f8536', '#143822', night * 0.62);
-for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr + 4, 0, Math.PI * 2); ctx.fill(); }
-ctx.fillStyle = lerpColor('#5ec447', '#265c36', night * 0.62);
-for (const [px, py, pr] of puffs) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
-ctx.fillStyle = lerpColor('#8fe060', '#387547', night * 0.62);
+const puffs = [[-72, -182, 54, 0], [-38, -228, 60, 1], [18, -234, 62, 1], [68, -196, 54, 2], [48, -158, 46, 0], [-28, -158, 48, 2], [6, -188, 58, 1]];
+
+if (w[1] < 0.999) {
+drawSeasonBareTree(ctx, {
+noTrunk: true, seed: variant * 5 + 13 + Math.abs(Math.round(tx / 59)), forkY: -158, topHalfW: 16,
+spread: 124, crownCY: -46, crownRY: 92, forkSpan: 17, lean: (variant - 1) * 4,
+bark: appleBark, night, alpha: 1 - w[1], snow: bare,
+});
+}
+if (crownBase > 0.02) {
+ctx.fillStyle = lerpColor(darkMix, '#143822', night * 0.62);
+for (let i = 0; i < puffs.length; i++) {
+const [px, py, pr, kind] = puffs[i];
+const a = crownBase * (kind === 0 ? 1 - thinning * 0.1 : kind === 2 ? 1 - thinning * 0.04 : 1);
+if (a <= 0.02) continue;
+ctx.globalAlpha = a;
+ctx.beginPath(); ctx.arc(px, py, pr + 4, 0, Math.PI * 2); ctx.fill();
+}
+ctx.fillStyle = lerpColor(leafMix, '#265c36', night * 0.62);
+for (let i = 0; i < puffs.length; i++) {
+const [px, py, pr, kind] = puffs[i];
+const a = crownBase * (kind === 0 ? 1 - thinning * 0.1 : kind === 2 ? 1 - thinning * 0.04 : 1);
+if (a <= 0.02) continue;
+ctx.globalAlpha = a;
+ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
+}
+ctx.globalAlpha = Math.min(1, crownBase) * 0.95;
+ctx.fillStyle = lerpColor(lightMix, '#387547', night * 0.62);
 for (const [px, py, pr] of [[-36, -240, 32], [20, -246, 36], [62, -206, 26]]) { ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill(); }
-for (const [ax, ay] of [[-58, -178], [-12, -214], [42, -202], [18, -162], [68, -172]]) {
+ctx.globalAlpha = 1;
+if (detail > 0.02) {
+drawSeasonLeafDabs(ctx, puffs, lightMix, night, detail, variant + 8);
+}
+}
+
+const appleSpots = [[-58, -178], [-12, -214], [42, -202], [18, -162], [68, -172]];
+if (applesAlpha > 0.02) {
+ctx.globalAlpha = applesAlpha;
+for (const [ax, ay] of appleSpots) {
 ctx.fillStyle = '#e83333'; ctx.strokeStyle = '#991b1b'; ctx.lineWidth = 1.6;
 ctx.beginPath(); ctx.arc(ax, ay, 8.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 ctx.fillStyle = 'rgba(255,255,255,0.55)';
 ctx.beginPath(); ctx.ellipse(ax - 2.6, ay - 2.8, 2.2, 3.2, -0.4, 0, Math.PI * 2); ctx.fill();
+}
+ctx.globalAlpha = 1;
+}
+if (blossom > 0.02) {
+ctx.globalAlpha = Math.min(1, blossom * 0.95) * crownBase;
+for (let i = 0; i < appleSpots.length; i++) {
+const [ax, ay] = appleSpots[i];
+ctx.fillStyle = lerpColor(i % 2 === 0 ? '#fff2f8' : '#ffd3e6', '#9a9cc0', night * 0.5);
+for (let p = 0; p < 5; p++) {
+const a = (p * Math.PI * 2) / 5 + i;
+ctx.beginPath();
+ctx.arc(ax + Math.cos(a) * 4.4, ay + Math.sin(a) * 3.4, 3.6, 0, Math.PI * 2);
+ctx.fill();
+}
+ctx.fillStyle = '#ffe066';
+ctx.beginPath(); ctx.arc(ax, ay, 2.4, 0, Math.PI * 2);
+ctx.fill();
+}
+ctx.globalAlpha = 1;
+
+drawSeasonBlossoms(ctx, [[-46, -212, 8], [8, -238, 9], [46, -212, 8], [-20, -170, 7], [30, -172, 7]], night, blossom * crownBase * 0.9, variant + 9);
 }
 ctx.restore();
 ctx.restore();
@@ -12272,6 +14173,7 @@ ctx.restore();
 
 _drawMossyStump(ctx, x, y, w, night) {
 drawSoftShadow(ctx, x + w * 0.5, y + 62, w * 0.7, 9, 0.26);
+const bare = this.getSeasonWeights()[3];
 ctx.fillStyle = lerpColor('#8f5932', '#452d1f', night * 0.6);
 ctx.strokeStyle = '#4f2d16'; ctx.lineWidth = 2.8;
 ctx.beginPath();
@@ -12284,6 +14186,9 @@ ctx.beginPath(); ctx.ellipse(x + w * 0.5, y + 4, w * 0.49, 10, 0, 0, Math.PI * 2
 ctx.fillStyle = lerpColor('#63c24a', '#265c36', night * 0.6);
 for (const [mx, my, mr] of [[x + 18, y + 10, 10], [x + 36, y + 12, 8], [x + w - 24, y + 11, 9]]) {
 ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill();
+}
+if (bare > 0.02) {
+drawSeasonSnowBlob(ctx, x + w * 0.5, y - 2, w * 0.44, 9, night, bare * 0.95);
 }
 }
 _drawCloudPlatform(ctx, plat, py, pal) {
@@ -12313,8 +14218,24 @@ ctx.fillStyle = lerpColor('#d99b5e', '#755336', night * 0.6);
 ctx.strokeStyle = '#754822'; ctx.lineWidth = 2.6;
 ctx.beginPath(); ctx.roundRect(x, y - 4, w, 16, 6); ctx.fill(); ctx.stroke();
 ctx.beginPath(); ctx.roundRect(x + 6, y - 34, w - 12, 18, 6); ctx.fill(); ctx.stroke();
+
+const bare = this.getSeasonWeights()[3];
+if (bare > 0.02) {
+drawSeasonSnowStrip(ctx, x + 3, y - 8, w - 6, 6, night, bare, 3);
+drawSeasonSnowStrip(ctx, x + 9, y - 38, w - 18, 6, night, bare, 3);
+}
 }
 _drawBranch(ctx, x, y, w, night) {
+const sw = this.getSeasonWeights();
+const bare = sw[3];
+const thinning = sw[2];
+const blossom = sw[0];
+const variant = Math.abs(Math.round(x / 37)) % DECID_AUTUMN.length;
+const autumn = DECID_AUTUMN[variant];
+const spring = DECID_SPRING[variant % DECID_SPRING.length];
+const leafMix = mixSeason(sw, [spring.leaf, '#5ec447', autumn.leaf, '#6a4a30']);
+const darkMix = mixSeason(sw, [spring.dark, '#2f8536', autumn.dark, '#3d2a1c']);
+const leafA = Math.max(0, 1 - bare);
 ctx.save();
 ctx.fillStyle = lerpColor('#965e36', '#4a3022', night * 0.62);
 ctx.strokeStyle = lerpColor('#593318', '#291a12', night * 0.62);
@@ -12325,19 +14246,51 @@ ctx.bezierCurveTo(x + w * 0.35, y - 10, x + w * 0.72, y - 4, x + w - 4, y + 1);
 ctx.quadraticCurveTo(x + w + 5, y + 6, x + w - 6, y + 13);
 ctx.bezierCurveTo(x + w * 0.65, y + 14, x + w * 0.3, y + 20, x - 10, y + 26);
 ctx.closePath(); ctx.fill(); ctx.stroke();
-const leafCol = lerpColor('#5ec447', '#265c36', night * 0.62);
-const leafDark = lerpColor('#2f8536', '#143822', night * 0.62);
+
+const spots = [[x - 8, y + 6, 20], [x + 10, y - 4, 14], [x + w - 2, y - 4, 10], [x + w + 8, y + 2, 8]];
+if (leafA > 0.02) {
+const leafCol = lerpColor(leafMix, '#265c36', night * 0.62);
+const leafDark = lerpColor(darkMix, '#143822', night * 0.62);
 ctx.fillStyle = leafDark;
-for (const [lx, ly, lr] of [[x - 8, y + 6, 20], [x + 10, y - 4, 14], [x + w - 2, y - 4, 10], [x + w + 8, y + 2, 8]]) {
+for (let i = 0; i < spots.length; i++) {
+const [lx, ly, lr] = spots[i];
+const a = leafA * (i === 3 ? 1 - thinning * 0.15 : i === 2 ? 1 - thinning * 0.05 : 1);
+if (a <= 0.02) continue;
+ctx.globalAlpha = a;
 ctx.beginPath(); ctx.arc(lx, ly, lr + 2.5, 0, Math.PI * 2); ctx.fill();
 }
 ctx.fillStyle = leafCol;
-for (const [lx, ly, lr] of [[x - 8, y + 6, 20], [x + 10, y - 4, 14], [x + w - 2, y - 4, 10], [x + w + 8, y + 2, 8]]) {
+for (let i = 0; i < spots.length; i++) {
+const [lx, ly, lr] = spots[i];
+const a = leafA * (i === 3 ? 1 - thinning * 0.15 : i === 2 ? 1 - thinning * 0.05 : 1);
+if (a <= 0.02) continue;
+ctx.globalAlpha = a;
 ctx.beginPath(); ctx.arc(lx, ly, lr, 0, Math.PI * 2); ctx.fill();
+}
+ctx.globalAlpha = 1;
+
+if (thinning > 0.02) {
+drawSeasonFallenLeaves(ctx, x + w * 0.5, y + 6, w * 0.36, 4, DECID_AUTUMN.map((a) => a.leaf), night, thinning * leafA, 2);
+}
+
+if (blossom > 0.02) {
+drawSeasonBlossoms(ctx, [[x - 8, y - 6, 9], [x + 12, y - 12, 8], [x + w * 0.62, y - 10, 7], [x + w - 4, y - 6, 6]], night, blossom * leafA * 0.95, 9);
+}
+}
+
+if (bare > 0.02) {
+drawSeasonSnowStrip(ctx, x + 2, y - 5, w * 0.94, 9, night, bare, 5);
+drawSeasonSnowBlob(ctx, x - 4, y - 2, 22, 8, night, bare * 0.95);
+drawSeasonSnowBlob(ctx, x + w * 0.42, y - 8, 30, 8, night, bare * 0.95);
+drawSeasonSnowBlob(ctx, x + w - 6, y - 3, 18, 7, night, bare * 0.95);
 }
 ctx.restore();
 }
 _drawLibraryBalcony(ctx, x, y, w, night) {
+const sw = this.getSeasonWeights();
+const bare = sw[3];
+const thinning = sw[2];
+const blossom = sw[0];
 ctx.save();
 ctx.strokeStyle = lerpColor('#5c361a', '#291a12', night * 0.62);
 ctx.lineWidth = 2.6;
@@ -12355,6 +14308,17 @@ ctx.beginPath(); ctx.roundRect(x - 2, y - 34, w + 8, 9, 4); ctx.fill(); ctx.stro
 ctx.beginPath(); ctx.roundRect(x - 4, y, w + 12, 14, 5); ctx.fill(); ctx.stroke();
 ctx.fillStyle = lerpColor('#fff2a6', '#ffd44d', Math.min(1, 0.35 + night));
 ctx.beginPath(); ctx.arc(x + 14, y - 42, 7.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+if (thinning > 0.02) {
+drawSeasonFallenLeaves(ctx, x + w * 0.5, y + 5, w * 0.4, 5, DECID_AUTUMN.map((a) => a.leaf), night, thinning, 8);
+}
+if (blossom > 0.02) {
+drawSeasonBlossoms(ctx, [[x + w * 0.2, y - 40, 6], [x + w * 0.48, y - 42, 7], [x + w * 0.76, y - 40, 6]], night, blossom * 0.9, 11);
+}
+if (bare > 0.02) {
+drawSeasonSnowStrip(ctx, x - 1, y - 38, w + 6, 7, night, bare, 4);
+drawSeasonSnowStrip(ctx, x + 2, y + 2, w + 4, 6, night, bare * 0.9, 3);
+}
 ctx.restore();
 }
 _drawHayBales(ctx, x, y, w, night) {
@@ -12440,6 +14404,8 @@ ctx.restore();
 renderForegroundGrass(ctx, elapsed, viewLeft, viewRight, bottomY = 728) {
 const pal = this.getPalette();
 const night = this.getNightFactor();
+const w = this.getSeasonWeights();
+const flowerAlpha = Math.max(0, Math.min(1, 1 - 0.7 * w[2] - 1.0 * w[3]));
 ctx.save();
 const firstTuft = Math.max(0, Math.ceil(viewLeft / 96));
 const lastTuft = Math.min(214, Math.floor((viewRight + 80) / 96));
@@ -12475,11 +14441,11 @@ ctx.closePath();
 ctx.fill();
 }
 
-if (i % 3 === 0) {
+if (i % 3 === 0 && flowerAlpha > 0.02) {
 const fx = x + 22 + sway * 0.6;
 const fy = bottomY - 12;
 ctx.fillStyle = lerpColor(FLOWER_PALETTE[i % FLOWER_PALETTE.length], '#3a4460', night * 0.4);
-ctx.globalAlpha = 0.92;
+ctx.globalAlpha = 0.92 * flowerAlpha;
 for (let p = 0; p < 5; p++) {
 const a = (p * Math.PI * 2) / 5;
 ctx.beginPath();
@@ -12490,6 +14456,20 @@ ctx.fillStyle = lerpColor('#ffd54f', '#6f6247', night * 0.4);
 ctx.beginPath();
 ctx.arc(fx, fy, 1.8, 0, Math.PI * 2);
 ctx.fill();
+}
+
+if (w[2] > 0.02 && hash2(i, 211) > 0.5) {
+const lx = x + hash2(i, 212) * 44 - 10;
+const ly = bottomY - 3 - hash2(i, 213) * 6;
+ctx.globalAlpha = 0.85 * w[2];
+ctx.fillStyle = ['#e0902f', '#c96a2e', '#d9a83a', '#b9542f'][((i % 4) + 4) % 4];
+ctx.beginPath();
+ctx.ellipse(lx, ly, 5.4, 2.6, hash2(i, 214) * 1.6 - 0.8, 0, Math.PI * 2);
+ctx.fill();
+}
+
+if (w[3] > 0.02 && i % 4 === 0) {
+drawSeasonSnowBlob(ctx, x + 14 + hash2(i, 221) * 30, bottomY - 2, 34 + hash2(i, 222) * 16, 9 + hash2(i, 223) * 3, night, w[3] * 0.9);
 }
 }
 ctx.restore();
@@ -16900,7 +18880,7 @@ isFullscreen,
 elapsed,
 stars = 0,
 starGoal = 5,
-actions = { menuOpen: false, rainbow: true, butterflies: true },
+actions = { menuOpen: false, rainbow: true, butterflies: true, season: 'summer' },
 } = state;
 const b = {
 left: viewport.visLeft,
@@ -17059,7 +19039,11 @@ if (actions.menuOpen) {
 const cardW = isNarrow ? 300 : 340;
 const cardX = Math.max(b.left + 10, rightX + utilR - cardW);
 const cardY = utilY + utilR + 12;
-this._drawActionsMenu(ctx, cardX, cardY, cardW, 60, actions, timeMode);
+
+const rowCount = 6;
+const availH = b.bottom - cardY - 8;
+const rowH = Math.max(42, Math.min(60, Math.floor((availH - 28 - (rowCount - 1) * 8) / rowCount)));
+this._drawActionsMenu(ctx, cardX, cardY, cardW, rowH, actions, timeMode);
 }
 ctx.restore();
 }
@@ -17475,10 +19459,13 @@ ctx.restore();
 _drawActionsMenu(ctx, x, y, width, rowH, actions, timeMode) {
 const pad = 14;
 const gap = 8;
+const seasonKey = SEASON_KEYS.includes(actions.season) ? actions.season : 'summer';
+const seasonChip = SEASON_CHIPS[seasonKey] || SEASON_CHIPS.summer;
 const rows = [
 { id: 'firework', label: 'Салют', bg: '#fff1dc', icon: 'firework' },
 { id: 'rainbow', label: 'Радуга', bg: '#ffe6f1', icon: 'rainbow', on: actions.rainbow },
 { id: 'time', label: 'Время суток', bg: '#e6f2ff', icon: 'time' },
+{ id: 'season', label: 'Сезон', bg: '#eaf6e0', icon: 'season', season: seasonKey, chip: SEASON_LABELS[seasonKey] || 'Лето', chipBg: seasonChip.bg, chipFg: seasonChip.fg },
 { id: 'bubbles', label: 'Пузыри', bg: '#e3fbf3', icon: 'bubble' },
 { id: 'butterflies', label: 'Бабочки', bg: '#f1e8ff', icon: 'butterfly', on: actions.butterflies },
 ];
@@ -17514,13 +19501,26 @@ ctx.fillStyle = '#ffffff';
 ctx.beginPath();
 ctx.arc(rx + 32, iy, 19, 0, Math.PI * 2);
 ctx.fill();
-this._drawMenuIcon(ctx, rx + 32, iy, row.icon, timeMode);
+this._drawMenuIcon(ctx, rx + 32, iy, row.icon, timeMode, row.season || seasonKey);
 ctx.fillStyle = '#352b57';
 ctx.font = '700 22px "Nunito", "Segoe UI", sans-serif';
 ctx.textAlign = 'left';
 ctx.textBaseline = 'middle';
 ctx.fillText(row.label, rx + 60, iy + 1);
-if (row.on !== undefined) {
+if (row.chip !== undefined) {
+const chipW = 86;
+const chipH = Math.min(30, rowH - 16);
+const chipX = rx + rw - chipW - 12;
+ctx.fillStyle = row.chipBg || '#ece7f2';
+ctx.beginPath();
+ctx.roundRect(chipX, iy - chipH * 0.5, chipW, chipH, chipH * 0.5);
+ctx.fill();
+ctx.fillStyle = row.chipFg || '#5f5170';
+ctx.font = '700 16px "Nunito", "Segoe UI", sans-serif';
+ctx.textAlign = 'center';
+ctx.fillText(row.chip, chipX + chipW * 0.5, iy + 1);
+ctx.textAlign = 'left';
+} else if (row.on !== undefined) {
 const chipW = 58;
 const chipH = 30;
 const chipX = rx + rw - chipW - 12;
@@ -17549,7 +19549,7 @@ h: rowH,
 ctx.restore();
 }
  
-_drawMenuIcon(ctx, x, y, kind, timeMode = 'day') {
+_drawMenuIcon(ctx, x, y, kind, timeMode = 'day', season = 'summer') {
 ctx.save();
 ctx.translate(x, y);
 ctx.lineCap = 'round';
@@ -17610,6 +19610,45 @@ ctx.beginPath(); ctx.arc(-3, 2, 7.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 ctx.beginPath(); ctx.arc(6, -5, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
 ctx.fillStyle = '#ffffff';
 ctx.beginPath(); ctx.arc(-5.5, -0.5, 1.6, 0, Math.PI * 2); ctx.fill();
+} else if (kind === 'season') {
+
+if (season === 'winter') {
+ctx.strokeStyle = '#7a5a3e';
+ctx.lineWidth = 2.2;
+ctx.beginPath();
+ctx.moveTo(0, 9); ctx.lineTo(0, -3);
+ctx.moveTo(0, -1); ctx.lineTo(-8, -9);
+ctx.moveTo(0, -1); ctx.lineTo(8, -9);
+ctx.moveTo(0, -4); ctx.lineTo(-4, -11);
+ctx.moveTo(0, -4); ctx.lineTo(4, -11);
+ctx.stroke();
+ctx.fillStyle = '#ffffff';
+ctx.strokeStyle = '#b9d6ee';
+ctx.lineWidth = 1.2;
+ctx.beginPath();
+ctx.ellipse(0, 10, 10, 3.4, 0, 0, Math.PI * 2);
+ctx.fill();
+ctx.stroke();
+ctx.beginPath();
+ctx.arc(-5, -7, 2.2, 0, Math.PI * 2);
+ctx.arc(4, -8, 1.9, 0, Math.PI * 2);
+ctx.fill();
+} else {
+ctx.fillStyle = '#8a5a34';
+ctx.beginPath();
+ctx.roundRect(-2.2, 0, 4.4, 10, 2);
+ctx.fill();
+const cols = season === 'autumn'
+? ['#c96a2e', '#f2b33d']
+: season === 'spring'
+? ['#ff9ec9', '#ffe6f3']
+: ['#3f9e3a', '#6cc94e'];
+ctx.fillStyle = cols[0];
+ctx.beginPath(); ctx.arc(0, -5, 8.6, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = cols[1];
+ctx.beginPath(); ctx.arc(-3.4, -8.4, 4.6, 0, Math.PI * 2); ctx.fill();
+ctx.beginPath(); ctx.arc(4, -6.2, 4, 0, Math.PI * 2); ctx.fill();
+}
 } else if (kind === 'butterfly') {
 ctx.fillStyle = '#9c5be8';
 ctx.strokeStyle = '#6f35c2';
@@ -32847,7 +34886,7 @@ camera.clearZoomAnchor();
 let isFullscreen = false;
 let stars = 0;
 
-const actionsState = { menuOpen: false, rainbow: true, butterflies: true };
+const actionsState = { menuOpen: false, rainbow: true, butterflies: true, season: 'summer' };
 function setActionsMenu(open, silent = false) {
 if (actionsState.menuOpen === open) return;
 actionsState.menuOpen = open;
@@ -34021,6 +36060,11 @@ sound.playTap(actionsState.rainbow ? 700 : 420);
 worldRenderer.cycleTimeOfDay();
 sound.playTimeSwitch(worldRenderer.getTimeMode());
 setActionsMenu(false, true);
+} else if (menuAction === 'season') {
+
+worldRenderer.cycleSeason();
+actionsState.season = worldRenderer.getSeasonName();
+sound.playTap(560);
 } else if (menuAction === 'bubbles') {
 const here = selectedPony && selectedPony.location === activeLocation ? selectedPony : null;
 const bx = here ? here.x : camera.x + (viewport.visLeft + viewport.visRight) * 0.5;
@@ -34549,6 +36593,8 @@ getSelected: () => selectedPony,
 getActiveLocation: () => activeLocation,
 CastleState,
 getStars: () => stars,
+getSeason: () => worldRenderer.getSeasonName(),
+actions: actionsState,
 addStar,
 liftPonyOnRainbow,
 isTransitioning: () => transition.active,

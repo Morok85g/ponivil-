@@ -146,7 +146,7 @@ function bootstrap() {
   let stars = 0;
 
   // Меню «Действия» (этап 0): состояние живёт только в памяти, без localStorage.
-  const actionsState = { menuOpen: false, rainbow: true, butterflies: true };
+  const actionsState = { menuOpen: false, rainbow: true, butterflies: true, season: 'summer' };
 
   function setActionsMenu(open, silent = false) {
     if (actionsState.menuOpen === open) return;
@@ -1398,6 +1398,11 @@ function bootstrap() {
       worldRenderer.cycleTimeOfDay();
       sound.playTimeSwitch(worldRenderer.getTimeMode());
       setActionsMenu(false, true);
+    } else if (menuAction === 'season') {
+      // Сезон листается по кругу; меню остаётся открытым (как «Радуга»/«Бабочки»).
+      worldRenderer.cycleSeason();
+      actionsState.season = worldRenderer.getSeasonName();
+      sound.playTap(560);
     } else if (menuAction === 'bubbles') {
       const here = selectedPony && selectedPony.location === activeLocation ? selectedPony : null;
       const bx = here ? here.x : camera.x + (viewport.visLeft + viewport.visRight) * 0.5;
@@ -1962,6 +1967,8 @@ function bootstrap() {
     getActiveLocation: () => activeLocation,
     CastleState,
     getStars: () => stars,
+    getSeason: () => worldRenderer.getSeasonName(),
+    actions: actionsState,
     addStar,
     liftPonyOnRainbow,
     isTransitioning: () => transition.active,

@@ -1,6 +1,7 @@
 import { DESIGN_WIDTH, INTERIOR_WIDTH, WORLD_WIDTH, ZONE_COUNT } from '../config/constants.js';
 import { OUTDOOR_DOORS } from '../config/world.js';
 import { CASTLE_ROOMS } from '../config/castle.js';
+import { SEASON_KEYS, SEASON_LABELS, SEASON_CHIPS } from '../config/seasons.js';
 
 /**
  * Детский иконочный интерфейс (HUD) — Бета 3 (вертикальный телефон + горизонтальный планшет, улица + домики!).
@@ -44,7 +45,7 @@ export class UIRenderer {
       elapsed,
       stars = 0,
       starGoal = 5,
-      actions = { menuOpen: false, rainbow: true, butterflies: true },
+      actions = { menuOpen: false, rainbow: true, butterflies: true, season: 'summer' },
     } = state;
 
     const b = {
@@ -228,7 +229,11 @@ export class UIRenderer {
       const cardW = isNarrow ? 300 : 340;
       const cardX = Math.max(b.left + 10, rightX + utilR - cardW);
       const cardY = utilY + utilR + 12;
-      this._drawActionsMenu(ctx, cardX, cardY, cardW, 60, actions, timeMode);
+      // 6 строк: высота подстраивается, чтобы карточка влезла на низком экране.
+      const rowCount = 6;
+      const availH = b.bottom - cardY - 8;
+      const rowH = Math.max(42, Math.min(60, Math.floor((availH - 28 - (rowCount - 1) * 8) / rowCount)));
+      this._drawActionsMenu(ctx, cardX, cardY, cardW, rowH, actions, timeMode);
     }
 
     ctx.restore();
@@ -663,10 +668,13 @@ export class UIRenderer {
   _drawActionsMenu(ctx, x, y, width, rowH, actions, timeMode) {
     const pad = 14;
     const gap = 8;
+    const seasonKey = SEASON_KEYS.includes(actions.season) ? actions.season : 'summer';
+    const seasonChip = SEASON_CHIPS[seasonKey] || SEASON_CHIPS.summer;
     const rows = [
       { id: 'firework', label: 'Салют', bg: '#fff1dc', icon: 'firework' },
       { id: 'rainbow', label: 'Радуга', bg: '#ffe6f1', icon: 'rainbow', on: actions.rainbow },
       { id: 'time', label: 'Время суток', bg: '#e6f2ff', icon: 'time' },
+      { id: 'season', label: 'Сезон', bg: '#eaf6e0', icon: 'season', season: seasonKey, chip: SEASON_LABELS[seasonKey] || 'Лето', chipBg: seasonChip.bg, chipFg: seasonChip.fg },
       { id: 'bubbles', label: 'Пузыри', bg: '#e3fbf3', icon: 'bubble' },
       { id: 'butterflies', label: 'Бабочки', bg: '#f1e8ff', icon: 'butterfly', on: actions.butterflies },
     ];
@@ -706,7 +714,7 @@ export class UIRenderer {
       ctx.beginPath();
       ctx.arc(rx + 32, iy, 19, 0, Math.PI * 2);
       ctx.fill();
-      this._drawMenuIcon(ctx, rx + 32, iy, row.icon, timeMode);
+      this._drawMenuIcon(ctx, rx + 32, iy, row.icon, timeMode, row.season || seasonKey);
 
       ctx.fillStyle = '#352b57';
       ctx.font = '700 22px "Nunito", "Segoe UI", sans-serif';
@@ -714,7 +722,20 @@ export class UIRenderer {
       ctx.textBaseline = 'middle';
       ctx.fillText(row.label, rx + 60, iy + 1);
 
-      if (row.on !== undefined) {
+      if (row.chip !== undefined) {
+        const chipW = 86;
+        const chipH = Math.min(30, rowH - 16);
+        const chipX = rx + rw - chipW - 12;
+        ctx.fillStyle = row.chipBg || '#ece7f2';
+        ctx.beginPath();
+        ctx.roundRect(chipX, iy - chipH * 0.5, chipW, chipH, chipH * 0.5);
+        ctx.fill();
+        ctx.fillStyle = row.chipFg || '#5f5170';
+        ctx.font = '700 16px "Nunito", "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(row.chip, chipX + chipW * 0.5, iy + 1);
+        ctx.textAlign = 'left';
+      } else if (row.on !== undefined) {
         const chipW = 58;
         const chipH = 30;
         const chipX = rx + rw - chipW - 12;
@@ -745,7 +766,7 @@ export class UIRenderer {
   }
 
   /** Маленькие значки пунктов меню (без эмодзи, в стиле HUD). */
-  _drawMenuIcon(ctx, x, y, kind, timeMode = 'day') {
+  _drawMenuIcon(ctx, x, y, kind, timeMode = 'day', season = 'summer') {
     ctx.save();
     ctx.translate(x, y);
     ctx.lineCap = 'round';
@@ -806,6 +827,45 @@ export class UIRenderer {
       ctx.beginPath(); ctx.arc(6, -5, 4.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#ffffff';
       ctx.beginPath(); ctx.arc(-5.5, -0.5, 1.6, 0, Math.PI * 2); ctx.fill();
+    } else if (kind === 'season') {
+      // Деревце по сезону: зелёное летом, жёлтое осенью, в цвету весной, голое в снегу зимой.
+      if (season === 'winter') {
+        ctx.strokeStyle = '#7a5a3e';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(0, 9); ctx.lineTo(0, -3);
+        ctx.moveTo(0, -1); ctx.lineTo(-8, -9);
+        ctx.moveTo(0, -1); ctx.lineTo(8, -9);
+        ctx.moveTo(0, -4); ctx.lineTo(-4, -11);
+        ctx.moveTo(0, -4); ctx.lineTo(4, -11);
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.strokeStyle = '#b9d6ee';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(0, 10, 10, 3.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(-5, -7, 2.2, 0, Math.PI * 2);
+        ctx.arc(4, -8, 1.9, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#8a5a34';
+        ctx.beginPath();
+        ctx.roundRect(-2.2, 0, 4.4, 10, 2);
+        ctx.fill();
+        const cols = season === 'autumn'
+          ? ['#c96a2e', '#f2b33d']
+          : season === 'spring'
+            ? ['#ff9ec9', '#ffe6f3']
+            : ['#3f9e3a', '#6cc94e'];
+        ctx.fillStyle = cols[0];
+        ctx.beginPath(); ctx.arc(0, -5, 8.6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = cols[1];
+        ctx.beginPath(); ctx.arc(-3.4, -8.4, 4.6, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(4, -6.2, 4, 0, Math.PI * 2); ctx.fill();
+      }
     } else if (kind === 'butterfly') {
       ctx.fillStyle = '#9c5be8';
       ctx.strokeStyle = '#6f35c2';
