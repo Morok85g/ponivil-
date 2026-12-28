@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Art Preview — Понивилль</title>
+<style>
+  html, body { margin:0; height:100%; overflow:hidden; font-family:sans-serif; background:#2b2b2b; color:#eee; }
+  #toolbar { padding:8px 12px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; background:#333; border-bottom:1px solid #444; }
+  #toolbar button { padding:6px 10px; border:1px solid #555; background:#3a3a3a; color:#eee; cursor:pointer; border-radius:4px; }
+  #toolbar button.active { background:#6a9; color:#111; border-color:#6a9; }
+  #stage { display:block; width:100%; height:calc(100vh - 46px); background:#808080; touch-action:none; }
+</style>
+</head>
+<body>
+<div id="toolbar"></div>
+<canvas id="stage"></canvas>
+
+<script type="module">
+import { WorldRenderer } from './src/render/WorldRenderer.js';
+import { drawPvGnarledTree, drawPvPineTree, drawPvTownHouse } from './src/render/PonyvilleArchitecture.js';
+import { setSceneNight } from './src/render/LightShadow.js';
+
+// Polyfills / safety for mobile browsers (older WebView).
+if (typeof CanvasRenderingContext2D !== 'undefined') {
+  if (!CanvasRenderingContext2D.prototype.roundRect) {
+    CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, radii) {
+      let r;
+      if (Array.isArray(radii)) {
+        if (radii.length === 1) r = [radii[0], radii[0], radii[0], radii[0]];
+        else if (radii.length === 2) r = [radii[0], radii[1], radii[0], radii[1]];
+        else if (radii.length === 3) r = [radii[0], radii[1], radii[2], radii[1]];
+        else r = [radii[0] || 0, radii[1] || 0, radii[2] || 0, radii[3] || 0];
+      } else if (typeof radii === 'number') {
+        r = [radii, radii, radii, radii];
+      } else if (radii && typeof radii === 'object') {
+        r = [radii.tl || 0, radii.tr || 0, radii.br || 0, radii.bl || 0];
+      } else {
+        r = [0, 0, 0, 0];
+      }
+      r = r.map(function (v) { return Math.max(0, Number.isFinite(v) ? v : 0); });
+      const minR = Math.min(Math.abs(w) / 2, Math.abs(h) / 2);
+      r = r.map(function (v) { return Math.min(v, minR); });
+      this.moveTo(x + r[0], y);
+      this.arcTo(x + w, y, x + w, y + h, r[1]);
+      this.arcTo(x + w, y + h, x, y + h, r[2]);
+      this.arcTo(x, y + h, x, y, r[3]);
+      this.arcTo(x, y, x + w, y, r[0]);
+      this.closePath();
+    };
+  }
+  const origRadial = CanvasRenderingContext2D.prototype.createRadialGradient;
+  CanvasRenderingContext2D.prototype.createRadialGradient = function (x0, y0, r0, x1, y1, r1) {
+    r0 = Number.isFinite(r0) ? Math.max(0, r0) : 0;
+    r1 = Number.isFinite(r1) ? Math.max(0, r1) : 0;
+    if (r0 === 0 && r1 === 0) r1 = 0.1;
+    return origRadial.call(this, x0, y0, r0, x1, y1, r1);
+  };
+}
+
+const SEASONS = [
+  { idx: 1, name: 'Лето' },
+  { idx: 2, name: 'Осень' },
+  { idx: 3, name: 'Зима' },
+  { idx: 0, name: 'Весна' },
+];
+
+const TIMES = [
+  { name: 'День', night: 0 },
+  { name: 'Вечер', night: 0.5 },
+  { name: 'Ночь', night: 1 },
+];
+
+const wr = new WorldRenderer(null);
+
+let current = 1;
+let allMode = false;
+let timeIdx = 0;
+let night = 0;
+
+let scale = 1;
+let baseScale = 1;
+let panX = 0;
+let panY = 0;
+
+const canvas = document.getElementById('stage');
+const ctx = canvas.getContext('2d');
+const toolbar = document.getElementById('toolbar');
+
+const items = [
+  { label: 'лесное', draw: (ctx, x, y, w) => { wr._drawForestTree(ctx, x, y, 1.2, '#2d8f56', '#175234', night); } },
+  { label: 'сакура', draw: (ctx, x, y, w) => { wr._drawSakuraTree(ctx, x, y, 1.1, night); } },
+  { label: 'яблоня', draw: (ctx, x, y, w) => { wr._drawAppleTree(ctx, { trunkX: x, x: x, groundZ: y }, null, 0, night); } },
+  { label: 'куст', draw: (ctx, x, y, w) => { wr._drawFlowerBush(ctx, x, y, 34, '#7de8ff', night); } },
+  { label: 'кривое', draw: (ctx, x, y, w) => { drawPvGnarledTree(ctx, x, y, 1.0, '#6aaa4a', '#2e6e30', night, false, w); } },
+  { label: 'ёлка 1', draw: (ctx, x, y, w) => { drawPvPineTree(ctx, x, y, 1.0, '#3a8f4a', '#1f5a2a', night, w); } },
+  { label: 'ёлка 2', draw: (ctx, x, y, w) => { drawPvPineTree(ctx, x, y, 1.2, '#2f7a3a', '#1a4a22', night, w); } },
+  { label: 'крыша солома', draw: (ctx, x, y, w) => { drawPvTownHouse(ctx, x, y, { roofType: 'thatch', s: 1.1, w: 150, h: 100, roofH: 80 }, night, w); } },
+  { label: 'крыша двускат', draw: (ctx, x, y, w) => { drawPvTownHouse(ctx, x, y, { roofType: 'gable', s: 1.1, w: 150, h: 100, roofH: 80 }, night, w); } },
+  { label: 'крыша купол', draw: (ctx, x, y, w) => { drawPvTownHouse(ctx, x, y, { roofType: 'dome', s: 1.1, w: 150, h: 100, roofH: 80 }, night, w); } },
+  { label: 'крыша башня', draw: (ctx, x, y, w) => { drawPvTownHouse(ctx, x, y, { roofType: 'tower', s: 1.1, w: 150, h: 100, roofH: 80 }, night, w); } },
+  { label: 'Искорка', draw: (ctx, x, y, w) => { wr._drawGoldenOakLibrary(ctx, x, y, night); } },
+  { label: 'Флаттершай', draw: (ctx, x, y, w) => { wr._drawFluttershyCottage(ctx, x, y, night); } },
+];
+
+const GAP_X = 32;
+const GAP_Y = 48;
+const MARGIN = 60;
+const GROUND = 0;
+const BAND_H = 0; // computed from bbox
+
+let itemBBox = {};
+let itemPositions = [];
+let itemRowHeight = 420;
+
+function measureItem(item) {
+  const size = 512;
+  const cx = size / 2;
+  const cy = Math.round(size * 0.78);
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  const prevNight = night;
+  for (let season = 0; season < 4; season++) {
+    for (const n of [0, 1]) {
+      const off = document.createElement('canvas');
+      off.width = size; off.height = size;
+      const octx = off.getContext('2d');
+      octx.setTransform(1, 0, 0, 1, 0, 0);
+      octx.clearRect(0, 0, size, size);
+      octx.setTransform(1, 0, 0, 1, cx, cy);
+      wr.setSeason(season);
+      night = n;
+      setSceneNight(n);
+      const w = wr.getSeasonWeights();
+      try { item.draw(octx, 0, 0, w); } catch (e) { /* ignore */ }
+      const data = octx.getImageData(0, 0, size, size).data;
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          const a = data[(y * size + x) * 4 + 3];
+          if (a > 8) {
+            const wx = x - cx;
+            const wy = y - cy;
+            if (wx < minX) minX = wx;
+            if (wx > maxX) maxX = wx;
+            if (wy < minY) minY = wy;
+            if (wy > maxY) maxY = wy;
+          }
+        }
+      }
+    }
+  }
+  night = prevNight;
+  setSceneNight(night);
+  wr.setSeason(current);
+  if (!isFinite(minX)) { minX = -40; maxX = 40; minY = -100; maxY = 10; }
+  // pad a bit
+  return { x0: minX - 4, x1: maxX + 4, y0: minY - 4, y1: maxY + 4 };
+}
+
+function measureAll() {
+  items.forEach((it) => {
+    itemBBox[it.label] = measureItem(it);
+  });
+  computeLayout();
+}
+
+function computeLayout() {
+  const positions = [];
+  let cursor = 0;
+  items.forEach((it) => {
+    const bb = itemBBox[it.label];
+    positions.push(cursor - bb.x0);
+    cursor += (bb.x1 - bb.x0) + GAP_X;
+  });
+  itemPositions = positions;
+  const maxH = Math.max.apply(null, items.map((it) => itemBBox[it.label].y1 - itemBBox[it.label].y0));
+  itemRowHeight = maxH + GAP_Y;
+}
+
+function worldBounds() {
+  let minX = Infinity, maxX = -Infinity;
+  items.forEach((it, i) => {
+    const bb = itemBBox[it.label];
+    const x = itemPositions[i] || 0;
+    minX = Math.min(minX, x + bb.x0);
+    maxX = Math.max(maxX, x + bb.x1);
+  });
+  const tops = items.map((it) => itemBBox[it.label].y0);
+  const bottoms = items.map((it) => itemBBox[it.label].y1);
+  const top = Math.min.apply(null, tops);
+  const bottomSingle = Math.max.apply(null, bottoms);
+  if (allMode) {
+    const bottom = 3 * itemRowHeight + bottomSingle;
+    return { x0: minX - MARGIN, x1: maxX + MARGIN, y0: top - MARGIN, y1: bottom + MARGIN };
+  }
+  return { x0: minX - MARGIN, x1: maxX + MARGIN, y0: top - MARGIN, y1: bottomSingle + MARGIN };
+}
+
+function fitView() {
+  const b = worldBounds();
+  const w = canvas.clientWidth || canvas.width;
+  const h = canvas.clientHeight || canvas.height;
+  const sx = w / (b.x1 - b.x0);
+  const sy = h / (b.y1 - b.y0);
+  scale = Math.min(sx, sy) * 0.9;
+  scale = Math.max(0.05, Math.min(scale, 3));
+  baseScale = scale;
+  panX = -((b.x0 + b.x1) / 2) * scale;
+  panY = -((b.y0 + b.y1) / 2) * scale;
+}
+
+function resizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth;
+  const h = canvas.clientHeight;
+  canvas.width = Math.max(1, Math.round(w * dpr));
+  canvas.height = Math.max(1, Math.round(h * dpr));
+  render();
+}
+
+function toScreen(wx, wy) {
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = canvas.width / dpr;
+  const cssH = canvas.height / dpr;
+  return { x: cssW / 2 + panX + wx * scale,
+           y: cssH / 2 + panY + wy * scale };
+}
+
+function render() {
+  setSceneNight(night);
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = canvas.width / dpr;
+  const cssH = canvas.height / dpr;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#8a8a8a';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  ctx.save();
+  ctx.translate(cssW / 2 + panX, cssH / 2 + panY);
+  ctx.scale(scale, scale);
+
+  const bands = allMode ? SEASONS : [{ idx: current, name: SEASONS.find(s => s.idx === current).name }];
+
+  bands.forEach((band, bi) => {
+    const baseY = allMode ? bi * itemRowHeight : 0;
+    wr.setSeason(band.idx);
+    const w = wr.getSeasonWeights();
+
+    ctx.strokeStyle = '#555';
+    ctx.lineWidth = 2 / scale;
+    ctx.beginPath();
+    let rowMinX = Infinity, rowMaxX = -Infinity;
+    items.forEach((it, i) => {
+      const bb = itemBBox[it.label];
+      const x = itemPositions[i] || 0;
+      rowMinX = Math.min(rowMinX, x + bb.x0);
+      rowMaxX = Math.max(rowMaxX, x + bb.x1);
+    });
+    ctx.moveTo(rowMinX - 20, baseY);
+    ctx.lineTo(rowMaxX + 20, baseY);
+    ctx.stroke();
+
+    ctx.fillStyle = '#222';
+    ctx.font = (16 / scale) + 'px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(band.name, rowMinX, baseY - 300);
+
+    items.forEach((item, i) => {
+      const x = itemPositions[i] || 0;
+      const y = baseY + GROUND;
+      ctx.save();
+      try {
+        item.draw(ctx, x, y, w);
+      } catch (e) {
+        console.error('preview draw error', item.label, e);
+        ctx.fillStyle = '#ff3b3b';
+        ctx.fillRect(x - 44, y - 88, 88, 88);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = (11 / scale) + 'px sans-serif';
+        ctx.textAlign = 'center';
+        const msg = (e && e.name ? e.name + ': ' + e.message : String(e));
+        const first = msg.split('\n')[0].slice(0, 70);
+        ctx.fillText(first, x, y - 40);
+      }
+      ctx.restore();
+    });
+  });
+
+  ctx.restore();
+
+  // Labels: world-space, scaled with view, capped, hidden when too small.
+  // In "all seasons" mode show labels once (top band only).
+  const labelThreshold = 0.6;
+  if (scale >= labelThreshold) {
+    const worldFont = Math.min(14, 24 / scale);
+    ctx.save();
+    ctx.translate(cssW / 2 + panX, cssH / 2 + panY);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = '#111';
+    ctx.font = worldFont + 'px sans-serif';
+    ctx.textAlign = 'center';
+    items.forEach((item, i) => {
+      const x = itemPositions[i] || 0;
+      const y = 40;
+      ctx.fillText(item.label, x, y);
+    });
+    ctx.restore();
+  }
+}
+
+function zoomAt(cx, cy, factor) {
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = canvas.width / dpr;
+  const cssH = canvas.height / dpr;
+  const newScale = Math.max(baseScale, Math.min(3.0, scale * factor));
+  const f = newScale / scale;
+  const rx = cx - cssW / 2;
+  const ry = cy - cssH / 2;
+  const newPanX = rx - (rx - panX) * f;
+  const newPanY = ry - (ry - panY) * f;
+  panX = newPanX;
+  panY = newPanY;
+  scale = newScale;
+  render();
+}
+
+// Mouse
+let dragging = false;
+let lastX = 0, lastY = 0;
+canvas.addEventListener('mousedown', (e) => {
+  dragging = true;
+  lastX = e.clientX; lastY = e.clientY;
+});
+window.addEventListener('mousemove', (e) => {
+  if (!dragging) return;
+  panX += (e.clientX - lastX);
+  panY += (e.clientY - lastY);
+  lastX = e.clientX; lastY = e.clientY;
+  render();
+});
+window.addEventListener('mouseup', () => { dragging = false; });
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const rect = canvas.getBoundingClientRect();
+  const cx = e.clientX - rect.left;
+  const cy = e.clientY - rect.top;
+  const factor = e.deltaY < 0 ? 1.1 : 0.9;
+  zoomAt(cx, cy, factor);
+}, { passive: false });
+
+// Touch
+let touches = [];
+let wasPinch = false;
+let suppressTapUntil = 0;
+
+canvas.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  touches = Array.from(e.touches);
+  if (touches.length === 1) {
+    dragging = true;
+    lastX = touches[0].clientX;
+    lastY = touches[0].clientY;
+  } else {
+    dragging = false;
+  }
+}, { passive: false });
+
+canvas.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  const t = Array.from(e.touches);
+  if (t.length === 1 && dragging) {
+    panX += (t[0].clientX - lastX);
+    panY += (t[0].clientY - lastY);
+    lastX = t[0].clientX; lastY = t[0].clientY;
+    render();
+  } else if (t.length === 2) {
+    dragging = false;
+    wasPinch = true;
+    const prev = touches.length === 2 ? touches : t;
+    if (prev.length === 2) {
+      const prevDist = Math.hypot(prev[0].clientX - prev[1].clientX, prev[0].clientY - prev[1].clientY);
+      const curDist = Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+      const rect = canvas.getBoundingClientRect();
+      const midX = (t[0].clientX + t[1].clientX) / 2 - rect.left;
+      const midY = (t[0].clientY + t[1].clientY) / 2 - rect.top;
+      if (prevDist > 0) zoomAt(midX, midY, curDist / prevDist);
+    }
+  }
+  touches = t;
+}, { passive: false });
+
+canvas.addEventListener('touchend', (e) => {
+  touches = Array.from(e.touches);
+  if (wasPinch) {
+    suppressTapUntil = Date.now() + 400;
+    wasPinch = false;
+  }
+  if (touches.length === 1) {
+    dragging = true;
+    lastX = touches[0].clientX;
+    lastY = touches[0].clientY;
+  } else {
+    dragging = false;
+  }
+}, { passive: false });
+
+// Double tap reset
+let lastTap = 0;
+canvas.addEventListener('touchend', (e) => {
+  if (Date.now() < suppressTapUntil) { lastTap = Date.now(); return; }
+  const now = Date.now();
+  if (now - lastTap < 300 && e.changedTouches.length === 1) {
+    fitView();
+    render();
+  }
+  lastTap = now;
+}, { passive: false });
+
+// Toolbar
+function renderToolbar() {
+  toolbar.innerHTML = '';
+  TIMES.forEach((tm, idx) => {
+    const b = document.createElement('button');
+    b.textContent = tm.name;
+    b.className = (idx === timeIdx) ? 'active' : '';
+    b.onclick = () => { timeIdx = idx; night = tm.night; setSceneNight(night); render(); renderToolbar(); };
+    toolbar.appendChild(b);
+  });
+  const btnAll = document.createElement('button');
+  btnAll.textContent = 'Все сезоны';
+  btnAll.className = allMode ? 'active' : '';
+  btnAll.onclick = () => { allMode = true; fitView(); render(); renderToolbar(); };
+  toolbar.appendChild(btnAll);
+  SEASONS.forEach(s => {
+    const b = document.createElement('button');
+    b.textContent = s.name;
+    b.className = (!allMode && current === s.idx) ? 'active' : '';
+    b.onclick = () => { allMode = false; current = s.idx; fitView(); render(); renderToolbar(); };
+    toolbar.appendChild(b);
+  });
+  const zoomOut = document.createElement('button');
+  zoomOut.textContent = '-';
+  zoomOut.onclick = () => { zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 0.9); };
+  toolbar.appendChild(zoomOut);
+  const zoomIn = document.createElement('button');
+  zoomIn.textContent = '+';
+  zoomIn.onclick = () => { zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 1.1); };
+  toolbar.appendChild(zoomIn);
+  const reset = document.createElement('button');
+  reset.textContent = 'сброс';
+  reset.onclick = () => { fitView(); render(); };
+  toolbar.appendChild(reset);
+}
+
+window.addEventListener('resize', resizeCanvas);
+
+measureAll();
+fitView();
+renderToolbar();
+resizeCanvas();
+</script>
+</body>
+</html>
