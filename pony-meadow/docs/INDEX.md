@@ -23,6 +23,9 @@
 | pony-meadow/docs/WEATHER_ACTIONS_ROADMAP.md | меню действий/погода/сезоны/ветер — дорожная карта | план | WEATHER_SEASONS_PLAN |
 | pony-meadow/docs/TREES_GRASS_SEASONS.md | деревья/трава/сезоны/ветер — концепция и план | план | WEATHER_SEASONS_PLAN |
 | pony-meadow/docs/FIREWORKS_ROADMAP.md | салюты: типы, пул, UI, комбинации | план | GAME_VISION, CACHES |
+| pony-meadow/docs/SNOWMAN_PLAN.md | снеговик зимой + мини-игра «нарядить» | план | WEATHER_SEASONS_PLAN, GAME_VISION |
+| pony-meadow/docs/HOLIDAYS_PLAN.md | праздники по сезонам | план | WEATHER_SEASONS_PLAN, GAME_VISION |
+| pony-meadow/docs/GRAPHICS_UPGRADE_PLAN.md | глобальная переработка графики мира | план | ART_RULES, QUALITY_REFERENCES, GAME_VISION |
 | pony-meadow/docs/MINIGAME_ISKRA_COLORS.md | мини-игра Искорки «мастерская красок» | план | GAME_VISION |
 
 ## Карты / факты
