@@ -36,6 +36,9 @@
 |---|---|---|---|
 | pony-meadow/docs/ART_RULES.md | свод эталонов вида рендер-элементов | эталон | TREES_SPEC |
 | pony-meadow/docs/TREES_SPEC.md | детальная спека лиственных деревьев | спека | ART_RULES, TREES_GRASS_SEASONS |
+| pony-meadow/docs/PINES_SPEC.md | спека хвойных (ёлок) | спека | ART_RULES, TREES_GRASS_SEASONS |
+| pony-meadow/docs/ROOF_SNOW_SPEC.md | спека снега на крышах | спека | ART_RULES, ARCHITECTURE |
+| pony-meadow/docs/CASTLE_TREE_HOUSE_SPEC.md | спека домика Искорки (дерево-дом) | спека | ART_RULES, CASTLE_DECOR_PLAN |
 
 ## Бэклог и техдолг
 | Документ | Что это | Статус | Связанные |
