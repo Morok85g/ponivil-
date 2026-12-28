@@ -11,14 +11,14 @@
 - **Откат минификации:** `MINIFY=0 node build.mjs`.
 - **Помощник минификации:** `scripts/minify-bundle.mjs`.
 
-Текущий бандл: `2231.9 KB`, `47` модулей. Без минификации: `2623.6 KB`.
+Текущий бандл: `2308.5 KB`, `49` модулей. Без минификации: `2623.6 KB`.
 
 ## Структура проекта
 
 - `src/` — исходники по модулям: рендер, системы, конфиги, мини-игры.
 - `docs/` — архитектура, кэши, бэклог, планы этапов.
 - `scripts/` — аудиты и проверки (`check-globals.mjs`, `check-emoji.mjs`, `run-audits.mjs` и др.).
-- `scripts/pw/` — 6 Playwright-скриптов для визуальной проверки. Требуют установленный Chromium и системные библиотеки; в этой VM браузер не стартует из-за отсутствия `libglib-2.0.so.0`.
+- `scripts/pw/` — 6 Playwright-скриптов для визуальной проверки (замок, FPS, зум, шаги 2a/2b). Требуют Chromium; в этой VM браузер не стартует из-за отсутствия `libglib-2.0.so.0`.
 - `assets/` — текстуры и оригиналы фонов (`scene_originals/`).
 - `pony-meadow-offline.html` — автономная офлайн-сборка.
 - `build.mjs` — сборщик модулей в один HTML.
@@ -65,15 +65,17 @@
 
 ## Документация
 
-Начните с `docs/INDEX.md`. Основные документы:
+Начните с `docs/INDEX.md` (точка входа). Регламент работы — `docs/CHAT_MEMORY.md`. Эталоны вида и приёмка — `docs/ART_RULES.md` и `docs/ART_ACCEPTANCE.md`.
 
-- `docs/ARCHITECTURE.md`
-- `docs/CACHES.md`
-- `docs/BACKLOG.md`
-- `docs/REFACTOR_PLAN.md`
-- `docs/CASTLE_DECOR_PLAN.md`
-- `docs/CASTLE_DECOR_2B_PLAN.md`
-- `docs/UNIFORM_ICONS_PLAN.md`
+Основные документы:
+
+- `docs/ARCHITECTURE.md` — локации, геометрия, переходы, чек-лист.
+- `docs/CACHES.md` — карта offscreen/логических кэшей.
+- `docs/BACKLOG.md` — хотелки, техдолг.
+- `docs/REFACTOR_PLAN.md` — распил god-модулей.
+- `docs/CASTLE_DECOR_PLAN.md`, `docs/CASTLE_DECOR_2B_PLAN.md` — замок (Этап 2).
+- `docs/UNIFORM_ICONS_PLAN.md` — иконки профессий (SVG вместо эмодзи).
+- `docs/WEATHER_SEASONS_PLAN.md`, `docs/WIND_LEAVES_SPEC.md`, `docs/WEATHER_SPEC.md` — погода/сезоны/ветер.
 
 ## Что осталось на Powerful
 
