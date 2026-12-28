@@ -1389,7 +1389,6 @@ function bootstrap() {
     if (menuAction === 'firework') {
       worldRenderer.launchFirework();
       sound.playMagic(900);
-      setActionsMenu(false, true);
     } else if (menuAction === 'rainbow') {
       actionsState.rainbow = !actionsState.rainbow;
       worldRenderer.rainbowVisible = actionsState.rainbow;
@@ -1397,7 +1396,6 @@ function bootstrap() {
     } else if (menuAction === 'time') {
       worldRenderer.cycleTimeOfDay();
       sound.playTimeSwitch(worldRenderer.getTimeMode());
-      setActionsMenu(false, true);
     } else if (menuAction === 'season') {
       // Сезон листается по кругу; меню остаётся открытым (как «Радуга»/«Бабочки»).
       worldRenderer.cycleSeason();
@@ -1409,7 +1407,6 @@ function bootstrap() {
       const by = here ? here.y - 84 * here.depthScale : camera.y + (viewport.visTop + viewport.visBottom) * 0.5;
       particles.spawnPoppables('bubble', bx, by, 8);
       sound.playPop(660);
-      setActionsMenu(false, true);
     } else if (menuAction === 'butterflies') {
       actionsState.butterflies = !actionsState.butterflies;
       ambient.butterfliesVisible = actionsState.butterflies;

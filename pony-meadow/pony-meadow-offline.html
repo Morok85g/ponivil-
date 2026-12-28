@@ -36051,7 +36051,6 @@ function handleActionsMenu(menuAction) {
 if (menuAction === 'firework') {
 worldRenderer.launchFirework();
 sound.playMagic(900);
-setActionsMenu(false, true);
 } else if (menuAction === 'rainbow') {
 actionsState.rainbow = !actionsState.rainbow;
 worldRenderer.rainbowVisible = actionsState.rainbow;
@@ -36059,7 +36058,6 @@ sound.playTap(actionsState.rainbow ? 700 : 420);
 } else if (menuAction === 'time') {
 worldRenderer.cycleTimeOfDay();
 sound.playTimeSwitch(worldRenderer.getTimeMode());
-setActionsMenu(false, true);
 } else if (menuAction === 'season') {
 
 worldRenderer.cycleSeason();
@@ -36071,7 +36069,6 @@ const bx = here ? here.x : camera.x + (viewport.visLeft + viewport.visRight) * 0
 const by = here ? here.y - 84 * here.depthScale : camera.y + (viewport.visTop + viewport.visBottom) * 0.5;
 particles.spawnPoppables('bubble', bx, by, 8);
 sound.playPop(660);
-setActionsMenu(false, true);
 } else if (menuAction === 'butterflies') {
 actionsState.butterflies = !actionsState.butterflies;
 ambient.butterfliesVisible = actionsState.butterflies;
