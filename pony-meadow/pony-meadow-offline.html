@@ -8944,6 +8944,10 @@ getTimeMode() {
 const idx = ((Math.round(this.targetTimeOfDay) % 4) + 4) % 4;
 return ['morning', 'day', 'sunset', 'night'][idx];
 }
+ 
+getPhaseBucket() {
+return ((Math.round(this.timeOfDay) % 4) + 4) % 4;
+}
 shakeTree(treeId) {
 this.treeShake.set(treeId, 1.0);
 }
@@ -9731,7 +9735,7 @@ _getMountainBackdropCache(pal, night) {
 const MW = 3200;
 const MH = 560;
 
-const bucket = ((Math.round(this.timeOfDay) % 4) + 4) % 4;
+const bucket = this.getPhaseBucket();
 const key = `mb|${bucket}|${MW}x${MH}`;
 if (this._mountainBackdropCache && this._mountainBackdropCache.key === key) {
 return this._mountainBackdropCache;
@@ -9895,7 +9899,7 @@ ctx.globalAlpha = 0.94;
 ctx.lineJoin = 'round';
 ctx.lineWidth = 1.6;
 
-const bucket = ((Math.round(this.timeOfDay) % 4) + 4) % 4;
+const bucket = this.getPhaseBucket();
 const key = `castle|${bucket}|400x320`;
 if (!this._castleCache || this._castleCache.key !== key) {
 const c = document.createElement('canvas');
@@ -10454,7 +10458,7 @@ ctx.fillStyle = this._groundDepthGrad;
 ctx.fillRect(startX, topY, endX - startX, h);
 
 
-const modeIdx = ((Math.round(this.timeOfDay) % 4) + 4) % 4;
+const modeIdx = this.getPhaseBucket();
 const grassPattern = this._getGroundPattern(ctx, modeIdx);
 if (grassPattern) {
 ctx.save();
@@ -10549,7 +10553,7 @@ ctx.stroke();
 
 const cityTileW = 112;
 const cityTileH = 168;
-const modeIdx = ((Math.round(this.timeOfDay) % 4) + 4) % 4;
+const modeIdx = this.getPhaseBucket();
 ctx.save();
 ctx.beginPath();
 ctx.roundRect(cx0, topY + 2, cx1 - cx0, h, 38);
@@ -13159,6 +13163,10 @@ const g = Math.round(ra.g + (rb.g - ra.g) * t);
 const bl = Math.round(ra.b + (rb.b - ra.b) * t);
 return `rgb(${r},${g},${bl})`;
 }
+ 
+function nightBucket(night) {
+return night < 0.25 ? 0 : night < 0.5 ? 1 : night < 0.75 ? 2 : 3;
+}
 class InteriorRenderer {
 constructor() {
 this.propPulse = new Map();
@@ -13945,7 +13953,7 @@ const y0 = -850;
 const h = floorY - y0;
 const ws = viewport.worldScale * viewport.dpr;
 const ps = ws >= 1.5 ? 2 : ws >= 1.05 ? 1.5 : 1;
-const bucket = night < 0.25 ? 0 : night < 0.5 ? 1 : night < 0.75 ? 2 : 3;
+const bucket = nightBucket(night);
 const nb = [0.12, 0.32, 0.62, 0.88][bucket];
 const key = `${room.id}|b${bucket}|z${ps}|y${y0}`;
 let entry = this._castleStaticCache.get(key);
@@ -13979,8 +13987,8 @@ for (const t of torchesDyn) {
 const tx = t.x;
 const ty = wallStart2 + (t.offsetY || 50);
 const flicker = 0.85 + 0.15 * Math.sin(elapsed * 8 + tx * 0.1);
-const flameH = (night < 0.25 ? 32 : night < 0.5 ? 38 : night < 0.75 ? 44 : 50) * flicker;
-const flameW = (night < 0.25 ? 20 : night < 0.5 ? 24 : night < 0.75 ? 28 : 32) * flicker;
+const flameH = [32, 38, 44, 50][bucket] * flicker;
+const flameW = [20, 24, 28, 32][bucket] * flicker;
 const cupShift = t.side === 'right' ? 6 : -6;
 const flameX = tx + cupShift;
 
@@ -14462,7 +14470,7 @@ c.fillRect(cx - 220, cy - 220, 440, 440);
 }
 
 const winXs = Array.isArray(room.windowXs) ? room.windowXs : [420, 735];
-const spotAlpha = night < 0.25 ? 0.22 : night < 0.5 ? 0.18 : night < 0.75 ? 0.14 : 0.10;
+const spotAlpha = [0.22, 0.18, 0.14, 0.10][nightBucket(night)];
 for (const wx of winXs) {
 const gy = CASTLE_WIN.topY + 96;
 const gr = c.createRadialGradient(wx, gy, 30, wx, gy, 200);
@@ -14474,7 +14482,7 @@ c.fillRect(wx - 200, gy - 200, 400, 400);
 }
 
 const torches = Array.isArray(room.torches) ? room.torches : [];
-const torchAlpha = night < 0.25 ? 0.3 : night < 0.5 ? 0.5 : night < 0.75 ? 0.7 : 0.9;
+const torchAlpha = [0.3, 0.5, 0.7, 0.9][nightBucket(night)];
 for (const t of torches) {
 const tx = t.x;
 const ty = floorY - 440 + (t.offsetY || 50);
@@ -14527,7 +14535,7 @@ return;
 
 const ws = viewport ? (viewport.worldScale * viewport.dpr) : 1;
 const ps = ws >= 1.5 ? 2 : ws >= 1.05 ? 1.5 : 1;
-const bucket = night < 0.25 ? 0 : night < 0.5 ? 1 : night < 0.75 ? 2 : 3;
+const bucket = nightBucket(night);
 const sizeKey = viewport ? `${viewport.cssWidth}x${viewport.cssHeight}` : '0x0';
 
 const H = Math.max(640, Math.ceil((Math.max(0, bBot - floorY) + 40) / 40) * 40);
@@ -15594,7 +15602,7 @@ ctx.stroke();
 _drawHouseFloor(ctx, interior, floorY, bBot, night, viewport) {
 const ws = viewport ? (viewport.worldScale * viewport.dpr) : 1;
 const ps = ws >= 1.5 ? 2 : ws >= 1.05 ? 1.5 : 1;
-const bucket = night < 0.25 ? 0 : night < 0.5 ? 1 : night < 0.75 ? 2 : 3;
+const bucket = nightBucket(night);
 const sizeKey = viewport ? `${viewport.cssWidth}x${viewport.cssHeight}` : '0x0';
 const H = Math.max(640, Math.ceil((Math.max(0, bBot - floorY) + 40) / 40) * 40);
 const key = `${interior.id}|b${bucket}|z${ps}|${sizeKey}|h${H}`;

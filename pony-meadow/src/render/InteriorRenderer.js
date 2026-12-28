@@ -66,6 +66,11 @@ function mixColor(a, b, t) {
   return `rgb(${r},${g},${bl})`;
 }
 
+/** Бакет темноты интерьера 0..3 по ночному коэффициенту мира (0 = день, 3 = ночь). */
+function nightBucket(night) {
+  return night < 0.25 ? 0 : night < 0.5 ? 1 : night < 0.75 ? 2 : 3;
+}
+
 export class InteriorRenderer {
   constructor() {
     this.propPulse = new Map();
@@ -895,7 +900,7 @@ export class InteriorRenderer {
     const h = floorY - y0;
     const ws = viewport.worldScale * viewport.dpr;
     const ps = ws >= 1.5 ? 2 : ws >= 1.05 ? 1.5 : 1;
-    const bucket = night < 0.25 ? 0 : night < 0.5 ? 1 : night < 0.75 ? 2 : 3;
+    const bucket = nightBucket(night);
     const nb = [0.12, 0.32, 0.62, 0.88][bucket];
     const key = `${room.id}|b${bucket}|z${ps}|y${y0}`;
     let entry = this._castleStaticCache.get(key);
@@ -931,8 +936,8 @@ export class InteriorRenderer {
       const tx = t.x;
       const ty = wallStart2 + (t.offsetY || 50);
       const flicker = 0.85 + 0.15 * Math.sin(elapsed * 8 + tx * 0.1);
-      const flameH = (night < 0.25 ? 32 : night < 0.5 ? 38 : night < 0.75 ? 44 : 50) * flicker;
-      const flameW = (night < 0.25 ? 20 : night < 0.5 ? 24 : night < 0.75 ? 28 : 32) * flicker;
+      const flameH = [32, 38, 44, 50][bucket] * flicker;
+      const flameW = [20, 24, 28, 32][bucket] * flicker;
       const cupShift = t.side === 'right' ? 6 : -6;
       const flameX = tx + cupShift;
       // Красно-оранжевое пламя.
@@ -1442,7 +1447,7 @@ export class InteriorRenderer {
 
     // Световые пятна от витражей (цветное/тёплое).
     const winXs = Array.isArray(room.windowXs) ? room.windowXs : [420, 735];
-    const spotAlpha = night < 0.25 ? 0.22 : night < 0.5 ? 0.18 : night < 0.75 ? 0.14 : 0.10;
+    const spotAlpha = [0.22, 0.18, 0.14, 0.10][nightBucket(night)];
     for (const wx of winXs) {
       const gy = CASTLE_WIN.topY + 96;
       const gr = c.createRadialGradient(wx, gy, 30, wx, gy, 200);
@@ -1455,7 +1460,7 @@ export class InteriorRenderer {
 
     // Факелы (статика: кронштейн, чаша, тёплое пятно).
     const torches = Array.isArray(room.torches) ? room.torches : [];
-    const torchAlpha = night < 0.25 ? 0.3 : night < 0.5 ? 0.5 : night < 0.75 ? 0.7 : 0.9;
+    const torchAlpha = [0.3, 0.5, 0.7, 0.9][nightBucket(night)];
     for (const t of torches) {
       const tx = t.x;
       const ty = floorY - 440 + (t.offsetY || 50);
@@ -1509,7 +1514,7 @@ export class InteriorRenderer {
     // Кэш статики пола + ковровой дорожки в offscreen-canvas.
     const ws = viewport ? (viewport.worldScale * viewport.dpr) : 1;
     const ps = ws >= 1.5 ? 2 : ws >= 1.05 ? 1.5 : 1;
-    const bucket = night < 0.25 ? 0 : night < 0.5 ? 1 : night < 0.75 ? 2 : 3;
+    const bucket = nightBucket(night);
     const sizeKey = viewport ? `${viewport.cssWidth}x${viewport.cssHeight}` : '0x0';
     // Высота полотна пола закрывает весь низ экрана (bBot), но не меньше 640.
     const H = Math.max(640, Math.ceil((Math.max(0, bBot - floorY) + 40) / 40) * 40);
@@ -2600,7 +2605,7 @@ export class InteriorRenderer {
   _drawHouseFloor(ctx, interior, floorY, bBot, night, viewport) {
     const ws = viewport ? (viewport.worldScale * viewport.dpr) : 1;
     const ps = ws >= 1.5 ? 2 : ws >= 1.05 ? 1.5 : 1;
-    const bucket = night < 0.25 ? 0 : night < 0.5 ? 1 : night < 0.75 ? 2 : 3;
+    const bucket = nightBucket(night);
     const sizeKey = viewport ? `${viewport.cssWidth}x${viewport.cssHeight}` : '0x0';
     const H = Math.max(640, Math.ceil((Math.max(0, bBot - floorY) + 40) / 40) * 40);
     const key = `${interior.id}|b${bucket}|z${ps}|${sizeKey}|h${H}`;

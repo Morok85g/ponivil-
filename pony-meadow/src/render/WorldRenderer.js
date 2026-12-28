@@ -221,6 +221,11 @@ export class WorldRenderer {
     return ['morning', 'day', 'sunset', 'night'][idx];
   }
 
+  /** Бакет фазы суток 0..3 (утро/день/вечер/ночь) — единый для всех кэшей мира. */
+  getPhaseBucket() {
+    return ((Math.round(this.timeOfDay) % 4) + 4) % 4;
+  }
+
   shakeTree(treeId) {
     this.treeShake.set(treeId, 1.0);
   }
@@ -1066,7 +1071,7 @@ export class WorldRenderer {
     const MW = 3200;
     const MH = 560;
     // Грубый фиксированный бакет (0..3 = утро/день/вечер/ночь) — кэш не пересобирается во время плавного перехода.
-    const bucket = ((Math.round(this.timeOfDay) % 4) + 4) % 4;
+    const bucket = this.getPhaseBucket();
     const key = `mb|${bucket}|${MW}x${MH}`;
     if (this._mountainBackdropCache && this._mountainBackdropCache.key === key) {
       return this._mountainBackdropCache;
@@ -1242,7 +1247,7 @@ export class WorldRenderer {
     ctx.lineWidth = 1.6;
 
     // Грубый фиксированный бакет (0..3) — кэш не пересобирается во время плавного перехода.
-    const bucket = ((Math.round(this.timeOfDay) % 4) + 4) % 4;
+    const bucket = this.getPhaseBucket();
     const key = `castle|${bucket}|400x320`;
     if (!this._castleCache || this._castleCache.key !== key) {
       const c = document.createElement('canvas');
@@ -1838,7 +1843,7 @@ export class WorldRenderer {
 
     // Богатая фактура травы из кешированного тайла-паттерна: травинки, клевер,
     // цветы разных форм, камешки, грибочки. Рисуется один раз в тайл — в кадре только один fillRect!
-    const modeIdx = ((Math.round(this.timeOfDay) % 4) + 4) % 4;
+    const modeIdx = this.getPhaseBucket();
     const grassPattern = this._getGroundPattern(ctx, modeIdx);
     if (grassPattern) {
       ctx.save();
@@ -1938,7 +1943,7 @@ export class WorldRenderer {
       // раскладка по координате тайла через hash — без мигания и без швов.
       const cityTileW = 112;
       const cityTileH = 168;
-      const modeIdx = ((Math.round(this.timeOfDay) % 4) + 4) % 4;
+      const modeIdx = this.getPhaseBucket();
       ctx.save();
       ctx.beginPath();
       ctx.roundRect(cx0, topY + 2, cx1 - cx0, h, 38);
