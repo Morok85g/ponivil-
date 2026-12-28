@@ -70,15 +70,15 @@
 
 Не реализовывать без отдельного «ок». Приоритет для сильной модели.
 
-- Эмодзи в UI: после 3cd7eb6 в `FluttershyBeautyGame.js` текстовые эмодзи убраны; `scripts/check-emoji.mjs` сейчас находит 13 вхождений, все в `DressUpCatalog.js` (иконки профессий). Заменить на canvas/SVG-иконки в стиле игры, не текстом; до замены — не трогать. P2, M.
-- Сборка/IIFE (`scripts/check-globals.mjs`): `build.mjs` склеивает модули в одну область; дубль имени ломает загрузку (реальный случай `HouseFloor` vs `ApplejackBuilderArt`). Шаги: изоляция модулей в сборщике (осторожно, 45 модулей) или строгая IIFE-конвенция (уже в README). P1, L.
-- God-модули: `InteriorRenderer.js` (~3885 строк), `WorldRenderer.js` (~4033), `DressUpRenderer.js` (~3858), `PonyRenderer.js` (~2712), `main.js` (~1911). Кандидаты на разбиение по ответственностям — только сильная модель, без тестов рискованно. P2, L.
-- Реестр локаций: добавление локации требует правок в нескольких местах (см. `docs/ARCHITECTURE.md`, чек-лист). Кандидат — единый реестр/хелперы. P2, M.
-- Магические числа геометрии (`scripts/find-geometry-literals.mjs`, 449 вхождений; топ: InteriorRenderer, DressUpRenderer, FluttershyBeautyGame, WorldRenderer). Выносить в `constants.js`/`castle.js` по одному файлу, с проверкой; часть в `config/` — норма. P2, M.
-- Мёртвые экспорты (`scripts/find-dead-exports.mjs`: 234 экспорта, 18 unused, 14 only-in-own-file). НЕ удалять пачкой; `setCastleWallVariant`/`setCastleFloorVariant`/`setCarpetPatternVariant`/`get*VariantIndex`/`castleTexturesReady` — задел под Этап 2 замка (смена отделки), нужны. Проверять точечно. P2, S.
-- Вес бандла: текущий бандл 2231.5 КБ (47 модулей) после минификации; без минификации (`MINIFY=0`) 2623.6 КБ. 10 JPEG-фонов профессий в `DressUpSceneAssets.js` сжаты (качество 65, 640 px; оригиналы в `assets/scene_originals/`), коммит dab8546. Остаются 2 PNG замка (стена 128×128, пол 256×256) и спрайт Пинки 342×360; пробная PNG-оптимизация дала ~5.8 КБ и не применялась (решение зафиксировано). Кандидаты: спрайт Пинки в SVG (Powerful), не вшивать лишнее. Пол замка процедурный, вшитых PNG пола нет. P2, M.
-- Кэши (`docs/CACHES.md`): FIFO вместо LRU; `_castleWinCache` полностью очищается при переполнении; `_hexCache` и `thumbCache` без лимита; `_groundPatterns` привязан к ctx — риски устаревания/роста. P2, S.
-- Прочее: PBK_INIT без отступов (читаемость), отсутствие автотестов кроме `node --check` и скриптов-аудитов; документы описывают запланированные фичи — это норма, но при реализации сверяться. P3, S.
+- Эмодзи в UI: [частично] FluttershyBeautyGame.js — текстовые эмодзи убраны; `check-emoji.mjs` = 13 вхождений, все в DressUpCatalog.js (иконки профессий). Замена на canvas/SVG — UNIFORM_ICONS_PLAN.md, Powerful. P2, M.
+- Сборка/IIFE: [закрыто — профилактика] IIFE-конвенция в README + check-globals = 0 дублей. Изоляция модулей в build.mjs — [остаётся] (сильная модель). P1, L.
+- God-модули: [остаётся] InteriorRenderer.js (~3893), WorldRenderer.js (~4841), DressUpRenderer.js (~3858), PonyRenderer.js (~2712), main.js (~1979). План — REFACTOR_PLAN.md (Powerful). P2, L.
+- Реестр локаций: [остаётся] добавление локации требует правок в нескольких местах (ARCHITECTURE.md, чек-лист). Кандидат — единый реестр/хелперы. P2, M.
+- Магические числа геометрии: [остаётся] find-geometry-literals.mjs = 449 вхождений; вынос в constants.js/castle.js по файлу, с проверкой. P2, M.
+- Мёртвые экспорты: [остаётся] find-dead-exports.mjs = 234 экспорта, 18 unused, 14 only-in-own-file; не удалять пачкой; setCastle*Variant/castleTexturesReady — задел Этапа 2. P2, S.
+- Вес бандла: [частично] текущий бандл 2308.5 КБ (49 модулей) после минификации; без минификации 2623.6 КБ. JPEG-фоны профессий сжаты; PNG-оптимизация пропущена (~5.8 КБ). Кандидаты: спрайт Пинки в SVG (Powerful), контроль при добавлении ассетов. P2, M.
+- Кэши: [частично] _hexCache = 256 (FIFO), thumbCache soft/hard (1024/1600), _castleWinCache FIFO вместо clear() (b291c87). Остаётся: FIFO вместо LRU, _groundPatterns по ctx (принято). Актуально в CACHES.md. P2, S.
+- Прочее: [остаётся] PBK_INIT без отступов (читаемость); автотестов нет кроме node --check и скриптов-аудитов; документы описывают запланированные фичи — норма (сверено INDEX/ARCHITECTURE/CACHES). P3, S.
 
 - Распил god-модулей — план в `docs/REFACTOR_PLAN.md`, выполнять на Powerful по этапам. P2, L.
 
