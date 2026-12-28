@@ -1,6 +1,6 @@
 # Идеальная игра «Понивилль — Полянка Дружбы»
 Мастер-список целей и хотелок. Сюда дописываются все новые идеи. Документ — ориентир, не задание на немедленную реализацию.
-Связанные документы: MINIGAME_ISKRA_COLORS.md, WEATHER_ACTIONS_ROADMAP.md, TREES_GRASS_SEASONS.md, FIREWORKS_ROADMAP.md, QUALITY_REFERENCES.md, SNOWMAN_PLAN.md, HOLIDAYS_PLAN.md, GRAPHICS_UPGRADE_PLAN.md.
+Связанные документы: MINIGAME_ISKRA_COLORS.md, WEATHER_ACTIONS_ROADMAP.md, TREES_GRASS_SEASONS.md, FIREWORKS_ROADMAP.md, QUALITY_REFERENCES.md, SNOWMAN_PLAN.md, HOLIDAYS_PLAN.md, GRAPHICS_UPGRADE_PLAN.md, CHAT_MEMORY.md, ART_RULES.md, ART_ACCEPTANCE.md.
 
 ## Аудитория и стиль
 Ребёнок 4,5 лет — главный редактор. Крупные кнопки, минимум текста, мгновенный отклик, звук/анимация, без проигрышей. Мультяшный стиль Equestria Girls.
@@ -20,11 +20,13 @@ Mane 6 и другие пони, несколько локаций (улица, 
 ## Погода, сезоны, ветер, время суток
 Кнопка/меню действий: салют, радуга, птицы, листопад, бабочки, пузыри, погода (солнце/дождь/снег), сезон, ветер, время суток. Реакции пони и мира (намокают/мёрзнут/радуются, лужи, сугробы и т.д.). См. WEATHER_ACTIONS_ROADMAP.md.
 Технический план: docs/WEATHER_SEASONS_PLAN.md.
+Спеки: docs/WIND_LEAVES_SPEC.md, docs/WEATHER_SPEC.md.
 Праздники по сезонам: docs/HOLIDAYS_PLAN.md.
 
 ## Деревья, трава, сезоны
 Детализированные деревья и трава, сезонные состояния, ветер, листья/лепестки/снег, LOD, кэш. См. TREES_GRASS_SEASONS.md.
 Ветер/сезоны: docs/WEATHER_SEASONS_PLAN.md (ветер/сезоны) и TREES_GRASS_SEASONS.md.
+Эталоны/спеки: docs/ART_RULES.md, docs/TREES_SPEC.md, docs/PINES_SPEC.md, docs/ROOF_SNOW_SPEC.md, docs/CASTLE_TREE_HOUSE_SPEC.md, docs/ART_ACCEPTANCE.md.
 
 ## Салюты
 Ручная кнопка, выше луны, ярче/больше, с трёх направлений, виден днём; в будущем — типы салютов (сфера, кольцо, сердце, звезда, ива, пальма и др.) и панель выбора. См. FIREWORKS_ROADMAP.md.
@@ -50,3 +52,4 @@ FPS ~60 на 390×780, кэш, пулы частиц, лимиты, стабил
 ## Правило ведения документа
 Любая новая идея/хотелка дописывается сюда (в соответствующий раздел) и при необходимости в профильный документ. Код не меняется без отдельной команды.
 Точка входа в документацию: docs/INDEX.md.
+Регламент работы: docs/CHAT_MEMORY.md.
