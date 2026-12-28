@@ -908,12 +908,13 @@ export function drawPvGnarledTree(ctx, x, y, s, col, dark, night, withVines = fa
   ctx.rotate(swing);
   ctx.translate(0, 140);
   const puffs = [[-52, -162, 42, 0], [52, -162, 42, 0], [-28, -206, 48, 1], [28, -206, 48, 1], [0, -178, 54, 1]];
-  // Ветки: цельное дерево от развилки (ствол нарисован выше). Осенью — в проплешинах, зимой — со снегом.
-  if (sw[1] < 0.999) {
+  // Ветки: цельное дерево от развилки (ствол нарисован выше). Скелет виден только зимой (по winter weight).
+  const gnarledBranchAlpha = Math.max(0, Math.min(1, (bare - 0.5) / 0.5));
+  if (gnarledBranchAlpha > 0.02) {
     drawSeasonBareTree(ctx, {
       noTrunk: true, seed: variant * 5 + 19 + Math.abs(Math.round(x / 41)), forkY: -132, topHalfW: 12,
       spread: 94, crownCY: -56, crownRY: 70, forkSpan: 13, lean: (variant - 1.5) * 4,
-      bark: gnarledBark, night, alpha: 1 - sw[1], snow: bare,
+      bark: gnarledBark, night, alpha: gnarledBranchAlpha, snow: bare,
     });
   }
   if (crownBase > 0.02) {

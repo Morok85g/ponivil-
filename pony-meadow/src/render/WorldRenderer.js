@@ -3307,13 +3307,13 @@ export class WorldRenderer {
     ctx.rotate(swing);
     ctx.translate(0, 160);
     const puffs = [[-64, -215, 52, 0], [-28, -268, 62, 1], [28, -266, 60, 1], [64, -212, 50, 0], [0, -220, 62, 1]];
-    // Ветки: цельное дерево от развилки (ствол уже нарисован выше). Летом скрыто кроной,
-    // осенью видно в проплешинах, зимой — голые ветки со снегом вдоль верхней кромки.
-    if (w[1] < 0.999) {
+    // Ветки: цельное дерево от развилки (ствол уже нарисован выше). Скелет виден только зимой (по winter weight).
+    const forestBranchAlpha = Math.max(0, Math.min(1, (bare - 0.5) / 0.5));
+    if (forestBranchAlpha > 0.02) {
       drawSeasonBareTree(ctx, {
         noTrunk: true, seed: variant * 5 + 3 + Math.abs(Math.round(x / 53)), forkY: -188, topHalfW: 15,
         spread: 116, crownCY: -56, crownRY: 92, forkSpan: 16, lean: (variant - 1.5) * 4,
-        bark: barkMix, night, alpha: 1 - w[1], snow: bare,
+        bark: barkMix, night, alpha: forestBranchAlpha, snow: bare,
       });
     }
     // Листва: осенью боковые кластеры опадают (видны ветки), зимой кроны нет.
@@ -4142,12 +4142,13 @@ export class WorldRenderer {
     ctx.rotate(swing);
     ctx.translate(0, 150);
     const puffs = [[-68, -198, 52, 0], [-30, -250, 62, 1], [30, -248, 60, 1], [68, -196, 50, 0], [0, -206, 62, 1]];
-    // Ветки: цельное дерево от развилки (ствол нарисован выше). Осенью — в проплешинах, зимой — со снегом.
-    if (w[1] < 0.999) {
+    // Ветки: цельное дерево от развилки (ствол нарисован выше). Скелет виден только зимой (по winter weight).
+    const sakuraBranchAlpha = Math.max(0, Math.min(1, (bare - 0.5) / 0.5));
+    if (sakuraBranchAlpha > 0.02) {
       drawSeasonBareTree(ctx, {
         noTrunk: true, seed: variant * 5 + 9 + Math.abs(Math.round(x / 47)), forkY: -176, topHalfW: 13,
         spread: 120, crownCY: -53, crownRY: 86, forkSpan: 14, lean: (variant - 1) * 4,
-        bark: sakuraBark, night, alpha: 1 - w[1], snow: bare,
+        bark: sakuraBark, night, alpha: sakuraBranchAlpha, snow: bare,
       });
     }
     if (crownBase > 0.02) {
@@ -4442,12 +4443,13 @@ export class WorldRenderer {
     ctx.rotate(swing);
     ctx.translate(0, 160);
     const puffs = [[-72, -182, 54, 0], [-38, -228, 60, 1], [18, -234, 62, 1], [68, -196, 54, 2], [48, -158, 46, 0], [-28, -158, 48, 2], [6, -188, 58, 1]];
-    // Ветки: цельное дерево от развилки (ствол нарисован выше). Осенью — в проплешинах, зимой — со снегом.
-    if (w[1] < 0.999) {
+    // Ветки: цельное дерево от развилки (ствол нарисован выше). Скелет виден только зимой (по winter weight).
+    const appleBranchAlpha = Math.max(0, Math.min(1, (bare - 0.5) / 0.5));
+    if (appleBranchAlpha > 0.02) {
       drawSeasonBareTree(ctx, {
         noTrunk: true, seed: variant * 5 + 13 + Math.abs(Math.round(tx / 59)), forkY: -158, topHalfW: 16,
         spread: 124, crownCY: -46, crownRY: 92, forkSpan: 17, lean: (variant - 1) * 4,
-        bark: appleBark, night, alpha: 1 - w[1], snow: bare,
+        bark: appleBark, night, alpha: appleBranchAlpha, snow: bare,
       });
     }
     if (crownBase > 0.02) {
