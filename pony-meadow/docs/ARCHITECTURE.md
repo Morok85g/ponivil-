@@ -38,7 +38,7 @@
 ### Вход в замок (башня)
 - `CASTLE_TOWER` (src/config/castle.js): target `castle_hall`.
 - На улице: хит-тест в экранных координатах через `WorldRenderer.hitTestCastleTower(sx, sy, viewport, camera)` / `getCastleTowerRect`.
-- Тап: `onTapCastleTower` → `performDoorTransfer(selectedPony, { target: CASTLE_TOWER.target }, false)` (main.js ~1388).
+- Тап: `onTapCastleTower` → `performDoorTransfer(selectedPony, { target: CASTLE_TOWER.target }, false)` (main.js ~1431).
 - Работает в follow и free режимах, только на улице и без перехода.
 
 ## 2. Константы геометрии
@@ -58,46 +58,55 @@ src/config/castle.js:
 
 Принцип: геометрия фиксирована в мировых координатах; зум меняет только камеру/масштаб (после зум-фикса). Объекты у пола привязаны к `INTERIOR_FLOOR_Y`/`CASTLE_FLOOR_Y`.
 
+## 2.1 Единый источник времени суток и сезона
+
+- Время суток: `WorldRenderer.getPhaseBucket()` → 0..3 (утро/день/вечер/ночь); `InteriorRenderer.nightBucket(night)` → 0..3 из night 0..1.
+- Сезон: `WorldRenderer` хранит `seasonPhase`/`targetSeason` (0..3), методы `cycleSeason()`, `setSeason(season)`, `getSeasonIndex()`, `getSeasonName()`, `getSeasonWeights()`.
+- Константы/палитры: `src/config/seasons.js` — `SEASON_KEYS`, `SEASON_LABELS`, `mixSeason`, `safeWeights`, `seasonHex`, `seasonGroundPalette`, `TILE_SEASONS`, `GROUND_SEASONS`.
+- Сезонный ключ в кэшах земли: `${modeIdx}|${season}` (см. CACHES.md).
+
 ## 3. Переходы между локациями
 
-- `performDoorTransfer(pony, door, instant)` (main.js ~313): проверка `door.soon`, `ALL_ROOMS`; перенос пони на `enterSpawn` (вход) или на `exitX/exitZ` либо `exitSpawnOutdoor` (выход из замка); сброс скоростей/alt; при следовании камеры — `activeLocation`, `viewport.setZoomBounds`, `camera.setWorldWidth`, `camera.snapTo`, частицы.
+- `performDoorTransfer(pony, door, instant)` (main.js ~325): проверка `door.soon`, `ALL_ROOMS`; перенос пони на `enterSpawn` (вход) или на `exitX/exitZ` либо `exitSpawnOutdoor` (выход из замка); сброс скоростей/alt; при следовании камеры — `activeLocation`, `viewport.setZoomBounds`, `camera.setWorldWidth`, `camera.snapTo`, частицы.
 - Дымка: `startTransition(applyMove)` при следовании камеры (иначе `applyMove` сразу).
-- `getCurrentDoors()` (main.js ~293): на улице → `OUTDOOR_DOORS`; в замке → `room.doors`; в домике → одна дверь `{...room.exitDoor, target:'outdoor'}`.
-- `getExitTarget(loc)` (main.js ~94): в замке → `room.back || 'outdoor'`; иначе → `outdoor`. Логика «комната → холл → улица».
-- HUD-выход: кнопка `action:'exit'` (main.js ~1375) → `performDoorTransfer(selectedPony, { target: getExitTarget(activeLocation) })`.
-- Вход по двери: `handleTapDoor(door)` (main.js ~512) — подход к двери, затем перенос; небесная дверь ведёт к лифту для не-пегасов.
-- Смена пони в другой локации: `selectPony` (main.js ~376) переводит камеру через `startTransition`.
+- `getCurrentDoors()` (main.js ~305): на улице → `OUTDOOR_DOORS`; в замке → `room.doors`; в домике → одна дверь `{...room.exitDoor, target:'outdoor'}`.
+- `getExitTarget(loc)` (main.js ~97): в замке → `room.back || 'outdoor'`; иначе → `outdoor`. Логика «комната → холл → улица».
+- HUD-выход: кнопка `action:'exit'` (main.js ~1460) → `performDoorTransfer(selectedPony, { target: getExitTarget(activeLocation) })`.
+- Вход по двери: `handleTapDoor(door)` (main.js ~528) — подход к двери, затем перенос; небесная дверь ведёт к лифту для не-пегасов.
+- Смена пони в другой локации: `selectPony` (main.js ~401) переводит камеру через `startTransition`.
 
 ## 4. Чек-лист добавления новой локации
 
 - src/config/interiors.js или src/config/castle.js: данные комнаты (id, width, enterSpawn, exitDoor/doors, platforms, props). Если замок — добавить в `CASTLE_ROOMS` (src/config/castle.js).
 - src/config/world.js: уличная дверь в `OUTDOOR_DOORS` (если домик с выходом на улицу).
 - src/main.js:
-  - `ALL_ROOMS` собирается из `INTERIORS` + `CASTLE_ROOMS` автоматически (main.js ~92).
-  - `getLocationWidth` (~94), `getBoundsFor` (~225), `getPlatformsFor` (~250), `getCurrentDoors` (~293), `getExitTarget` (~96): ветки outdoor/indoor/castle уже есть; при новой локации проверить, что indoor/castle ветки покрывают её.
-  - `performDoorTransfer` (~313) — вход/выход (enterSpawn, exitSpawnOutdoor).
-  - `handleTapDoor` (~512), `selectPony` (~376).
-  - HUD exit (~1399) и колбэки `InputSystem` (~1375-1388): `getDoors`, `getInteriorProps`, `onHitCastleTower` (только замок).
-  - `onRender` (~1759), `triggerPropEffect` (~569), ИИ (`ai.update` ~1648 с `WORLD_PROPS` только на улице).
-  - `callFriends` (~1468), мини-карта `miniMap` (~1497), `explore` (~1515) — проверить при новой локации.
-  - `__PONY_GAME__` (~1865) — экспорт новых данных при необходимости.
-- src/render/InteriorRenderer.js: `renderRoom` (~93) — основной рендер комнаты; ветки замка: `_drawCastleWalls` (~888), `_drawCastleFloor` (~1499), `_drawCastleDoors` (~191), окна `_drawCastleWindow` (~871)/`_drawCastleWindowSky` (~570); пол домиков `_drawFloorDetails` (~188); домики — отдельные `_draw*Walls` (~130-150).
+  - `ALL_ROOMS` собирается из `INTERIORS` + `CASTLE_ROOMS` автоматически (main.js ~93).
+  - `getLocationWidth` (~95), `getBoundsFor` (~237), `getPlatformsFor` (~262), `getCurrentDoors` (~305), `getExitTarget` (~97): ветки outdoor/indoor/castle уже есть; при новой локации проверить, что indoor/castle ветки покрывают её.
+  - `performDoorTransfer` (~325) — вход/выход (enterSpawn, exitSpawnOutdoor).
+  - `handleTapDoor` (~528), `selectPony` (~401).
+  - HUD exit (~1460) и колбэки `InputSystem` (~1431-1445): `getDoors`, `getInteriorProps`, `onHitCastleTower` (только замок).
+  - `onRender` (~1822), `triggerPropEffect` (~585), ИИ (`ai.update` ~1711 с `WORLD_PROPS` только на улице).
+  - `callFriends` (~1531), мини-карта `miniMap` (~1560), `explore` (~1578) — проверить при новой локации.
+  - `__PONY_GAME__` (~1930) — экспорт новых данных при необходимости.
+- src/render/InteriorRenderer.js: `renderRoom` (~98) — основной рендер комнаты; ветки замка: `_drawCastleWalls` (~142), `_drawCastleFloor` (~1507), `_drawCastleDoors` (~196), окна `_drawCastleWindow` (~575)/`_drawCastleWindowSky` (~575); пол домиков `_drawFloorDetails` (~193); домики — отдельные `_draw*Walls` (~130-150).
 - src/render/UIRenderer.js: точка на мини-карте (если применимо).
 - Константы/зум: учесть `INTERIOR_CEIL_Y`/`INTERIOR_FLOOR_Y` или `CASTLE_CEIL_Y`/`CASTLE_FLOOR_Y`; `ZOOM_MIN_INDOOR`.
 - Проверить: `node build.mjs`, загрузка бандла, консоль.
 
 ## 5. Карта кэшей (offscreen)
 
-- `InteriorRenderer._castleWinCache` (Map): окна замка; ключ `room|wx|night|ps`; сброс по размеру ≥16.
-- `InteriorRenderer._castleStaticCache` (Map): статика стен замка; ключ `room|b|z|y`; сброс ≥8.
-- `InteriorRenderer._castleFloorCache` (Map): пол замка; ключ `room|b|z|size|h|floorVariant`; сброс ≥6.
-- `InteriorRenderer._houseFloorCache` (Map): пол домика (пилот fluttershy); ключ `interior|b|z|size|h`; сброс ≥6.
-- `WorldRenderer._mountainBackdropCache`: дальний план гор; ключ `mb|bucket|3200x560`.
+Подробности — `docs/CACHES.md`. Кратко:
+- `InteriorRenderer._castleWinCache` (Map): окна замка; ключ `room|wx|nb|ps` (nb = round(night*20)); сброс FIFO при ≥16.
+- `InteriorRenderer._castleStaticCache` (Map): статика стен замка; ключ `room|b|z|y`; сброс FIFO при ≥8.
+- `InteriorRenderer._castleFloorCache` (Map): пол замка; ключ `room|b|z|size|h|floorVariant`; сброс FIFO при ≥6.
+- `InteriorRenderer._houseFloorCache` (Map): пол домика; ключ `interior|b|z|size|h`; сброс FIFO при ≥6.
+- `WorldRenderer._mountainBackdropCache`: дальний план гор; ключ `mb|bucket|3200x560` (bucket 0..3).
 - `WorldRenderer._castleCache`: силуэт замка Кантерлот; ключ `castle|bucket|400x320`.
-- `WorldRenderer._groundPatterns[4]`: трава по режиму времени.
-- `DressUpGame.thumbCache` (Map): превью предметов одевалки; сброс при >1600.
-- `colorUtils._hexCache` (Map): RGB из hex.
-- `main.js poniesByLocation` (Map) + `ponyLocVersion`: кэш пони по локациям; инвалидируется при смене локации.
+- `WorldRenderer._groundTiles` (Map): тайл деталей земли; ключ `${modeIdx}|${season}` (season 0..3).
+- `WorldRenderer._groundPatterns` (Map): CanvasPattern земли; ключ `${modeIdx}|${season}` + ctx.
+- `DressUpGame.thumbCache` (Map): превью предметов одевалки; soft-сброс hair при >1600, hard cap 1024.
+- `colorUtils._hexCache` (Map): RGB из цвета; кап 256 (FIFO).
+- `main.js poniesByLocation` (Map) + `ponyLocVersion`/`ponyLocCacheVersion`: кэш пони по локациям; инвалидируется при смене локации.
 
 ## 6. Правила и ссылки
 
@@ -107,7 +116,7 @@ src/config/castle.js:
 - Бэклог: docs/BACKLOG.md (не копировать содержимое).
 ## 7. Сборка и размер бандла
 
-- Выход: `pony-meadow-offline.html`, 2231.5 КБ, 47 модулей (минифицированная сборка).
+- Выход: `pony-meadow-offline.html`, 2308.5 КБ, 49 модулей (минифицированная сборка).
 - Без минификации (`MINIFY=0 node build.mjs`): 2623.6 КБ.
 - `build.mjs` склеивает модули в одну IIFE-область; `scripts/minify-bundle.mjs` удаляет комментарии и сжимает пробелы/табы, сохраняя переводы строк; флаг отката `MINIFY=0`.
 - Ассеты: 10 JPEG-фонов профессий в `DressUpSceneAssets.js` сжаты (качество 65, ширина 640 px, progressive JPEG, без EXIF); оригиналы в `assets/scene_originals/`.
