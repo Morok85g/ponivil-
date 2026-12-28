@@ -3960,9 +3960,11 @@ export class WorldRenderer {
 
     // Ветки библиотеки-дерева: выходят из ВЕРХНЕЙ ЧАСТИ ствола-дома (ниже кромки стен),
     // расходятся вверх по объёму кроны; основание веток перекрыто округлой верхушкой ствола.
+    // Скелет виден только зимой (по winter weight), как у лиственных.
     const libBark = lerpColor('#6a4630', '#2a1c14', night * 0.62);
-    if (w[1] < 0.999) {
-      const branchAlpha = 1 - w[1];
+    const winterWeight = bare;
+    const branchAlpha = Math.max(0, Math.min(1, (winterWeight - 0.5) / 0.5));
+    if (branchAlpha > 0.02) {
       drawSeasonBareTree(ctx, {
         noTrunk: true, seed: 21, forkY: -232, topHalfW: 24, spread: 222, crownCY: -70, crownRY: 132,
         forkSpan: 42, forkRise: 14, lean: 2,
