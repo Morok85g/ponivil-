@@ -1,7 +1,7 @@
 import { drawSeasonSnowBlob } from './SeasonNature.js?v=season-5';
 
 /**
- * Праздничный декор мира (H-1): зима — Новый год; весна — День святого Валентина.
+ * Праздничный декор мира (H-1): зима — Новый год; весна — День святого Валентина; осень — Хэллоуин.
  * Рисуется отдельным проходом поверх мира по флагу «Праздник» + сезон; в кэш статики не попадает.
  * Без новых PNG/base64 — только canvas. Без Unicode-эмодзи.
  * Модуль — IIFE-совместимый: только локальные и уникально названные верхнеуровневые объявления.
@@ -155,13 +155,13 @@ function drawHolidayWreath(ctx, x, y, r, time, night, seedPh = 0) {
   drawHolidayBow(ctx, x, y + r * 0.94, Math.max(0.7, r / 9.5));
 }
 
-/** Красный бант (две петельки и узелок). */
-function drawHolidayBow(ctx, x, y, s) {
+/** Бант (две петельки и узелок); по умолчанию красный, цвета можно переопределить (осенний). */
+function drawHolidayBow(ctx, x, y, s, fillCol = '#e0313f', edgeCol = '#9e1f2c', knotCol = '#ffd23f') {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(s, s);
-  ctx.fillStyle = '#e0313f';
-  ctx.strokeStyle = '#9e1f2c';
+  ctx.fillStyle = fillCol;
+  ctx.strokeStyle = edgeCol;
   ctx.lineWidth = 1.2;
   ctx.beginPath();
   ctx.ellipse(-5, 0, 5.2, 3.4, -0.35, 0, Math.PI * 2);
@@ -183,7 +183,7 @@ function drawHolidayBow(ctx, x, y, s) {
   ctx.lineTo(0.6, 4.2);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = '#ffd23f';
+  ctx.fillStyle = knotCol;
   ctx.beginPath();
   ctx.arc(0, 0.4, 2.2, 0, Math.PI * 2);
   ctx.fill();
@@ -423,7 +423,7 @@ function drawHolidayBigTree(ctx, x, y, night, time) {
 
 /** Ёлка (ель): гирлянды, шары и звезда на макушке — поверх ярусов и снега. */
 holidayHooks.pine = (ctx, tierList, H, night, x = 0) => {
-  if (holidayHooks.kind === 'spring') return; // весной ели без украшений
+  if (holidayHooks.kind !== 'winter') return; // весной и осенью ели без украшений
   if (!tierList || !tierList.length) return;
   const time = holidayHooks.time;
   const seed = Math.abs(x) * 0.013 + 0.4;
@@ -454,6 +454,7 @@ holidayHooks.pine = (ctx, tierList, H, night, x = 0) => {
 holidayHooks.house = (ctx, o, night) => {
   if (!o) return;
   if (holidayHooks.kind === 'spring') { drawValentineHouse(ctx, o, night); return; }
+  if (holidayHooks.kind === 'autumn') { drawAutumnHouse(ctx, o, night); return; }
   const time = holidayHooks.time;
   const wallH = o.wallH;
   const hw = o.hw;
@@ -499,6 +500,7 @@ holidayHooks.house = (ctx, o, night) => {
 /** Уличный фонарь: крупный венок с бантом на столбе. */
 holidayHooks.lamp = (ctx, night, x = 0) => {
   if (holidayHooks.kind === 'spring') { drawValentineLamp(ctx, night, x); return; }
+  if (holidayHooks.kind === 'autumn') { drawAutumnLamp(ctx, night, x); return; }
   const time = holidayHooks.time;
   ctx.save();
   ctx.lineJoin = 'round';
@@ -511,6 +513,7 @@ holidayHooks.lamp = (ctx, night, x = 0) => {
  *  домик Флаттершай, амбар Эпплджек, Клаудоминиум Радуги Дэш. */
 holidayHooks.landmark = (ctx, kind, night) => {
   if (holidayHooks.kind === 'spring') { drawValentineLandmark(ctx, kind, night); return; }
+  if (holidayHooks.kind === 'autumn') { drawAutumnLandmark(ctx, kind, night); return; }
   const time = holidayHooks.time;
   ctx.save();
   ctx.lineJoin = 'round';
@@ -1049,6 +1052,660 @@ export function drawHolidaySpringWorld(ctx, night, elapsed, viewLeft, viewRight)
   // 3. Большая арка с сердцем на Центральной площади (проём между фонарём 11600 и фонтаном 11712).
   if (VALENTINE_ARCH_X + 120 >= viewLeft && VALENTINE_ARCH_X - 120 <= viewRight) {
     drawValentineArch(ctx, VALENTINE_ARCH_X, VALENTINE_ARCH_Y, night, elapsed);
+  }
+  ctx.restore();
+}
+
+// ============================================================================
+// ОСЕНЬ — ХЭЛЛОУИН (только декор мира; поверх, не в кэш). «Прикольно, не страшно»:
+// улыбчивые тыквы, добрые фонарики, милые летучие мыши, аккуратная паутина. Без крови и ужасов.
+// ============================================================================
+const AUTUMN_LIGHT_COLS = ['#ff9a3c', '#ffd23f', '#b05be0', '#ff7a2f', '#ffc24d'];
+const AUTUMN_PUMPKIN_COLS = ['#ff8a1f', '#ff9f33', '#f26a12', '#ffb347', '#ff7f24'];
+const AUTUMN_LEAF_COLS = ['#e2681a', '#d94a1e', '#f0a02a', '#b8431a', '#e8851f'];
+const AUTUMN_BOW = ['#c2531f', '#7a2a12', '#ffd23f'];
+// Центральная площадь: тот же свободный проём между фонарём (11600) и фонтаном (11712).
+const AUTUMN_ARCH_X = 11656;
+const AUTUMN_ARCH_Y = 642;
+
+/** Кэш процедурного спрайта тёплого оранжевого ореола (радиальный градиент, без PNG/base64). */
+let autumnGlowSprite = null;
+function autumnGlowImage() {
+  if (autumnGlowSprite !== null) return autumnGlowSprite;
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+    autumnGlowSprite = false;
+    return false;
+  }
+  try {
+    const c = document.createElement('canvas');
+    c.width = 64; c.height = 64;
+    const g = c.getContext('2d');
+    const rg = g.createRadialGradient(32, 32, 1, 32, 32, 32);
+    rg.addColorStop(0, 'rgba(255, 226, 150, 1)');
+    rg.addColorStop(0.32, 'rgba(255, 176, 84, 0.56)');
+    rg.addColorStop(0.68, 'rgba(255, 138, 48, 0.2)');
+    rg.addColorStop(1, 'rgba(255, 120, 36, 0)');
+    g.fillStyle = rg;
+    g.fillRect(0, 0, 64, 64);
+    autumnGlowSprite = c;
+  } catch (e) {
+    autumnGlowSprite = false;
+  }
+  return autumnGlowSprite;
+}
+
+/** Тёплый оранжево-жёлтый ореол вокруг тыквы/фонарика; fallback — круглая подложка. */
+function drawAutumnGlow(ctx, x, y, R, alpha) {
+  if (alpha <= 0.01 || R <= 0) return;
+  const img = autumnGlowImage();
+  const prevA = ctx.globalAlpha;
+  ctx.globalAlpha = prevA * Math.min(1, alpha);
+  if (img && typeof ctx.drawImage === 'function') {
+    ctx.drawImage(img, x - R, y - R, R * 2, R * 2);
+  } else {
+    ctx.fillStyle = 'rgba(255, 176, 84, 1)';
+    ctx.beginPath();
+    ctx.arc(x, y, R * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = prevA;
+}
+
+/** Тыква без лица: рёбрышки, черенок и листик (r — полуширина). */
+function drawAutumnPumpkin(ctx, x, y, r, col = '#ff8a1f', hi = 0.45) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  // Черенок и листик.
+  ctx.strokeStyle = '#5d6b22';
+  ctx.lineWidth = Math.max(1.4, r * 0.2);
+  ctx.beginPath();
+  ctx.moveTo(0, -r * 0.86);
+  ctx.quadraticCurveTo(r * 0.1, -r * 1.12, r * 0.26, -r * 1.16);
+  ctx.stroke();
+  ctx.fillStyle = '#6f9a2a';
+  ctx.beginPath();
+  ctx.ellipse(-r * 0.34, -r * 1.0, r * 0.36, r * 0.17, -0.5, 0, Math.PI * 2);
+  ctx.fill();
+  // Тело: две боковые дольки и центральная.
+  ctx.strokeStyle = 'rgba(120, 46, 8, 0.5)';
+  ctx.lineWidth = Math.max(1, r * 0.09);
+  for (const sx of [-1, 1]) {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.ellipse(sx * r * 0.5, 0, r * 0.52, r * 0.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r * 0.58, r * 0.9, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  if (hi > 0.02) {
+    ctx.fillStyle = `rgba(255, 238, 196, ${Math.min(1, hi).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.3, -r * 0.42, r * 0.2, r * 0.34, 0.35, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** Добрая тыква-фонарик: круглые глаза, маленький носик, широкая улыбка с двумя зубками,
+ *  тёплый жёлтый свет внутри; ореол ночью сильнее, днём слабее. */
+function drawAutumnJack(ctx, x, y, r, night, time) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  const pulse = 0.9 + 0.1 * Math.sin(time * 1.8);
+  drawAutumnGlow(ctx, 0, 0, r * 2.6, Math.min(1, (0.1 + 0.52 * night) * pulse));
+  // Черенок и листик.
+  ctx.strokeStyle = '#5d6b22';
+  ctx.lineWidth = Math.max(2, r * 0.2);
+  ctx.beginPath();
+  ctx.moveTo(0, -r * 0.84);
+  ctx.quadraticCurveTo(r * 0.12, -r * 1.12, r * 0.3, -r * 1.16);
+  ctx.stroke();
+  ctx.fillStyle = '#6f9a2a';
+  ctx.beginPath();
+  ctx.ellipse(-r * 0.38, -r * 1.0, r * 0.4, r * 0.18, -0.5, 0, Math.PI * 2);
+  ctx.fill();
+  // Тело: боковые дольки и центральная.
+  ctx.strokeStyle = 'rgba(120, 46, 8, 0.55)';
+  ctx.lineWidth = Math.max(1.4, r * 0.08);
+  for (const sx of [-1, 1]) {
+    ctx.fillStyle = '#f27416';
+    ctx.beginPath();
+    ctx.ellipse(sx * r * 0.52, 0, r * 0.5, r * 0.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#ff8a1f';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r * 0.58, r * 0.9, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  // Тёплый блик сверху.
+  ctx.fillStyle = 'rgba(255, 236, 190, 0.5)';
+  ctx.beginPath();
+  ctx.ellipse(-r * 0.32, -r * 0.46, r * 0.18, r * 0.32, 0.35, 0, Math.PI * 2);
+  ctx.fill();
+  // Лицо: тёплый жёлтый свет, ночью ярче.
+  const lit = Math.min(1, (0.7 + 0.3 * night) * pulse);
+  const face = `rgba(255, 214, 64, ${lit.toFixed(3)})`;
+  for (const sx of [-1, 1]) {
+    ctx.fillStyle = face;
+    ctx.beginPath();
+    ctx.ellipse(sx * r * 0.3, -r * 0.2, r * 0.17, r * 0.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.beginPath();
+    ctx.arc(sx * r * 0.3 - r * 0.05, -r * 0.26, r * 0.055, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Носик — маленький треугольник.
+  ctx.fillStyle = face;
+  ctx.beginPath();
+  ctx.moveTo(0, -r * 0.02);
+  ctx.lineTo(-r * 0.09, r * 0.12);
+  ctx.lineTo(r * 0.09, r * 0.12);
+  ctx.closePath();
+  ctx.fill();
+  // Широкая добрая улыбка.
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.5, r * 0.26);
+  ctx.quadraticCurveTo(0, r * 0.82, r * 0.5, r * 0.26);
+  ctx.quadraticCurveTo(r * 0.26, r * 0.44, 0, r * 0.46);
+  ctx.quadraticCurveTo(-r * 0.26, r * 0.44, -r * 0.5, r * 0.26);
+  ctx.closePath();
+  ctx.fill();
+  // Два зубка.
+  for (const sx of [-1, 1]) {
+    ctx.fillStyle = '#ff8a1f';
+    ctx.beginPath();
+    ctx.roundRect(sx * r * 0.2 - r * 0.07, r * 0.34, r * 0.14, r * 0.15, r * 0.03);
+    ctx.fill();
+  }
+  // Румянец.
+  ctx.fillStyle = 'rgba(255, 120, 120, 0.28)';
+  for (const sx of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(sx * r * 0.56, r * 0.08, r * 0.1, r * 0.07, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** Милая летучая мышь: круглая мохнатая тельце-голова, ушки, большие глазки, крылья с фестонами.
+ *  wing (-1..1) — лёгкое покачивание крыльев. */
+function drawAutumnBat(ctx, x, y, r, col = '#4b3568', wing = 0, alpha = 1) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.globalAlpha *= Math.min(1, Math.max(0, alpha));
+  ctx.fillStyle = col;
+  ctx.strokeStyle = 'rgba(24, 14, 40, 0.55)';
+  ctx.lineWidth = Math.max(0.8, r * 0.1);
+  // Крылья.
+  for (const sx of [-1, 1]) {
+    ctx.save();
+    ctx.scale(sx, 1);
+    ctx.rotate(wing * 0.22);
+    ctx.beginPath();
+    ctx.moveTo(r * 0.4, -r * 0.1);
+    ctx.quadraticCurveTo(r * 1.5, -r * (0.9 + wing * 0.2), r * 2.1, -r * 0.3);
+    ctx.quadraticCurveTo(r * 1.75, r * 0.05, r * 1.55, r * 0.35);
+    ctx.quadraticCurveTo(r * 1.3, r * 0.05, r * 1.05, r * 0.4);
+    ctx.quadraticCurveTo(r * 0.85, r * 0.05, r * 0.6, r * 0.34);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+  // Ушки.
+  for (const sx of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(sx * r * 0.22, -r * 0.6);
+    ctx.lineTo(sx * r * 0.48, -r * 1.18);
+    ctx.lineTo(sx * r * 0.62, -r * 0.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  }
+  // Тело-голова.
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r * 0.72, r * 0.86, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  // Большие добрые глаза.
+  for (const sx of [-1, 1]) {
+    ctx.fillStyle = '#fff6e6';
+    ctx.beginPath();
+    ctx.arc(sx * r * 0.28, -r * 0.12, r * 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#2a1b3f';
+    ctx.beginPath();
+    ctx.arc(sx * r * 0.31, -r * 0.1, r * 0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(sx * r * 0.28 - r * 0.03, -r * 0.15, r * 0.035, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Улыбка.
+  ctx.strokeStyle = '#ffd9a8';
+  ctx.lineWidth = Math.max(0.8, r * 0.09);
+  ctx.beginPath();
+  ctx.arc(0, r * 0.18, r * 0.2, 0.15 * Math.PI, 0.85 * Math.PI);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Декоративная паутинка в секторе углов a0..a1 (радианы), полупрозрачная, аккуратная. */
+function drawAutumnWeb(ctx, x, y, r, a0, a1, alpha = 0.55) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.globalAlpha *= Math.min(1, Math.max(0, alpha));
+  ctx.strokeStyle = 'rgba(236, 232, 255, 0.9)';
+  ctx.lineWidth = Math.max(0.7, r * 0.05);
+  const spokes = 5;
+  for (let i = 0; i < spokes; i++) {
+    const a = a0 + ((a1 - a0) * i) / (spokes - 1);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    ctx.stroke();
+  }
+  for (let ring = 1; ring <= 3; ring++) {
+    const rr = r * (ring / 3.4);
+    ctx.beginPath();
+    for (let i = 0; i < spokes; i++) {
+      const a = a0 + ((a1 - a0) * i) / (spokes - 1);
+      const px = Math.cos(a) * rr;
+      const py = Math.sin(a) * rr;
+      if (i === 0) ctx.moveTo(px, py);
+      else {
+        const am = a0 + ((a1 - a0) * (i - 0.5)) / (spokes - 1);
+        ctx.quadraticCurveTo(Math.cos(am) * rr * 0.86, Math.sin(am) * rr * 0.86, px, py);
+      }
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Осенний листик-декор: овал с острым кончиком и прожилкой. */
+function drawAutumnLeaf(ctx, x, y, r, col, rot = 0, alpha = 1) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.globalAlpha *= Math.min(1, Math.max(0, alpha));
+  ctx.fillStyle = col;
+  ctx.strokeStyle = 'rgba(96, 40, 10, 0.45)';
+  ctx.lineWidth = Math.max(0.7, r * 0.12);
+  ctx.beginPath();
+  ctx.moveTo(0, -r);
+  ctx.quadraticCurveTo(r * 0.8, -r * 0.2, 0, r);
+  ctx.quadraticCurveTo(-r * 0.8, -r * 0.2, 0, -r);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(0, -r * 0.7);
+  ctx.lineTo(0, r * 0.9);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Тёплый бумажный фонарик с ореолом (свой режим мигания у каждой нити). */
+function drawAutumnLantern(ctx, x, y, r, time, night, mode, idx, seed, col = '#ff9a3c') {
+  const b = holidayBulbPulse(mode, idx, time, seed);
+  const glowA = Math.min(1, (0.1 + 0.55 * night) * (0.35 + 0.65 * b));
+  drawAutumnGlow(ctx, x, y, r * 4.6, glowA);
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(x, y, r * 0.86, r, 0, 0, Math.PI * 2);
+  ctx.fillStyle = col;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(120, 46, 8, 0.6)';
+  ctx.lineWidth = Math.max(0.8, r * 0.16);
+  ctx.stroke();
+  ctx.fillStyle = `rgba(255, 236, 150, ${(0.5 + 0.45 * b).toFixed(3)})`;
+  ctx.beginPath();
+  ctx.ellipse(x - r * 0.18, y - r * 0.1, r * 0.34, r * 0.48, 0.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#6b3a1c';
+  ctx.fillRect(x - r * 0.34, y - r * 1.12, r * 0.68, r * 0.22);
+  ctx.fillRect(x - r * 0.26, y + r * 0.9, r * 0.52, r * 0.2);
+  ctx.restore();
+}
+
+/** Гирлянда из тыковок и фонариков (провис sag вниз): ≤ 10 тыковок + ≤ 9 фонариков ≤ 28 на нить. */
+function drawAutumnPumpkinGarland(ctx, x1, y1, x2, y2, sag, n, time, night, seedPh = 0, bulk = 1) {
+  const mx = (x1 + x2) * 0.5;
+  const my = (y1 + y2) * 0.5 + sag;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(92, 58, 34, 0.72)';
+  ctx.lineWidth = 1.4 + 0.5 * bulk;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.quadraticCurveTo(mx, my, x2, y2);
+  ctx.stroke();
+  const count = Math.max(1, Math.min(10, n | 0));
+  const mode = holidayModeOf(seedPh + 1.3);
+  const seed = Math.abs(seedPh) % 7.13;
+  for (let i = 0; i < count; i++) {
+    const t = (i + 0.5) / count;
+    const u = 1 - t;
+    const px = u * u * x1 + 2 * u * t * mx + t * t * x2;
+    const py = u * u * y1 + 2 * u * t * my + t * t * y2 + 2.6 + 1.2 * bulk;
+    const r = (4.2 + (i % 2) * 0.9) * bulk;
+    drawAutumnPumpkin(ctx, px, py, r, AUTUMN_PUMPKIN_COLS[i % AUTUMN_PUMPKIN_COLS.length], 0.45);
+  }
+  for (let i = 0; i < Math.max(0, count - 1); i++) {
+    const t = (i + 1) / count;
+    const u = 1 - t;
+    const px = u * u * x1 + 2 * u * t * mx + t * t * x2;
+    const py = u * u * y1 + 2 * u * t * my + t * t * y2 + 1.2;
+    drawAutumnLantern(ctx, px, py, 2.6 * bulk, time, night, mode, i + 1, seed + 2.1,
+      AUTUMN_LIGHT_COLS[(i + 1) % AUTUMN_LIGHT_COLS.length]);
+  }
+  ctx.restore();
+}
+
+/** Венок из осенних листьев и веточек с маленькими тыковками и бантом (радиус r). */
+function drawAutumnWreath(ctx, x, y, r, time, night, seedPh = 0) {
+  ctx.save();
+  ctx.translate(x, y);
+  const b = holidayBulbPulse(2, 0, time, seedPh);
+  drawAutumnGlow(ctx, 0, 0, r * 2.4, Math.min(1, (0.1 + 0.38 * night) * (0.4 + 0.6 * b)));
+  // Веточки-основа.
+  ctx.strokeStyle = '#6b4222';
+  ctx.lineWidth = Math.max(4.5, r * 0.46);
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.stroke();
+  // Листья по кругу.
+  const n = Math.max(6, Math.round(r / 3.6));
+  for (let i = 0; i < n; i++) {
+    const a = (i * Math.PI * 2) / n - Math.PI / 2;
+    drawAutumnLeaf(ctx, Math.cos(a) * r, Math.sin(a) * r, r * 0.46,
+      AUTUMN_LEAF_COLS[i % AUTUMN_LEAF_COLS.length], a + Math.PI / 2 + 0.5, 0.95);
+  }
+  // Две маленькие тыковки на венке.
+  drawAutumnPumpkin(ctx, -r * 0.72, -r * 0.52, r * 0.32, '#ff8a1f', 0.4);
+  drawAutumnPumpkin(ctx, r * 0.72, -r * 0.52, r * 0.32, '#ff9f33', 0.4);
+  ctx.restore();
+  drawHolidayBow(ctx, x, y + r * 1.0, Math.max(0.75, r / 9.5), ...AUTUMN_BOW);
+}
+
+/** Большая улыбчивая тыква-джек на пне под ветвяной аркой с фонариками.
+ *  Ширина ≤ 90 px (полуширина ≤ 45), высота ≈ 265 px. */
+function drawAutumnArch(ctx, x, y, night, time) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  const glowPulse = 0.88 + 0.12 * Math.sin(time * 1.7);
+  // Мягкая тень на брусчатке.
+  ctx.fillStyle = 'rgba(50, 26, 54, 0.26)';
+  ctx.beginPath();
+  ctx.ellipse(0, 6, 44, 11, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Тёплое оранжевое свечение (ночью сильнее, днём слабее).
+  if (night > 0.03) drawAutumnGlow(ctx, 0, -90, 170, (0.16 + 0.42 * night) * glowPulse);
+
+  const archCy = -104;
+  const archRx = 36;
+  const archRy = 122;
+  // Ветвяная арка (полуэллипс): тёмная ветка и светлее поверх.
+  const traceArch = () => { ctx.beginPath(); ctx.ellipse(0, archCy, archRx, archRy, 0, Math.PI, Math.PI * 2); };
+  ctx.strokeStyle = '#4a2a18'; ctx.lineWidth = 11; traceArch(); ctx.stroke();
+  ctx.strokeStyle = '#7a4a26'; ctx.lineWidth = 7; traceArch(); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255, 196, 120, 0.35)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.ellipse(0, archCy, archRx - 1, archRy - 4, 0, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke();
+  // Осенние листья на арке.
+  for (let i = 0; i < 10; i++) {
+    const a = Math.PI + ((i + 0.5) / 10) * Math.PI;
+    drawAutumnLeaf(ctx, Math.cos(a) * archRx, archCy + Math.sin(a) * archRy, 5.2,
+      AUTUMN_LEAF_COLS[i % AUTUMN_LEAF_COLS.length], a + 0.6, 0.95);
+  }
+  // Фонарики, свисающие с арки (режим «бегущая волна»).
+  for (let i = 0; i < 5; i++) {
+    const a = Math.PI + ((i + 0.5) / 5) * Math.PI;
+    const lx = Math.cos(a) * archRx;
+    const ly = archCy + Math.sin(a) * archRy;
+    ctx.strokeStyle = 'rgba(70, 44, 26, 0.8)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx, ly + 12); ctx.stroke();
+    drawAutumnLantern(ctx, lx, ly + 18, 5.6, time, night, 0, i, 2.3,
+      AUTUMN_LIGHT_COLS[i % AUTUMN_LIGHT_COLS.length]);
+  }
+  // Стойки-ветки от арки до пня и листики на них.
+  for (const sx of [-archRx, archRx]) {
+    ctx.strokeStyle = '#4a2a18'; ctx.lineWidth = 11;
+    ctx.beginPath(); ctx.moveTo(sx, archCy); ctx.lineTo(sx, -20); ctx.stroke();
+    ctx.strokeStyle = '#7a4a26'; ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.moveTo(sx, archCy); ctx.lineTo(sx, -20); ctx.stroke();
+    const ox = sx < 0 ? -4 : 4;
+    drawAutumnLeaf(ctx, sx + ox, -82, 5, AUTUMN_LEAF_COLS[sx < 0 ? 0 : 2], sx < 0 ? -0.6 : 0.6, 0.95);
+    drawAutumnLeaf(ctx, sx + ox, -52, 4.6, AUTUMN_LEAF_COLS[sx < 0 ? 2 : 0], sx < 0 ? -0.5 : 0.5, 0.95);
+  }
+  // Пень-постамент.
+  ctx.fillStyle = '#8a5a32';
+  ctx.strokeStyle = '#553318';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.roundRect(-40, -22, 80, 25, 6); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#a9763f';
+  ctx.beginPath(); ctx.roundRect(-38, -27, 76, 10, 5); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#c99a5e';
+  ctx.beginPath(); ctx.ellipse(0, -23, 33, 4.6, 0, 0, Math.PI * 2); ctx.fill();
+  // Большая тыква-джек на пне (впереди стоек арки).
+  drawAutumnJack(ctx, 0, -78, 32, night, time);
+  // Маленькие тыковки у подножия пня.
+  drawAutumnPumpkin(ctx, -36, -4, 8.5, '#ff9f33', 0.45);
+  drawAutumnPumpkin(ctx, 36, -6, 8, '#f26a12', 0.45);
+  drawAutumnPumpkin(ctx, -23, 3, 6, '#ffb347', 0.45);
+  drawAutumnPumpkin(ctx, 24, 4, 5.6, '#ff8a1f', 0.45);
+  drawAutumnPumpkin(ctx, 0, 6, 7, '#ff9f33', 0.45);
+  // Маленькая летучая мышь над аркой (лёгкое покачивание).
+  drawAutumnBat(ctx, 0, -244, 7.5, '#4b3568', Math.sin(time * 1.9) * 0.6, 0.98);
+  ctx.restore();
+}
+
+/** Дом осенью: гирлянды из тыковок и фонариков по карнизу, осенние банты, тыковки на подоконниках,
+ *  маленькие летучие мыши над окнами, паутинки в верхних углах под карнизом, венок из листьев на двери. */
+function drawAutumnHouse(ctx, o, night) {
+  const time = holidayHooks.time;
+  const wallH = o.wallH;
+  const hw = o.hw;
+  const seed = ((o.x ?? hw * 5) * 0.011) + hw * 0.017;
+  const y = -wallH + 3;
+  const xl = -hw + 10;
+  const xr = hw - 10;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  const centerGap = !o.twoStory && o.sign ? 22 : 0;
+  if (centerGap > 0) {
+    drawAutumnPumpkinGarland(ctx, xl, y, -centerGap, y + 1, 6, 4, time, night, seed, 1.3);
+    drawAutumnPumpkinGarland(ctx, centerGap, y + 1, xr, y, 6, 4, time, night, seed + 1.9, 1.3);
+  } else {
+    const n = Math.max(5, Math.min(10, Math.round((xr - xl) / 22)));
+    drawAutumnPumpkinGarland(ctx, xl, y, xr, y, 7, n, time, night, seed, 1.35);
+  }
+  drawHolidayBow(ctx, xl + 4, y + 2, 1.3, ...AUTUMN_BOW);
+  drawHolidayBow(ctx, xr - 4, y + 2, 1.3, ...AUTUMN_BOW);
+  // Декоративная паутинка в верхних углах под карнизом.
+  drawAutumnWeb(ctx, -hw + 4, y + 1, 9, Math.PI * 0.5, Math.PI, 0.5);
+  drawAutumnWeb(ctx, hw - 4, y + 1, 9, 0, Math.PI * 0.5, 0.5);
+  const wFull = o.w ?? hw * 2;
+  // Окна первого этажа: тыковки на подоконниках и маленькая летучая мышь над окном.
+  if (wFull >= 126) {
+    for (let side = -1; side <= 1; side += 2) {
+      const wx = side * hw * 0.58;
+      const wy = -46;
+      drawAutumnPumpkin(ctx, wx - 10, wy + 22, 4.6, '#ff8a1f', 0.45);
+      drawAutumnPumpkin(ctx, wx + 2, wy + 23, 5.6, '#ff9f33', 0.45);
+      drawAutumnPumpkin(ctx, wx + 13, wy + 22, 4.2, '#f26a12', 0.45);
+      if (!o.awning) drawAutumnBat(ctx, wx, wy - 25, 4.2, '#4b3568', Math.sin(time * 1.6 + wx * 0.07) * 0.5, 0.95);
+    }
+  }
+  if (o.twoStory) {
+    for (const fx of [-hw * 0.48, 0, hw * 0.48]) {
+      const wy = -wallH * 0.76;
+      drawAutumnPumpkin(ctx, fx - 8, wy + 20, 4.0, '#ff9f33', 0.45);
+      drawAutumnPumpkin(ctx, fx + 3, wy + 21, 4.8, '#ff8a1f', 0.45);
+      drawAutumnBat(ctx, fx, wy - 23, 4.0, '#4b3568', Math.sin(time * 1.5 + fx * 0.09) * 0.5, 0.95);
+    }
+  }
+  // Венок из листьев на двери (дверь и ручка свободны).
+  drawAutumnWreath(ctx, 0, -44, 12, time, night, seed + 0.5);
+  ctx.restore();
+}
+
+/** Уличный фонарь осенью: венок из листьев с бантом, маленькая улыбчивая тыковка-фонарик под плафоном, паутинка. */
+function drawAutumnLamp(ctx, night, x = 0) {
+  const time = holidayHooks.time;
+  const seed = Math.abs(x) * 0.017 + 0.6;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  drawAutumnWreath(ctx, 0, -104, 13, time, night, seed);
+  drawAutumnJack(ctx, 0, -128, 6.2, night, time);
+  drawAutumnWeb(ctx, -3, -84, 8, Math.PI * 0.5, Math.PI * 1.12, 0.45);
+  ctx.restore();
+}
+
+/** Достопримечательности и домики пони осенью: гирлянды из тыковок и фонариков, венки из листьев,
+ *  осенние банты, тыковки у входа, милые летучие мыши, паутинки. */
+function drawAutumnLandmark(ctx, kind, night) {
+  const time = holidayHooks.time;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  if (kind === 'townhall') {
+    drawAutumnPumpkinGarland(ctx, -160, -158, 160, -158, 12, 10, time, night, 0.4, 1.45);
+    drawAutumnWreath(ctx, -134, -140, 13.5, time, night, 0.2);
+    drawAutumnWreath(ctx, 134, -140, 13.5, time, night, 1.6);
+    drawHolidayBow(ctx, -64, -126, 1.45, ...AUTUMN_BOW);
+    drawHolidayBow(ctx, 64, -126, 1.45, ...AUTUMN_BOW);
+    drawAutumnJack(ctx, 0, -137, 7, night, time);
+    drawAutumnPumpkin(ctx, -74, -36, 6.5, '#ff9f33', 0.45);
+    drawAutumnPumpkin(ctx, 74, -36, 6.5, '#ff8a1f', 0.45);
+    drawAutumnBat(ctx, -104, -104, 5.4, '#4b3568', Math.sin(time * 1.6 + 0.4) * 0.5, 0.95);
+    drawAutumnBat(ctx, 104, -104, 5.4, '#4b3568', Math.sin(time * 1.6 + 1.9) * 0.5, 0.95);
+  } else if (kind === 'sugarcube') {
+    drawAutumnPumpkinGarland(ctx, -138, -143, 138, -143, 10, 10, time, night, 0.8, 1.45);
+    drawAutumnJack(ctx, 0, -128, 7, night, time);
+    drawHolidayBow(ctx, -52, -128, 1.4, ...AUTUMN_BOW);
+    drawHolidayBow(ctx, 52, -128, 1.4, ...AUTUMN_BOW);
+    drawAutumnPumpkin(ctx, -98, -104, 5.2, '#ff9f33', 0.45);
+    drawAutumnPumpkin(ctx, 98, -104, 5.2, '#f26a12', 0.45);
+    drawAutumnPumpkin(ctx, -130, -36, 6.5, '#ff8a1f', 0.45);
+    drawAutumnPumpkin(ctx, 130, -36, 6.5, '#ff9f33', 0.45);
+    drawAutumnBat(ctx, -96, -196, 5.6, '#4b3568', Math.sin(time * 1.7 + 0.8) * 0.5, 0.95);
+    drawAutumnBat(ctx, 92, -200, 5.6, '#4b3568', Math.sin(time * 1.7 + 2.2) * 0.5, 0.95);
+  } else if (kind === 'boutique') {
+    drawAutumnPumpkinGarland(ctx, -154, -150, 154, -150, 12, 10, time, night, 1.1, 1.45);
+    drawAutumnPumpkinGarland(ctx, -92, -268, 92, -268, 8, 7, time, night, 2.2, 1.25);
+    drawAutumnWreath(ctx, 0, -86, 18, time, night, 1.3);
+    drawHolidayBow(ctx, -92, -264, 1.4, ...AUTUMN_BOW);
+    drawHolidayBow(ctx, 92, -264, 1.4, ...AUTUMN_BOW);
+    drawAutumnBat(ctx, -70, -214, 5.6, '#4b3568', Math.sin(time * 1.6 + 1.2) * 0.5, 0.95);
+    drawAutumnBat(ctx, 70, -214, 5.6, '#4b3568', Math.sin(time * 1.6 + 2.8) * 0.5, 0.95);
+    drawAutumnPumpkin(ctx, -142, -34, 6.8, '#ff9f33', 0.45);
+    drawAutumnPumpkin(ctx, 142, -34, 6.8, '#ff8a1f', 0.45);
+  } else if (kind === 'palace') {
+    drawAutumnPumpkinGarland(ctx, -68, -196, 68, -196, 5, 6, time, night, 0.5, 1.25);
+    drawAutumnPumpkinGarland(ctx, -196, -200, -150, -262, 5, 4, time, night, 0.9, 1.2);
+    drawAutumnPumpkinGarland(ctx, 150, -262, 196, -200, 5, 4, time, night, 2.4, 1.2);
+    drawAutumnWreath(ctx, -92, -216, 12.5, time, night, 0.6);
+    drawAutumnWreath(ctx, 92, -216, 12.5, time, night, 2.2);
+    drawHolidayBow(ctx, -196, -196, 1.4, ...AUTUMN_BOW);
+    drawHolidayBow(ctx, 196, -196, 1.4, ...AUTUMN_BOW);
+    drawAutumnBat(ctx, -148, -300, 6, '#4b3568', Math.sin(time * 1.8 + 0.3) * 0.5, 0.95);
+    drawAutumnBat(ctx, 148, -300, 6, '#4b3568', Math.sin(time * 1.8 + 2.0) * 0.5, 0.95);
+  } else if (kind === 'gazebo') {
+    drawAutumnPumpkinGarland(ctx, -92, -124, 92, -124, 26, 8, time, night, 0.9, 1.35);
+    drawAutumnWreath(ctx, 0, -98, 14, time, night, 1.1);
+    drawHolidayBow(ctx, -94, -124, 1.3, ...AUTUMN_BOW);
+    drawHolidayBow(ctx, 94, -124, 1.3, ...AUTUMN_BOW);
+    drawAutumnJack(ctx, 0, -188, 7.5, night, time);
+  } else if (kind === 'fluttershy') {
+    drawAutumnPumpkinGarland(ctx, -134, -179, 134, -179, 6, 9, time, night, 3.3, 1.35);
+    drawHolidayBow(ctx, -134, -176, 1.45, ...AUTUMN_BOW);
+    drawHolidayBow(ctx, 134, -176, 1.45, ...AUTUMN_BOW);
+    drawAutumnWreath(ctx, 0, -133, 15.5, time, night, 3.7);
+    drawAutumnPumpkinGarland(ctx, -108, -95, -64, -95, 4, 2, time, night, 4.1, 1.1);
+    drawAutumnPumpkinGarland(ctx, 64, -95, 108, -95, 4, 2, time, night, 5.2, 1.1);
+    drawAutumnPumpkin(ctx, -96, -116, 5, '#ff9f33', 0.45);
+    drawAutumnPumpkin(ctx, 98, -116, 5, '#ff8a1f', 0.45);
+    drawAutumnBat(ctx, -104, -214, 5.6, '#4b3568', Math.sin(time * 1.6 + 0.5) * 0.5, 0.95);
+    drawAutumnBat(ctx, -36, -252, 5.6, '#4b3568', Math.sin(time * 1.6 + 1.4) * 0.5, 0.95);
+    drawAutumnBat(ctx, 44, -258, 5.6, '#4b3568', Math.sin(time * 1.6 + 2.3) * 0.5, 0.95);
+    drawAutumnBat(ctx, 112, -212, 5.6, '#4b3568', Math.sin(time * 1.6 + 3.1) * 0.5, 0.95);
+    drawAutumnWeb(ctx, -6, -6, 16, 0, Math.PI * 0.5, 0.4);
+  } else if (kind === 'barn') {
+    drawAutumnPumpkinGarland(ctx, -150, -158, -30, -258, 5, 5, time, night, 1.7, 1.35);
+    drawAutumnPumpkinGarland(ctx, 30, -258, 150, -158, 5, 5, time, night, 3.1, 1.35);
+    drawAutumnWreath(ctx, -104, -96, 15.5, time, night, 2.3);
+    drawAutumnWreath(ctx, 104, -96, 15.5, time, night, 4.4);
+    drawHolidayBow(ctx, 0, -116, 1.5, ...AUTUMN_BOW);
+    drawAutumnLantern(ctx, -80, -236, 5.2, time, night, 0, 1, 4.0, '#ff9a3c');
+    drawAutumnLantern(ctx, 0, -286, 5.4, time, night, 0, 2, 4.0, '#ffd23f');
+    drawAutumnLantern(ctx, 80, -236, 5.2, time, night, 0, 3, 4.0, '#ff9a3c');
+    drawAutumnPumpkin(ctx, -22, 2, 7, '#ff9f33', 0.45);
+    drawAutumnPumpkin(ctx, 22, 3, 6.6, '#ff8a1f', 0.45);
+  } else if (kind === 'cloudominium') {
+    drawAutumnPumpkinGarland(ctx, -120, -131, 120, -131, 5, 9, time, night, 0.8, 1.35);
+    drawAutumnWreath(ctx, -112, -40, 11.5, time, night, 1.9);
+    drawAutumnWreath(ctx, 112, -40, 11.5, time, night, 3.6);
+    drawHolidayBow(ctx, 0, -104, 1.35, ...AUTUMN_BOW);
+    drawAutumnBat(ctx, -112, -152, 6, '#4b3568', Math.sin(time * 1.7 + 0.7) * 0.5, 0.95);
+    drawAutumnBat(ctx, 112, -152, 6, '#4b3568', Math.sin(time * 1.7 + 2.5) * 0.5, 0.95);
+    drawAutumnPumpkin(ctx, -126, -8, 6.4, '#ff9f33', 0.45);
+    drawAutumnPumpkin(ctx, 126, -8, 6.4, '#ff8a1f', 0.45);
+    drawAutumnPumpkin(ctx, -92, -10, 5.6, '#f26a12', 0.45);
+    drawAutumnPumpkin(ctx, 92, -10, 5.6, '#ffb347', 0.45);
+  }
+  ctx.restore();
+}
+
+/**
+ * Отдельный осенний праздничный проход по улице (осень + «Праздник» вкл).
+ * Не кэшируется: при выключении или смене сезона исчезает в том же кадре.
+ */
+export function drawHolidayAutumnWorld(ctx, night, elapsed, viewLeft, viewRight) {
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  // 1. Статичные осенние листья и милые летучие мыши над улицей (детерминированно, без частиц).
+  for (let z = 6; z <= 14; z++) {
+    for (let k = 0; k < 3; k++) {
+      const fx = z * 1280 + 180 + k * 360 + ((z * 37 + k * 53) % 90);
+      if (fx + 30 < viewLeft || fx - 30 > viewRight) continue;
+      const fy = 60 + ((z * 53 + k * 97) % 140);
+      if ((z + k) % 2 === 0) {
+        drawAutumnBat(ctx, fx, fy, 6.2 + ((z + k * 3) % 3) * 1.1, '#4b3568',
+          Math.sin(elapsed * 1.5 + z * 0.43 + k * 1.7) * 0.55, 0.95);
+      } else {
+        drawAutumnLeaf(ctx, fx, fy, 6.5 + ((z + k * 3) % 3) * 1.3,
+          AUTUMN_LEAF_COLS[(z + k) % AUTUMN_LEAF_COLS.length], z * 0.7 + k * 1.1, 0.92);
+      }
+    }
+  }
+  // 2. Гирлянды из тыковок и фонариков между фонарями (7 пар, как зимой и весной).
+  for (const [lx1, lx2] of HOLIDAY_GARLAND_PAIRS) {
+    if (lx2 + 80 < viewLeft || lx1 - 80 > viewRight) continue;
+    const n = Math.max(5, Math.min(10, Math.round((lx2 - lx1 - 40) / 56)));
+    drawAutumnPumpkinGarland(ctx, lx1, 378, lx2, 378, 52, n, elapsed, night, lx1 * 0.013, 1.25);
+  }
+  // 3. Большая улыбчивая тыква-джек под ветвяной аркой на Центральной площади
+  //    (проём между фонарём 11600 и фонтаном 11712).
+  if (AUTUMN_ARCH_X + 120 >= viewLeft && AUTUMN_ARCH_X - 120 <= viewRight) {
+    drawAutumnArch(ctx, AUTUMN_ARCH_X, AUTUMN_ARCH_Y, night, elapsed);
   }
   ctx.restore();
 }
