@@ -29,9 +29,9 @@ const HouseFloorImpl = (() => {
 
   const STYLES = Object.freeze({
     fluttershy: {
-      kind: 'plank', cols: 11, Q: 1.105, seed: 101,
+      kind: 'plank', cols: 14, Q: 1.12, seed: 101,
       wood: ['#d7a06a', '#cb915b', '#dfb07c', '#c48752', '#d29a63'],
-      seam: '#7a4c26', bevel: '#fff0d2', shadow: '#5c3519',
+      seam: '#b87f4f', bevel: '#fff0d2', shadow: '#5c3519',
       windows: [515, 825], rug: 'fluttershy',
     },
   });
@@ -51,27 +51,6 @@ const HouseFloorImpl = (() => {
     }
   }
 
-  function cells(st, r, tA, tB, over, cb) {
-    const N = st.cols;
-    const STEP = W / N;
-    const off = (r % 2) * (STEP / 2);
-    const hw = STEP / 2 - (over || 1.6);
-    for (let ci = -3; ci <= N + 3; ci++) {
-      const Xc = off + (ci + 0.5) * STEP;
-      const xLT = VX + (Xc - hw - VX) * tA;
-      const xRT = VX + (Xc + hw - VX) * tA;
-      const xLB = VX + (Xc - hw - VX) * tB;
-      const xRB = VX + (Xc + hw - VX) * tB;
-      if (xRT < -24 || xLT > W + 24 || xRB < -24 || xLB > W + 24) continue;
-      cb(ci, Xc, xLT, xRT, xLB, xRB);
-    }
-  }
-
-  function trap(c, xLT, xRT, xRB, xLB, yA, yB) {
-    c.beginPath();
-    c.moveTo(xLT, yA); c.lineTo(xRT, yA); c.lineTo(xRB, yB); c.lineTo(xLB, yB); c.closePath();
-  }
-
   function paintPlanks(c, st, floorY, H) {
     const tones = st.wood.map(hex);
     const seam = hex(st.seam);
@@ -79,70 +58,51 @@ const HouseFloorImpl = (() => {
     const shadow = hex(st.shadow);
     c.lineJoin = 'round'; c.lineCap = 'round';
     rows(floorY, H, st.Q, 40, (r, tA, tB, yA, yB) => {
-      cells(st, r, tA, tB, 2.0, (ci, Xc, xLT, xRT, xLB, xRB) => {
-        const tone = tones[Math.floor(rnd(st.seed, r, ci, 1) * tones.length) % tones.length];
-        const shade = 0.94 + rnd(st.seed, r, ci, 2) * 0.12;
-        const tileW = ((xRT - xLT) + (xRB - xLB)) * 0.5;
-        const tileH = yB - yA;
-        c.save();
-        trap(c, xLT, xRT, xRB, xLB, yA, yB);
-        c.clip();
-        const body = c.createLinearGradient(0, yA, 0, yB);
-        body.addColorStop(0, mul(tone, 1.07 * shade, 1));
-        body.addColorStop(0.55, mul(tone, shade, 1));
-        body.addColorStop(1, mul(tone, 0.9 * shade, 1));
-        c.fillStyle = body;
-        c.fillRect(xLT - 4, yA - 2, tileW * 2.2 + 16, tileH + 4);
-        c.fillStyle = `rgba(255,244,220,${(0.16 * tA).toFixed(3)})`;
-        c.fillRect(xLT - 4, yA - 2, tileW * 2.2 + 16, tileH * 0.34);
-        const strokes = 3 + Math.floor(rnd(st.seed, r, ci, 3) * 4);
-        for (let i = 0; i < strokes; i++) {
-          const u = 0.1 + rnd(st.seed, r, ci, 10 + i * 3) * 0.8;
-          const v = 0.14 + rnd(st.seed, r, ci, 11 + i * 3) * 0.72;
-          const tx = VX + (Xc - VX) * (tA + (tB - tA) * v) + (u - 0.5) * tileW * 0.86;
-          const ty = yA + tileH * v;
-          const rx = tileW * (0.08 + rnd(st.seed, r, ci, 12 + i * 3) * 0.2);
-          const ry = 0.8 + tA * (0.5 + rnd(st.seed, r, ci, 13 + i * 3) * 0.8);
-          c.fillStyle = rnd(st.seed, r, ci, 14 + i * 3) > 0.5 ? mul(shadow, 1, 0.20) : mul(bevel, 1, 0.22);
-          c.beginPath(); c.ellipse(tx, ty, rx, ry, 0, 0, Math.PI * 2); c.fill();
+      const tone = tones[Math.floor(rnd(st.seed, r, 0, 1) * tones.length) % tones.length];
+      const shade = 0.94 + rnd(st.seed, r, 0, 2) * 0.12;
+      const rowH = yB - yA;
+      c.save();
+      c.beginPath(); c.rect(0, yA, W, rowH + 1); c.clip();
+      const body = c.createLinearGradient(0, yA, 0, yB);
+      body.addColorStop(0, mul(tone, 1.07 * shade, 1));
+      body.addColorStop(0.5, mul(tone, shade, 1));
+      body.addColorStop(1, mul(tone, 0.92 * shade, 1));
+      c.fillStyle = body;
+      c.fillRect(0, yA, W, rowH + 1);
+      // Лёгкий блик сверху ряда.
+      c.fillStyle = `rgba(255,244,220,${(0.10 * tA).toFixed(3)})`;
+      c.fillRect(0, yA, W, rowH * 0.32);
+      // Тонкие горизонтальные прожилки дерева (без вертикальных швов).
+      const lines = 2 + Math.floor(rnd(st.seed, r, 0, 3) * 3);
+      for (let i = 0; i < lines; i++) {
+        const ly = yA + rowH * (0.18 + rnd(st.seed, r, 0, 10 + i) * 0.64);
+        c.strokeStyle = mul(bevel, 1, 0.16);
+        c.lineWidth = 0.5 + 0.4 * tA;
+        c.beginPath(); c.moveTo(0, ly); c.lineTo(W, ly); c.stroke();
+      }
+      // Редкий сучок. В зоне справа/снизу от ковра (маленькое тёмное пятно на полу)
+      // не рисуем — иначе виден тёмный овал у края ковра.
+      if (rnd(st.seed, r, 0, 30) > 0.72) {
+        const kx = 90 + rnd(st.seed, r, 0, 31) * (W - 180);
+        const ky = yA + rowH * (0.3 + rnd(st.seed, r, 0, 32) * 0.4);
+        const kr = Math.min(6, 1.4 + tA * 2.2);
+        // Пропускаем сучок в зоне ковра (x 760..890, y 740..800).
+        if (!(kx >= 760 && kx <= 890 && ky >= 740 && ky <= 800)) {
+          c.fillStyle = mul(shadow, 1, 0.24);
+          c.beginPath(); c.ellipse(kx, ky, kr * 1.3, kr * 0.6, 0, 0, Math.PI * 2); c.fill();
         }
-        if (rnd(st.seed, r, ci, 30) > 0.72) {
-          const kx = VX + (Xc - VX) * tA + (rnd(st.seed, r, ci, 31) - 0.5) * tileW * 0.5;
-          const ky = yA + tileH * (0.3 + rnd(st.seed, r, ci, 32) * 0.4);
-          const kr = Math.min(7, 1.6 + tA * 2.4);
-          c.strokeStyle = mul(shadow, 1, 0.38);
-          c.lineWidth = 1.1;
-          c.beginPath(); c.ellipse(kx, ky, kr * 1.5, kr * 0.7, 0, 0, Math.PI * 2); c.stroke();
-          c.beginPath(); c.ellipse(kx, ky, kr * 0.7, kr * 0.32, 0, 0, Math.PI * 2); c.stroke();
-        }
-        c.restore();
-        c.strokeStyle = mul(bevel, 1, 0.50);
-        c.lineWidth = 1.1 + 1.0 * tA;
-        c.beginPath(); c.moveTo(xLT + 1.6, yA + 1.2); c.lineTo(xRT - 1.6, yA + 1.2); c.stroke();
-        c.strokeStyle = mul(bevel, 1, 0.24);
-        c.lineWidth = 0.9 + 0.7 * tA;
-        c.beginPath(); c.moveTo(xLT + 1.3, yA + 2.4); c.lineTo(xLB + 1.5, yB - 1.4); c.stroke();
-        c.strokeStyle = mul(shadow, 1, 0.44);
-        c.lineWidth = 1.3 + 1.1 * tB;
-        c.beginPath(); c.moveTo(xLB + 1.5, yB - 1.2); c.lineTo(xRB - 1.5, yB - 1.2); c.stroke();
-        c.strokeStyle = mul(shadow, 1, 0.22);
-        c.lineWidth = 0.9 + 0.7 * tB;
-        c.beginPath(); c.moveTo(xRT - 1.2, yA + 2.2); c.lineTo(xRB - 1.4, yB - 1.4); c.stroke();
-        c.strokeStyle = mul(seam, 1, 0.56);
-        c.lineWidth = 1.0 + 0.9 * tB;
-        trap(c, xLT, xRT, xRB, xLB, yA, yB);
-        c.stroke();
-        if (rnd(st.seed, r, ci, 50) > 0.64) {
-          const gx = xLT + (xRT - xLT) * (0.5 + rnd(st.seed, r, ci, 51) * 0.28);
-          const gy = yA + tileH * (0.3 + rnd(st.seed, r, ci, 52) * 0.22);
-          c.fillStyle = 'rgba(255,250,238,0.36)';
-          c.beginPath(); c.ellipse(gx, gy, tileW * 0.1, 1.2 + tA, 0, 0, Math.PI * 2); c.fill();
-        }
-      });
+      }
+      c.restore();
+      // Тонкий горизонтальный шов между рядами, в тон дерева (без обводки).
+      c.strokeStyle = mul(seam, 0.6, 0.26);
+      c.lineWidth = 0.8;
+      c.beginPath(); c.moveTo(0, yB); c.lineTo(W, yB); c.stroke();
     });
   }
 
   function paintRugFlat(fc, rw, rh) {
+    // Основной цвет ковра (базовая подложка) — тот же эллипс, что и ковёр,
+    // без выступа за кант/кольца, чтобы не было розового ореола вокруг овала.
     fc.fillStyle = '#ffb8d9';
     fc.beginPath(); fc.ellipse(rw / 2, rh / 2, rw / 2 - 6, rh / 2 - 6, 0, 0, Math.PI * 2); fc.fill();
     const rings = ['#fff0a6', '#ffd0e4', '#fff6e0', '#ffc2de', '#fff0a6'];
@@ -168,13 +128,16 @@ const HouseFloorImpl = (() => {
     const halfFar = 190;
     const tFar = (yFar - (floorY - SPAN)) / SPAN;
     const tNear = (yNear - (floorY - SPAN)) / SPAN;
-    const xFL = VX - halfFar * tFar, xFR = VX + halfFar * tFar;
-    const xNL = VX - halfFar * tNear, xNR = VX + halfFar * tNear;
-    const rugTrap = () => {
-      c.beginPath();
-      c.moveTo(xFL, yFar - 4); c.lineTo(xFR, yFar - 4);
-      c.lineTo(xNR + 10, yNear + 6); c.lineTo(xNL - 10, yNear + 6); c.closePath();
-    };
+    // Ровный овал (круг в изометрии) в мировых координатах: без X-схождения,
+    // только перспективное сжатие по Y. Один drawImage без дискретизации по
+    // строкам — ровные края, без ломаных/двойных.
+    const cx = VX;
+    const cy = (yFar + yNear) / 2;
+    const ry = (yNear - yFar) / 2;
+    const tMid = (tFar + tNear) / 2;
+    const rx = halfFar * tMid;
+    const srcRx = rw / 2 - 6;
+    const srcRy = rh / 2 - 6;
     const flat = document.createElement('canvas');
     flat.width = rw; flat.height = rh;
     const fc = flat.getContext('2d');
@@ -187,33 +150,23 @@ const HouseFloorImpl = (() => {
       fc.globalCompositeOperation = 'source-over';
     }
     c.save();
-    c.shadowColor = 'rgba(20, 15, 40, 0.36)';
-    c.shadowBlur = 14; c.shadowOffsetY = 5;
-    c.fillStyle = `rgba(20, 15, 40, ${(0.30 * (1 - nb * 0.4)).toFixed(3)})`;
-    rugTrap(); c.fill();
-    c.restore();
-    c.save();
-    rugTrap(); c.clip();
     c.imageSmoothingEnabled = true;
-    const strip = 2;
-    for (let sy = 0; sy < rh; sy += strip) {
-      const sh = Math.min(strip, rh - sy);
-      const t0 = tFar + (sy / rh) * (tNear - tFar);
-      const t1 = tFar + ((sy + sh) / rh) * (tNear - tFar);
-      const yA = (floorY - SPAN) + t0 * SPAN;
-      const yB = (floorY - SPAN) + t1 * SPAN;
-      c.drawImage(flat, 0, sy, rw, sh, VX - halfFar * t0 - 2, yA - 0.5, halfFar * 2 * t0 + 4, (yB - yA) + 1.1);
-    }
+    const dstW = rw * (rx / srcRx);
+    const dstH = rh * (ry / srcRy);
+    c.drawImage(flat, 0, 0, rw, rh, cx - dstW / 2, cy - dstH / 2, dstW, dstH);
     c.restore();
+    // Тканевой градиент поверх ковра, клип по тому же овалу.
     c.save();
-    rugTrap(); c.clip();
+    c.beginPath();
+    c.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    c.clip();
     const cloth = c.createLinearGradient(0, yFar, 0, yNear);
     cloth.addColorStop(0, 'rgba(255, 248, 232, 0.16)');
     cloth.addColorStop(0.22, 'rgba(255, 248, 232, 0)');
     cloth.addColorStop(0.82, 'rgba(18, 10, 18, 0)');
     cloth.addColorStop(1, 'rgba(18, 10, 18, 0.22)');
     c.fillStyle = cloth;
-    c.fillRect(0, yFar - 6, W, yNear - yFar + 16);
+    c.fillRect(cx - rx, cy - ry, rx * 2, ry * 2);
     c.restore();
   }
 

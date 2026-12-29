@@ -276,12 +276,13 @@ export class InteriorRenderer {
   _drawFluttershyWalls(ctx, floorY, pal, night, elapsed, bTop) {
     // Потолочный свод из дерева и зелёного плюща: низ потолка фиксирован (INTERIOR_CEIL_Y).
     const ceilY = INTERIOR_CEIL_Y;
-    ctx.fillStyle = lerpColor('#7a502c', '#362726', night * 0.55);
-    ctx.fillRect(0, bTop, 1280, Math.max(0, ceilY - bTop));
+    const topY = -1000;
     ctx.fillStyle = lerpColor('#63b848', '#265232', night * 0.55);
+    ctx.fillRect(0, topY, 1280, Math.max(0, ceilY - topY));
+    ctx.fillStyle = lerpColor('#7a502c', '#362726', night * 0.55);
     for (let x = 30; x <= 1250; x += 64) {
       ctx.beginPath();
-      ctx.arc(x, ceilY, 36 + (x % 3) * 6, 0, Math.PI);
+      ctx.arc(x, ceilY, 36 + (x % 3) * 6, Math.PI, Math.PI * 2);
       ctx.fill();
     }
     // Розовые и жёлтые цветочки на гирлянде плюща!
@@ -305,6 +306,11 @@ export class InteriorRenderer {
     ctx.moveTo(438, 214); ctx.quadraticCurveTo(476, 260, 444, 366); ctx.lineTo(432, 366); ctx.closePath(); ctx.fill();
     ctx.beginPath();
     ctx.moveTo(592, 214); ctx.quadraticCurveTo(554, 260, 586, 366); ctx.lineTo(598, 366); ctx.closePath(); ctx.fill();
+    // Занавески на правом окне (единообразие).
+    ctx.beginPath();
+    ctx.moveTo(748, 214); ctx.quadraticCurveTo(786, 260, 754, 366); ctx.lineTo(742, 366); ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(902, 214); ctx.quadraticCurveTo(864, 260, 896, 366); ctx.lineTo(908, 366); ctx.closePath(); ctx.fill();
     // Картинка с бабочкой.
     ctx.fillStyle = '#fffef2';
     ctx.strokeStyle = '#9e6b3b';
@@ -1766,16 +1772,18 @@ export class InteriorRenderer {
       c.closePath();
     };
 
-    // Мягкая тень под ковром (по форме трапеции).
-    c.save();
-    c.shadowColor = 'rgba(20, 15, 40, 0.34)';
-    c.shadowBlur = 16;
-    c.shadowOffsetY = 5;
-    c.shadowOffsetX = 0;
-    c.fillStyle = carpetBody;
-    carpetTrap();
-    c.fill();
-    c.restore();
+    // Тень под ковром убрана для Флаттершай (была видна как полупрозрачный прямоугольник).
+    if (interior.id !== 'fluttershy') {
+      c.save();
+      c.shadowColor = 'rgba(20, 15, 40, 0.34)';
+      c.shadowBlur = 16;
+      c.shadowOffsetY = 5;
+      c.shadowOffsetX = 0;
+      c.fillStyle = carpetBody;
+      carpetTrap();
+      c.fill();
+      c.restore();
+    }
 
     // Плоская развёртка ковра (координаты пола): форма, кант, паттерн Kenney.
     const flatW = trackW;
@@ -2606,9 +2614,9 @@ export class InteriorRenderer {
     const ws = viewport ? (viewport.worldScale * viewport.dpr) : 1;
     const ps = ws >= 1.5 ? 2 : ws >= 1.05 ? 1.5 : 1;
     const bucket = nightBucket(night);
-    const sizeKey = viewport ? `${viewport.cssWidth}x${viewport.cssHeight}` : '0x0';
-    const H = Math.max(640, Math.ceil((Math.max(0, bBot - floorY) + 40) / 40) * 40);
-    const key = `${interior.id}|b${bucket}|z${ps}|${sizeKey}|h${H}`;
+    // Высота полотна пола фиксирована и с запасом, чтобы пол доходил до низа видимой области при любом zoom-out/панораме вниз.
+    const H = 2000;
+    const key = `${interior.id}|b${bucket}|z${ps}|h${H}|geom11`;
     let entry = this._houseFloorCache.get(key);
     if (!entry) {
       const canvas = document.createElement('canvas');
