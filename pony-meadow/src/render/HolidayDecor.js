@@ -1,0 +1,622 @@
+import { drawSeasonSnowBlob } from './SeasonNature.js?v=season-5';
+
+/**
+ * Праздничный декор мира (H-1): сейчас только зима — Новый год.
+ * Рисуется отдельным проходом поверх мира по флагу «Праздник» + зима; в кэш статики не попадает.
+ * Без новых PNG/base64 — только canvas. Без Unicode-эмодзи.
+ * Модуль — IIFE-совместимый: только локальные и уникально названные верхнеуровневые объявления.
+ */
+
+const HOLIDAY_LIGHT_COLS = ['#ff4d5a', '#ffd23f', '#ff9a3c', '#5fe07a', '#4db8ff'];
+const HOLIDAY_ORNAMENT_COLS = ['#e0313f', '#ffc93c', '#3b82f6', '#3fa65a'];
+const HOLIDAY_GIFT_COLS = [
+  ['#d92b3a', '#ffd23f'], ['#2f9c4e', '#ffe066'], ['#2f6fb5', '#ffd23f'],
+  ['#e8b13a', '#c62b3a'], ['#c94a4a', '#fff0a8'], ['#339966', '#ffd23f'],
+];
+const HOLIDAY_GARLAND_PAIRS = [
+  [9825, 10110], [10310, 10640], [11020, 11360], [11600, 11960],
+  [12360, 12720], [13010, 13320], [13720, 14010],
+];
+// Центральная площадь: свободный проём между фонарём (11600) и фонтаном (11712) на брусчатке.
+const HOLIDAY_TREE_X = 11658;
+const HOLIDAY_TREE_Y = 640;
+
+/** Общие «крючки» для функций декора (активны только на время праздничного прохода). */
+export const holidayHooks = { active: false, time: 0, pine: null, house: null, lamp: null, landmark: null };
+
+/** Кэш процедурного спрайта тёплого ореола (радиальный градиент, без PNG/base64). */
+let holidayGlowSprite = null;
+function holidayGlowImage() {
+  if (holidayGlowSprite !== null) return holidayGlowSprite;
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+    holidayGlowSprite = false;
+    return false;
+  }
+  try {
+    const c = document.createElement('canvas');
+    c.width = 64; c.height = 64;
+    const g = c.getContext('2d');
+    const rg = g.createRadialGradient(32, 32, 1, 32, 32, 32);
+    rg.addColorStop(0, 'rgba(255, 240, 190, 1)');
+    rg.addColorStop(0.32, 'rgba(255, 222, 140, 0.58)');
+    rg.addColorStop(0.68, 'rgba(255, 206, 116, 0.2)');
+    rg.addColorStop(1, 'rgba(255, 200, 110, 0)');
+    g.fillStyle = rg;
+    g.fillRect(0, 0, 64, 64);
+    holidayGlowSprite = c;
+  } catch (e) {
+    holidayGlowSprite = false;
+  }
+  return holidayGlowSprite;
+}
+
+/** Тёплый ореол вокруг лампочки/звезды: спрайт с радиальным градиентом, иначе — круглая подложка. */
+function drawHolidayGlow(ctx, x, y, R, alpha) {
+  if (alpha <= 0.01 || R <= 0) return;
+  const img = holidayGlowImage();
+  const prevA = ctx.globalAlpha;
+  ctx.globalAlpha = prevA * Math.min(1, alpha);
+  if (img && typeof ctx.drawImage === 'function') {
+    ctx.drawImage(img, x - R, y - R, R * 2, R * 2);
+  } else {
+    ctx.fillStyle = 'rgba(255, 224, 150, 1)';
+    ctx.beginPath();
+    ctx.arc(x, y, R * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = prevA;
+}
+
+/** Режим мигания нити: 0 — бегущая волна, 1 — попеременное, 2 — плавное дыхание, 3 — случайные вспышки. */
+function holidayModeOf(seed) {
+  const v = Math.abs((seed * 7.31 + 0.37) % 4);
+  return Math.floor(v) % 4;
+}
+
+/** Яркость лампочки 0..1 в момент time для режима mode (детерминированно, без Math.random). */
+function holidayBulbPulse(mode, i, time, seed) {
+  if (mode === 0) return 0.5 + 0.5 * Math.sin(time * 2.9 - i * 0.82 + seed * 3.1);
+  if (mode === 1) return 0.5 + 0.5 * Math.sin(time * 3.5 + (i % 2) * Math.PI + seed * 5.7);
+  if (mode === 2) return 0.5 + 0.5 * Math.sin(time * 1.15 + seed * 2.3);
+  const h = (Math.sin((i + 1) * 12.9898 + seed * 78.233) * 43758.5453) % 1;
+  const hh = Math.abs(h);
+  const w = 0.5 + 0.5 * Math.sin(time * (2.1 + hh * 3.2) + hh * 31.0 + seed);
+  return 0.22 + 0.78 * Math.pow(w, 2.4);
+}
+
+/** Лампочка с ореолом и своим режимом мигания; ночью ореол ярче, днём слабее. */
+function drawHolidayBulb(ctx, x, y, r, col, time, night, mode, idx, seed) {
+  const b = holidayBulbPulse(mode, idx, time, seed);
+  const glowA = Math.min(1, (0.09 + 0.58 * night) * (0.3 + 0.7 * b));
+  drawHolidayGlow(ctx, x, y, r * 4.4, glowA);
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = `rgba(255, 255, 255, ${(0.28 + 0.62 * b).toFixed(3)})`;
+  ctx.beginPath();
+  ctx.arc(x - r * 0.26, y - r * 0.28, r * 0.44, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** Гирлянда-нить с лампочками между двумя точками (провис sag вниз), свой паттерн мигания. */
+function drawHolidayLights(ctx, x1, y1, x2, y2, sag, n, time, night, seedPh = 0, bulk = 1) {
+  const mx = (x1 + x2) * 0.5;
+  const my = (y1 + y2) * 0.5 + sag;
+  ctx.strokeStyle = 'rgba(72, 52, 42, 0.6)';
+  ctx.lineWidth = 1.4 + 0.5 * bulk;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.quadraticCurveTo(mx, my, x2, y2);
+  ctx.stroke();
+  const count = Math.max(1, Math.min(28, n | 0));
+  const mode = holidayModeOf(seedPh);
+  const seed = Math.abs(seedPh) % 7.13;
+  for (let i = 1; i <= count; i++) {
+    const t = i / (count + 1);
+    const u = 1 - t;
+    const px = u * u * x1 + 2 * u * t * mx + t * t * x2;
+    const py = u * u * y1 + 2 * u * t * my + t * t * y2 + 1.8 + 1.2 * bulk;
+    const col = HOLIDAY_LIGHT_COLS[i % HOLIDAY_LIGHT_COLS.length];
+    drawHolidayBulb(ctx, px, py, 3.0 * bulk, col, time, night, mode, i, seed);
+  }
+}
+
+/** Венок из хвои с ягодами, огоньками и красным бантом (радиус r). */
+function drawHolidayWreath(ctx, x, y, r, time, night, seedPh = 0) {
+  ctx.save();
+  ctx.translate(x, y);
+  drawHolidayGlow(ctx, 0, 0, r * 2.3, 0.14 + 0.4 * night);
+  ctx.strokeStyle = '#2f7d46';
+  ctx.lineWidth = Math.max(4, r * 0.42);
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.strokeStyle = '#4aa55e';
+  ctx.lineWidth = Math.max(1.8, r * 0.18);
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 1.02, -Math.PI * 0.82, -Math.PI * 0.18);
+  ctx.stroke();
+  // Огоньки по венку (3 шт., попеременное мерцание).
+  const mode = 1;
+  for (let i = 0; i < 3; i++) {
+    const a = -Math.PI * 0.5 + (i - 1) * 1.1;
+    drawHolidayBulb(ctx, Math.cos(a) * r, Math.sin(a) * r, Math.max(1.5, r * 0.15),
+      HOLIDAY_LIGHT_COLS[i % HOLIDAY_LIGHT_COLS.length], time, night, mode, i, seedPh);
+  }
+  ctx.fillStyle = '#e0313f';
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3 + 0.4;
+    ctx.beginPath();
+    ctx.arc(Math.cos(a) * r, Math.sin(a) * r, Math.max(1.6, r * 0.16), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+  drawHolidayBow(ctx, x, y + r * 0.94, Math.max(0.7, r / 9.5));
+}
+
+/** Красный бант (две петельки и узелок). */
+function drawHolidayBow(ctx, x, y, s) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+  ctx.fillStyle = '#e0313f';
+  ctx.strokeStyle = '#9e1f2c';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.ellipse(-5, 0, 5.2, 3.4, -0.35, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(5, 0, 5.2, 3.4, 0.35, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-2, 2);
+  ctx.lineTo(-4.5, 8);
+  ctx.lineTo(-0.6, 4.2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(2, 2);
+  ctx.lineTo(4.5, 8);
+  ctx.lineTo(0.6, 4.2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#ffd23f';
+  ctx.beginPath();
+  ctx.arc(0, 0.4, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Золотая звезда с тёплым сиянием (без текста и эмодзи). */
+function drawHolidayStar(ctx, x, y, R, time, night) {
+  ctx.save();
+  ctx.translate(x, y);
+  const pulse = 0.86 + 0.14 * Math.sin(time * 2.6);
+  const haloA = Math.min(1, (0.36 + 0.42 * night) * pulse);
+  drawHolidayGlow(ctx, 0, 0, R * 3.6, haloA);
+  ctx.fillStyle = '#ffe066';
+  ctx.strokeStyle = '#d99a00';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const rr = i % 2 === 0 ? R : R * 0.44;
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const px = Math.cos(a) * rr;
+    const py = Math.sin(a) * rr;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+  ctx.beginPath();
+  ctx.arc(-R * 0.18, -R * 0.2, R * 0.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Ёлочный шар с бликом и золотым креплением. */
+function drawHolidayOrnament(ctx, x, y, r, col) {
+  ctx.fillStyle = '#ffd23f';
+  ctx.fillRect(x - r * 0.28, y - r - 1.6, r * 0.56, 2.4);
+  ctx.fillStyle = col;
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.22)';
+  ctx.lineWidth = 0.9;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.62)';
+  ctx.beginPath();
+  ctx.arc(x - r * 0.32, y - r * 0.34, r * 0.3, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** Линия огоньков-фонариков без провиса (для скатов крыш и оконных карнизов). */
+function drawHolidayLightLine(ctx, x1, y1, x2, y2, n, time, night, seedPh = 0, bulk = 1) {
+  const count = Math.max(1, Math.min(28, n | 0));
+  const mode = holidayModeOf(seedPh + 0.7);
+  const seed = Math.abs(seedPh) % 7.13;
+  for (let i = 0; i < count; i++) {
+    const t = count > 1 ? i / (count - 1) : 0.5;
+    const px = x1 + (x2 - x1) * t;
+    const py = y1 + (y2 - y1) * t;
+    const col = HOLIDAY_LIGHT_COLS[i % HOLIDAY_LIGHT_COLS.length];
+    drawHolidayBulb(ctx, px, py, 2.9 * bulk, col, time, night, mode, i, seed);
+  }
+}
+
+/** Статичная снежинка-декор. */
+function drawHolidayFlake(ctx, x, y, r, alpha = 1) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.globalAlpha *= Math.min(1, Math.max(0, alpha));
+  ctx.lineCap = 'round';
+  for (let pass = 0; pass < 2; pass++) {
+    ctx.strokeStyle = pass === 0 ? 'rgba(140, 182, 226, 0.6)' : 'rgba(255, 255, 255, 0.96)';
+    ctx.lineWidth = pass === 0 ? 3.2 : 1.5;
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3;
+      const cx = Math.cos(a) * r;
+      const cy = Math.sin(a) * r;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(cx, cy);
+      ctx.stroke();
+      const bx = Math.cos(a) * r * 0.58;
+      const by = Math.sin(a) * r * 0.58;
+      for (const sgn of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.lineTo(bx + Math.cos(a + sgn * 0.9) * r * 0.3, by + Math.sin(a + sgn * 0.9) * r * 0.3);
+        ctx.stroke();
+      }
+    }
+  }
+  ctx.restore();
+}
+
+/** Подарочная коробка с лентой и бантом (бант — две петельки и узелок). */
+function drawHolidayGift(ctx, gx, gy, gw, gh, boxCol, ribCol, rot = 0) {
+  ctx.save();
+  ctx.translate(gx, gy);
+  ctx.rotate(rot);
+  ctx.fillStyle = boxCol;
+  ctx.strokeStyle = 'rgba(48, 28, 24, 0.45)';
+  ctx.lineWidth = 1.3;
+  ctx.beginPath();
+  ctx.roundRect(-gw * 0.5, -gh, gw, gh, 2.5);
+  ctx.fill();
+  ctx.stroke();
+  // Крышка и лента.
+  ctx.fillStyle = ribCol;
+  ctx.fillRect(-gw * 0.5, -gh + 1.2, gw, Math.min(4.5, gh * 0.26));
+  ctx.fillRect(-gw * 0.11, -gh + 1.2, gw * 0.22, gh - 1.2);
+  ctx.strokeStyle = 'rgba(90, 60, 30, 0.35)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(-gw * 0.5, -gh + Math.min(4.5, gh * 0.26) + 1.2);
+  ctx.lineTo(gw * 0.5, -gh + Math.min(4.5, gh * 0.26) + 1.2);
+  ctx.stroke();
+  // Бант на крышке.
+  ctx.fillStyle = ribCol;
+  ctx.strokeStyle = 'rgba(90, 60, 30, 0.4)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.ellipse(-gw * 0.2, -gh - 0.5, gw * 0.2, gh * 0.15, -0.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(gw * 0.2, -gh - 0.5, gw * 0.2, gh * 0.15, 0.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, -gh, Math.max(1.6, gw * 0.09), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Большая новогодняя ёлка на Центральной площади Понивилля (высокая, широкая, с подарками). */
+function drawHolidayBigTree(ctx, x, y, night, time) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  // Мягкая тень и тёплое свечение вокруг ёлки (ночью заметнее).
+  ctx.fillStyle = 'rgba(34, 34, 58, 0.26)';
+  ctx.beginPath();
+  ctx.ellipse(0, 5, 66, 15, 0, 0, Math.PI * 2);
+  ctx.fill();
+  drawHolidayGlow(ctx, 0, -168, 190, night > 0.03 ? 0.16 + 0.34 * night : 0);
+
+  // Ствол (сужается кверху, расширяется у корней).
+  ctx.fillStyle = '#5d3c24';
+  ctx.strokeStyle = '#3c2616';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(-15, 2);
+  ctx.quadraticCurveTo(-10, -20, -8, -46);
+  ctx.lineTo(8, -46);
+  ctx.quadraticCurveTo(10, -20, 15, 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Шесть ярусов сверху вниз: каждый следующий шире и перекрывает низ предыдущего.
+  const tierTops = [-352, -304, -252, -196, -136, -72];
+  const tierW = [22, 30, 38, 46, 52, 56];
+  const tierH = [58, 62, 66, 70, 76, 82];
+  const traceTier = (ay, w, h) => {
+    ctx.beginPath();
+    ctx.moveTo(0, ay);
+    ctx.bezierCurveTo(w * 0.34, ay + h * 0.18, w * 0.82, ay + h * 0.62, w, ay + h);
+    ctx.quadraticCurveTo(w * 0.7, ay + h * 0.8, w * 0.42, ay + h * 0.93);
+    ctx.quadraticCurveTo(w * 0.2, ay + h * 0.8, 0, ay + h * 0.91);
+    ctx.quadraticCurveTo(-w * 0.2, ay + h * 0.8, -w * 0.42, ay + h * 0.93);
+    ctx.quadraticCurveTo(-w * 0.7, ay + h * 0.8, -w, ay + h);
+    ctx.bezierCurveTo(-w * 0.82, ay + h * 0.62, -w * 0.34, ay + h * 0.18, 0, ay);
+    ctx.closePath();
+  };
+  for (let i = 0; i < tierTops.length; i++) {
+    const ay = tierTops[i];
+    const w = tierW[i];
+    const h = tierH[i];
+    ctx.fillStyle = i % 2 === 0 ? '#1f7a4c' : '#238a57';
+    ctx.strokeStyle = '#124a30';
+    ctx.lineWidth = 2.2;
+    traceTier(ay, w, h);
+    ctx.fill();
+    ctx.stroke();
+    // Гирлянда-полоса с лампочками по ярусу (свой режим мигания у каждого яруса).
+    const gy = ay + h * 0.56;
+    const gw = w * 0.68;
+    drawHolidayLights(ctx, -gw, gy, gw, gy, h * 0.34, 6 + i, time, night, 0.9 + i * 1.37, 1.05);
+    // Шары: до 3 на ярус, разные цвета и размеры.
+    const orn = w > 45 ? 3 : 2;
+    for (let k = 0; k < orn; k++) {
+      const fx = orn === 3 ? (k - 1) : (k === 0 ? -1 : 1);
+      const ox = fx * w * 0.62;
+      const oy = ay + h * (0.84 - Math.abs(fx) * 0.2);
+      const or = 4.8 + i * 0.42 + (k % 2) * 0.7;
+      drawHolidayOrnament(ctx, ox, oy, or, HOLIDAY_ORNAMENT_COLS[(i + k * 2) % HOLIDAY_ORNAMENT_COLS.length]);
+    }
+    // Небольшой снежок на верхушке каждого яруса.
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.beginPath();
+    ctx.ellipse(0, ay + h * 0.1, Math.min(10, w * 0.42), Math.max(2.2, h * 0.07), 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Снежок на макушке под звездой и большая звезда с тёплым свечением.
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+  ctx.beginPath();
+  ctx.ellipse(0, -350, 13, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  drawHolidayStar(ctx, 0, -368, 19, time, night);
+
+  // Сугробы у основания.
+  drawSeasonSnowBlob(ctx, -36, 6, 27, 9, night, 0.95);
+  drawSeasonSnowBlob(ctx, 36, 6, 27, 9, night, 0.95);
+  drawSeasonSnowBlob(ctx, 0, 8, 40, 10.5, night, 0.95);
+
+  // Подарки у подножия (в пределах подножия ёлки, 6 коробок с лентами и бантами).
+  const gifts = [
+    [-33, 2, 20, 17, -0.07],
+    [-11, 5, 24, 21, 0.03],
+    [13, 3, 22, 19, -0.02],
+    [33, 7, 17, 15, 0.08],
+    [-22, 12, 16, 14, 0.05],
+    [24, 14, 15, 13, -0.05],
+  ];
+  for (let i = 0; i < gifts.length; i++) {
+    const [gx, gy, gw, gh, rot] = gifts[i];
+    const [boxCol, ribCol] = HOLIDAY_GIFT_COLS[i % HOLIDAY_GIFT_COLS.length];
+    drawHolidayGift(ctx, gx, gy, gw, gh, boxCol, ribCol, rot);
+  }
+  ctx.restore();
+}
+
+/** Ёлка (ель): гирлянды, шары и звезда на макушке — поверх ярусов и снега. */
+holidayHooks.pine = (ctx, tierList, H, night, x = 0) => {
+  if (!tierList || !tierList.length) return;
+  const time = holidayHooks.time;
+  const seed = Math.abs(x) * 0.013 + 0.4;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (let ti = 0; ti < tierList.length; ti++) {
+    const { ay, w, h } = tierList[ti];
+    const gy = ay + h * 0.6;
+    const gw = Math.max(6, w * 0.6);
+    drawHolidayLights(ctx, -gw, gy, gw, gy, h * 0.3, Math.max(3, Math.min(7, Math.round(gw / 8))),
+      time, night, seed + ti * 1.53, 1.0);
+    const orn = w > 42 ? 2 : 1;
+    for (let k = 0; k < orn; k++) {
+      const fx = orn === 2 ? (k === 0 ? -0.62 : 0.62) : 0;
+      const ox = fx * w * 0.7;
+      const oy = ay + h * (0.8 - Math.abs(fx) * 0.2);
+      const or = Math.max(3.4, Math.min(5.6, w * 0.09));
+      drawHolidayOrnament(ctx, ox, oy, or, HOLIDAY_ORNAMENT_COLS[(ti + k) % HOLIDAY_ORNAMENT_COLS.length]);
+    }
+  }
+  const topY = tierList[0].ay;
+  drawHolidayStar(ctx, 0, topY - 5, 10, time, night);
+  ctx.restore();
+};
+
+/** Домик: крупные огоньки по карнизу, банты на углах, огоньки над окнами, венок на двери. */
+holidayHooks.house = (ctx, o, night) => {
+  if (!o) return;
+  const time = holidayHooks.time;
+  const wallH = o.wallH;
+  const hw = o.hw;
+  const seed = ((o.x ?? hw * 5) * 0.011) + hw * 0.013;
+  const y = -wallH + 3;
+  const xl = -hw + 10;
+  const xr = hw - 10;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  const centerGap = !o.twoStory && o.sign ? 20 : 0;
+  if (centerGap > 0) {
+    drawHolidayLights(ctx, xl, y, -centerGap, y + 1, 7, 6, time, night, seed, 1.12);
+    drawHolidayLights(ctx, centerGap, y + 1, xr, y, 7, 6, time, night, seed + 1.9, 1.12);
+  } else {
+    const n = Math.max(7, Math.min(24, Math.round((xr - xl) / 11)));
+    drawHolidayLights(ctx, xl, y, xr, y, 7, n, time, night, seed, 1.12);
+  }
+  drawHolidayBow(ctx, xl + 4, y + 2, 1.25);
+  drawHolidayBow(ctx, xr - 4, y + 2, 1.25);
+  // Огоньки над окнами (не закрывают стёкла) + маленькие снежинки-украшения.
+  const wFull = o.w ?? hw * 2;
+  if (wFull >= 126) {
+    for (let side = -1; side <= 1; side += 2) {
+      const wx = side * hw * 0.58;
+      const wy = -46;
+      // Над окном — короткая нить огоньков (если нет навеса, который как раз над окном).
+      if (!o.awning) drawHolidayLightLine(ctx, wx - 15, wy - 25, wx + 15, wy - 25, 3, time, night, seed + side * 1.3, 0.95);
+      drawHolidayFlake(ctx, wx - 9, wy + 5, 4.4, 0.8);
+    }
+  }
+  if (o.twoStory) {
+    for (const fx of [-hw * 0.48, 0, hw * 0.48]) {
+      const wy = -wallH * 0.76;
+      drawHolidayLightLine(ctx, fx - 12, wy - 19, fx + 12, wy - 19, 3, time, night, seed + fx * 0.07, 0.9);
+    }
+  }
+  // Венок на двери (дверь и ручка свободны).
+  drawHolidayWreath(ctx, 0, -44, 12, time, night, seed + 0.5);
+  ctx.restore();
+};
+
+/** Уличный фонарь: крупный венок с бантом на столбе. */
+holidayHooks.lamp = (ctx, night, x = 0) => {
+  const time = holidayHooks.time;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  drawHolidayWreath(ctx, 0, -102, 12.5, time, night, Math.abs(x) * 0.017);
+  ctx.restore();
+};
+
+/** Достопримечательности и домики пони: ратуша, Сахарный уголок, бутик, дворец, беседка,
+ *  домик Флаттершай, амбар Эпплджек, Клаудоминиум Радуги Дэш. */
+holidayHooks.landmark = (ctx, kind, night) => {
+  const time = holidayHooks.time;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  if (kind === 'townhall') {
+    drawHolidayLights(ctx, -164, -158, 164, -158, 9, 24, time, night, 0.4, 1.25);
+    drawHolidayWreath(ctx, -134, -140, 13, time, night, 0.2);
+    drawHolidayWreath(ctx, 134, -140, 13, time, night, 1.6);
+    drawHolidayBow(ctx, -64, -126, 1.35);
+    drawHolidayBow(ctx, 64, -126, 1.35);
+  } else if (kind === 'sugarcube') {
+    drawHolidayLights(ctx, -140, -143, 140, -143, 8, 22, time, night, 0.8, 1.25);
+    drawHolidayWreath(ctx, 0, -84, 18, time, night, 0.9);
+    drawHolidayBow(ctx, -52, -100, 1.35);
+    drawHolidayBow(ctx, 52, -100, 1.35);
+    drawHolidayFlake(ctx, -96, -196, 9, 0.85);
+    drawHolidayFlake(ctx, 92, -200, 9, 0.85);
+  } else if (kind === 'boutique') {
+    drawHolidayLights(ctx, -158, -150, 158, -150, 9, 24, time, night, 1.1, 1.25);
+    drawHolidayLights(ctx, -92, -268, 92, -268, 7, 14, time, night, 2.2, 1.1);
+    drawHolidayWreath(ctx, 0, -86, 18, time, night, 1.3);
+    drawHolidayBow(ctx, -92, -264, 1.3);
+    drawHolidayBow(ctx, 92, -264, 1.3);
+    drawHolidayFlake(ctx, -70, -214, 8.5, 0.85);
+    drawHolidayFlake(ctx, 70, -214, 8.5, 0.85);
+  } else if (kind === 'palace') {
+    drawHolidayLights(ctx, -66, -194, 66, -194, 6, 12, time, night, 0.5, 1.15);
+    drawHolidayLightLine(ctx, -198, -200, -150, -262, 6, time, night, 0.9, 1.15);
+    drawHolidayLightLine(ctx, 150, -262, 198, -200, 6, time, night, 2.4, 1.15);
+    drawHolidayWreath(ctx, -92, -216, 12, time, night, 0.6);
+    drawHolidayWreath(ctx, 92, -216, 12, time, night, 2.2);
+    drawHolidayBow(ctx, -196, -196, 1.3);
+    drawHolidayBow(ctx, 196, -196, 1.3);
+    drawHolidayFlake(ctx, -148, -300, 9, 0.85);
+    drawHolidayFlake(ctx, 148, -300, 9, 0.85);
+  } else if (kind === 'gazebo') {
+    drawHolidayLights(ctx, -92, -122, 92, -122, 24, 14, time, night, 0.9, 1.2);
+    drawHolidayWreath(ctx, 0, -98, 15, time, night, 1.1);
+    drawHolidayBow(ctx, -94, -124, 1.2);
+    drawHolidayBow(ctx, 94, -124, 1.2);
+  } else if (kind === 'fluttershy') {
+    // Домик Флаттершай: огоньки по карнизу, венок над дверью, огоньки над окнами, снежинки на крыше.
+    drawHolidayLights(ctx, -136, -179, 136, -179, 5, 20, time, night, 3.3, 1.15);
+    drawHolidayBow(ctx, -134, -176, 1.35);
+    drawHolidayBow(ctx, 134, -176, 1.35);
+    drawHolidayWreath(ctx, 0, -133, 15, time, night, 3.7);
+    drawHolidayLightLine(ctx, -108, -95, -64, -95, 4, time, night, 4.1, 1.0);
+    drawHolidayLightLine(ctx, 64, -95, 108, -95, 4, time, night, 5.2, 1.0);
+    drawHolidayFlake(ctx, -104, -214, 8.5, 0.9);
+    drawHolidayFlake(ctx, -36, -252, 9, 0.9);
+    drawHolidayFlake(ctx, 44, -258, 9, 0.9);
+    drawHolidayFlake(ctx, 112, -212, 8.5, 0.9);
+    drawHolidayBow(ctx, 104, -318, 1.15);
+  } else if (kind === 'barn') {
+    // Амбар Эпплджек: гирлянды по скатам крыши, венки на стенах, бант над воротами, снежинки.
+    drawHolidayLightLine(ctx, -150, -158, -30, -258, 8, time, night, 1.7, 1.2);
+    drawHolidayLightLine(ctx, 30, -258, 150, -158, 8, time, night, 3.1, 1.2);
+    drawHolidayWreath(ctx, -104, -96, 15, time, night, 2.3);
+    drawHolidayWreath(ctx, 104, -96, 15, time, night, 4.4);
+    drawHolidayBow(ctx, 0, -116, 1.4);
+    drawHolidayFlake(ctx, -80, -236, 8, 0.9);
+    drawHolidayFlake(ctx, 0, -268, 8.5, 0.9);
+    drawHolidayFlake(ctx, 80, -236, 8, 0.9);
+  } else if (kind === 'cloudominium') {
+    // Клаудоминиум Радуги Дэш: огоньки по карнизу, венки на башенках, звёздочки на куполах, бант у входа.
+    drawHolidayLights(ctx, -120, -131, 120, -131, 4, 20, time, night, 0.8, 1.15);
+    drawHolidayWreath(ctx, -112, -40, 11, time, night, 1.9);
+    drawHolidayWreath(ctx, 112, -40, 11, time, night, 3.6);
+    drawHolidayBow(ctx, 0, -99, 1.25);
+    drawHolidayStar(ctx, -112, -152, 8, time, night);
+    drawHolidayStar(ctx, 112, -152, 8, time, night);
+    drawHolidayFlake(ctx, -126, -10, 8, 0.9);
+    drawHolidayFlake(ctx, 126, -10, 8, 0.9);
+    drawHolidayFlake(ctx, -92, -12, 7, 0.85);
+    drawHolidayFlake(ctx, 92, -12, 7, 0.85);
+  }
+  ctx.restore();
+};
+
+/**
+ * Отдельный праздничный проход по улице (только зима + «Праздник» вкл).
+ * Не кэшируется: при выключении или смене сезона исчезает в том же кадре.
+ */
+export function drawHolidayWinterWorld(ctx, night, elapsed, viewLeft, viewRight) {
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  // 1. Статичные снежинки-декор над улицей (детерминированно, без частиц).
+  for (let z = 6; z <= 14; z++) {
+    for (let k = 0; k < 3; k++) {
+      const fx = z * 1280 + 180 + k * 360 + ((z * 37 + k * 53) % 90);
+      if (fx + 30 < viewLeft || fx - 30 > viewRight) continue;
+      const fy = 60 + ((z * 53 + k * 97) % 140);
+      const fr = 8 + ((z + k * 3) % 3) * 1.6;
+      drawHolidayFlake(ctx, fx, fy, fr, 1);
+    }
+  }
+
+  // 2. Гирлянды-огоньки между фонарями (пары фонарей центральной части города).
+  for (const [lx1, lx2] of HOLIDAY_GARLAND_PAIRS) {
+    if (lx2 + 80 < viewLeft || lx1 - 80 > viewRight) continue;
+    const n = Math.max(8, Math.min(24, Math.round((lx2 - lx1 - 40) / 22)));
+    drawHolidayLights(ctx, lx1, 378, lx2, 378, 52, n, elapsed, night, lx1 * 0.013, 1.15);
+  }
+
+  // 3. Большая новогодняя ёлка на Центральной площади (проём между фонарём 11600 и фонтаном 11712).
+  if (HOLIDAY_TREE_X + 140 >= viewLeft && HOLIDAY_TREE_X - 140 <= viewRight) {
+    drawHolidayBigTree(ctx, HOLIDAY_TREE_X, HOLIDAY_TREE_Y, night, elapsed);
+  }
+
+  ctx.restore();
+}

@@ -2,6 +2,7 @@ import { lerpColor } from './colorUtils.js';
 import { drawSoftShadow } from './LightShadow.js?v=shadow-3';
 import { safeWeights } from '../config/seasons.js';
 import { drawSeasonSnowBlob, drawSeasonSnowStrip, drawSeasonRoofSnowCap } from './SeasonNature.js?v=season-5';
+import { holidayHooks } from './HolidayDecor.js';
 
 /**
  * Каноничные архитектурные достопримечательности Понивилля, Клаудоминиум Радуги Дэш
@@ -123,8 +124,13 @@ export function drawCloudominium(ctx, x, y, night, elapsed) {
   ctx.strokeStyle = rim;
   ctx.lineWidth = 2.2;
   for (const [ox, r] of [[-142, 22], [-102, 20], [-64, 16], [64, 16], [102, 20], [142, 22]]) {
-    ctx.beginPath(); ctx.arc(ox, 0, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(ox, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
   }
+  // Праздник (зима): огоньки, венки, звёздочки и снежинки на облачном домике Радуги Дэш.
+  if (holidayHooks.active) holidayHooks.landmark(ctx, 'cloudominium', night);
   ctx.restore();
 }
 
@@ -317,6 +323,7 @@ export function drawTownHall(ctx, x, y, night, elapsed, clockPulse, season = nul
     drawSeasonSnowBlob(ctx, -170, 2, 32, 10, night, snowS * 0.95);
     drawSeasonSnowBlob(ctx, 170, 2, 30, 9, night, snowS * 0.92);
   }
+  if (holidayHooks.active) holidayHooks.landmark(ctx, 'townhall', night);
   ctx.restore();
 }
 
@@ -407,6 +414,7 @@ export function drawStreetLamp(ctx, x, y, night) {
   ctx.beginPath(); ctx.roundRect(-11, -166, 22, 26, 6); ctx.fill(); ctx.stroke();
   ctx.fillStyle = '#2d3142';
   ctx.beginPath(); ctx.moveTo(-15, -166); ctx.lineTo(0, -182); ctx.lineTo(15, -166); ctx.closePath(); ctx.fill();
+  if (holidayHooks.active) holidayHooks.lamp(ctx, night, x);
   ctx.restore();
 }
 

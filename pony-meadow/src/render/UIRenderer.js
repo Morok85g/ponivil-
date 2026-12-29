@@ -229,8 +229,8 @@ export class UIRenderer {
       const cardW = isNarrow ? 300 : 340;
       const cardX = Math.max(b.left + 10, rightX + utilR - cardW);
       const cardY = utilY + utilR + 12;
-      // 6 строк: высота подстраивается, чтобы карточка влезла на низком экране.
-      const rowCount = 6;
+      // 7 строк: высота подстраивается, чтобы карточка влезла на низком экране.
+      const rowCount = 7;
       const availH = b.bottom - cardY - 8;
       const rowH = Math.max(42, Math.min(60, Math.floor((availH - 28 - (rowCount - 1) * 8) / rowCount)));
       this._drawActionsMenu(ctx, cardX, cardY, cardW, rowH, actions, timeMode);
@@ -675,6 +675,7 @@ export class UIRenderer {
       { id: 'rainbow', label: 'Радуга', bg: '#ffe6f1', icon: 'rainbow', on: actions.rainbow },
       { id: 'time', label: 'Время суток', bg: '#e6f2ff', icon: 'time' },
       { id: 'season', label: 'Сезон', bg: '#eaf6e0', icon: 'season', season: seasonKey, chip: SEASON_LABELS[seasonKey] || 'Лето', chipBg: seasonChip.bg, chipFg: seasonChip.fg },
+      { id: 'holiday', label: 'Праздник', bg: '#eaf1ff', icon: 'holiday', on: !!actions.holidayOn },
       { id: 'bubbles', label: 'Пузыри', bg: '#e3fbf3', icon: 'bubble' },
       { id: 'butterflies', label: 'Бабочки', bg: '#f1e8ff', icon: 'butterfly', on: actions.butterflies },
     ];
@@ -866,6 +867,36 @@ export class UIRenderer {
         ctx.beginPath(); ctx.arc(-3.4, -8.4, 4.6, 0, Math.PI * 2); ctx.fill();
         ctx.beginPath(); ctx.arc(4, -6.2, 4, 0, Math.PI * 2); ctx.fill();
       }
+    } else if (kind === 'holiday') {
+      // Новогодняя ёлочка: зелёные ярусы, красные шарики и золотая звезда (без эмодзи).
+      ctx.fillStyle = '#7a4a26';
+      ctx.fillRect(-2.4, 6, 4.8, 6);
+      ctx.fillStyle = '#2f9a5c';
+      ctx.beginPath();
+      ctx.moveTo(0, -12); ctx.lineTo(-8, 0); ctx.lineTo(8, 0); ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(0, -6); ctx.lineTo(-10, 5); ctx.lineTo(10, 5); ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(0, 0); ctx.lineTo(-11, 10); ctx.lineTo(11, 10); ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#e0313f';
+      ctx.beginPath(); ctx.arc(-4, 3, 2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(4.5, 6, 2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffd23f';
+      ctx.beginPath(); ctx.arc(0, 7, 1.7, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const sr = i % 2 === 0 ? 5.4 : 2.4;
+        const a = -Math.PI / 2 + (i * Math.PI) / 5;
+        const px = Math.cos(a) * sr;
+        const py = -12 + Math.sin(a) * sr;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
     } else if (kind === 'butterfly') {
       ctx.fillStyle = '#9c5be8';
       ctx.strokeStyle = '#6f35c2';

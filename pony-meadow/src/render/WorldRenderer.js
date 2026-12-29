@@ -12,6 +12,7 @@ import {
   drawPvTrampoline,
 } from './PonyvilleArchitecture.js?v=motion-2';
 import { renderSixteenZones } from './WorldZones16.js?v=motion-2';
+import { holidayHooks, drawHolidayWinterWorld } from './HolidayDecor.js';
 
 import { GROUND_Z_MIN, WORLD_WIDTH } from '../config/constants.js';
 import { APPLE_TREES, OUTDOOR_DOORS, SKY_PALETTES, WISHING_WELL, WORLD_PROPS } from '../config/world.js';
@@ -216,6 +217,8 @@ export class WorldRenderer {
     this._groundDepthGradKey = '';
     this._hazeGrad = null;
     this._hazeGradKey = '';
+    // Праздник (меню «Действия»): флаг в памяти, декор рисуется отдельным проходом и не кэшируется.
+    this.holidayOn = false;
     // Салют: динамическое состояние, без кэша.
     this._fw = {
       next: 7 + Math.random() * 5,
@@ -305,6 +308,15 @@ export class WorldRenderer {
 
   getSeasonName() {
     return SEASON_KEYS[this.getSeasonIndex()];
+  }
+
+  /** Флаг «Праздник» из меню «Действия» (декор по сезону; сейчас только зима — Новый год). */
+  setHolidayOn(on) {
+    this.holidayOn = !!on;
+  }
+
+  getHolidayOn() {
+    return !!this.holidayOn;
   }
 
   /** Веса сезонов [весна, лето, осень, зима] по плавной фазе (сумма = 1). */
@@ -983,7 +995,15 @@ export class WorldRenderer {
     this._drawMeadowGround(ctx, pal, night, viewLeft, viewRight, bottomWorld);
 
     // 9. Декорации всех 16 богатых зон (густой лес, огромный 2-рядный Понивилль, сакуры, звёздная опушка!).
+    // Праздничный декор (только зима + флаг): крючки внутри отрисовки домов/елей, без кэша статики.
+    const holidayWin = this.holidayOn && this.getSeasonWeights()[3] > 0.5;
+    holidayHooks.active = holidayWin;
+    holidayHooks.time = elapsed;
     renderSixteenZones(this, ctx, pal, night, elapsed, viewLeft, viewRight, bottomWorld);
+    holidayHooks.active = false;
+    // 9б. Отдельный праздничный проход поверх статики (ёлка на площади, гирлянды, снежинки).
+    // Не в кэше: при выключении или смене сезона исчезает в том же кадре.
+    if (holidayWin) drawHolidayWinterWorld(ctx, night, elapsed, viewLeft, viewRight);
 
     // 10. Интерактивные яблони!
     for (const tree of APPLE_TREES) {
@@ -3511,6 +3531,8 @@ export class WorldRenderer {
       }
       ctx.restore();
     }
+    // Праздник (зима): огоньки по карнизу, венок над дверью, снежинки на крыше домика Флаттершай.
+    if (holidayHooks.active) holidayHooks.landmark(ctx, 'fluttershy', night);
     ctx.restore();
   }
 
@@ -3594,6 +3616,8 @@ export class WorldRenderer {
     ctx.strokeStyle = '#fff9ee';
     ctx.lineWidth = 5;
     ctx.beginPath(); ctx.arc(0, -174, 24, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Праздник (зима): гирлянды по скатам, венки на стенах, бант над воротами амбара Эпплджек.
+    if (holidayHooks.active) holidayHooks.landmark(ctx, 'barn', night);
     ctx.restore();
 
     this._drawWoodFence(ctx, 1380, 526, 200, night);

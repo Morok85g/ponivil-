@@ -1,6 +1,7 @@
 import { swayWave } from '../core/Motion.js';
 import { lerpColor, colorAlpha } from './colorUtils.js';
 import { drawSoftShadow } from './LightShadow.js?v=shadow-3';
+import { holidayHooks } from './HolidayDecor.js';
 import { DECID_SPRING, DECID_AUTUMN, DECID_WINTER, mixSeason, safeWeights } from '../config/seasons.js';
 import {
   drawSeasonBareTree,
@@ -319,6 +320,8 @@ export function drawPvTownHouse(ctx, x, y, opts, night, season = null) {
     drawSeasonSnowBlob(ctx, -hw - 4, 2, 28, 9, night, baseA);
     drawSeasonSnowBlob(ctx, hw + 2, 2, 26, 8.5, night, baseA);
   }
+  // Праздник (зима): огоньки по карнизу, банты, венок на двери — поверх снега, окна/двери/вывеска свободны.
+  if (holidayHooks.active && !isBack) holidayHooks.house(ctx, { wallH, hw, twoStory, sign, w, x, awning: !!awning }, night);
   ctx.restore();
 }
 
@@ -439,6 +442,7 @@ export function drawPvSugarcubeCanon(ctx, x, y, night, elapsed, season = null) {
     }
     ctx.restore();
   }
+  if (holidayHooks.active) holidayHooks.landmark(ctx, 'sugarcube', night);
   ctx.restore();
 }
 
@@ -546,6 +550,7 @@ export function drawPvBoutiqueCanon(ctx, x, y, night, elapsed, season = null) {
     drawSeasonSnowBlob(ctx, -156, 2, 30, 9, night, snowS * 0.95);
     drawSeasonSnowBlob(ctx, 156, 2, 28, 8.5, night, snowS * 0.92);
   }
+  if (holidayHooks.active) holidayHooks.landmark(ctx, 'boutique', night);
   ctx.restore();
 }
 
@@ -574,6 +579,7 @@ export function drawPvGazebo(ctx, x, y, night, roofColor = '#ff85c0', season = n
   }
   ctx.fillStyle = '#ffd942';
   ctx.beginPath(); ctx.arc(0, -172, 7, 0, Math.PI * 2); ctx.fill();
+  if (holidayHooks.active) holidayHooks.landmark(ctx, 'gazebo', night);
   ctx.restore();
 }
 
@@ -851,6 +857,8 @@ export function drawPvPineTree(ctx, x, y, s, col, dark, night, season = null) {
     drawSeasonSnowBlob(ctx, 27, 4, 21, 6.5, night, bare * 0.9);
     drawSeasonSnowBlob(ctx, 0, 6, 30, 6, night, bare * 0.9);
   }
+  // Праздник (зима): гирлянды/шары/звезда поверх ярусов и снега; мелкие и дальние ели — без декора.
+  if (holidayHooks.active && s >= 0.95) holidayHooks.pine(ctx, tierList, H, night, x);
   ctx.restore();
 }
 
@@ -1331,5 +1339,6 @@ export function drawPvCadancePalace(ctx, x, y, night = 0, elapsed = 0, season = 
     drawSeasonSnowBlob(ctx, -190, 2, 30, 9, night, snowS * 0.92);
     drawSeasonSnowBlob(ctx, 190, 2, 28, 8, night, snowS * 0.9);
   }
+  if (holidayHooks.active) holidayHooks.landmark(ctx, 'palace', night);
   ctx.restore();
 }

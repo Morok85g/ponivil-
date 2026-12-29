@@ -146,7 +146,7 @@ function bootstrap() {
   let stars = 0;
 
   // Меню «Действия» (этап 0): состояние живёт только в памяти, без localStorage.
-  const actionsState = { menuOpen: false, rainbow: true, butterflies: true, season: 'summer' };
+  const actionsState = { menuOpen: false, rainbow: true, butterflies: true, season: 'summer', holidayOn: false };
 
   function setActionsMenu(open, silent = false) {
     if (actionsState.menuOpen === open) return;
@@ -1401,6 +1401,12 @@ function bootstrap() {
       worldRenderer.cycleSeason();
       actionsState.season = worldRenderer.getSeasonName();
       sound.playTap(560);
+      // Праздник привязан к сезону: при смене сезона флаг сохраняется, декор сам переключается (зима — Новый год).
+    } else if (menuAction === 'holiday') {
+      // Меню остаётся открытым; флаг живёт в памяти; сейчас декор есть только зимой.
+      actionsState.holidayOn = !actionsState.holidayOn;
+      worldRenderer.setHolidayOn(actionsState.holidayOn);
+      sound.playTap(actionsState.holidayOn ? 700 : 420);
     } else if (menuAction === 'bubbles') {
       const here = selectedPony && selectedPony.location === activeLocation ? selectedPony : null;
       const bx = here ? here.x : camera.x + (viewport.visLeft + viewport.visRight) * 0.5;
