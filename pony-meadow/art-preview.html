@@ -18,7 +18,7 @@
 
 <script type="module">
 import { WorldRenderer } from './src/render/WorldRenderer.js';
-import { drawSnowmanModel } from './src/render/HolidayDecor.js';
+import { drawSnowmanModel, holidayHooks, drawHolidayBigTree, drawValentineArch, drawSummerArch, drawAutumnArch } from './src/render/HolidayDecor.js';
 import { drawPvGnarledTree, drawPvPineTree, drawPvTownHouse } from './src/render/PonyvilleArchitecture.js';
 import { setSceneNight } from './src/render/LightShadow.js';
 
@@ -78,6 +78,7 @@ let current = 1;
 let allMode = false;
 let timeIdx = 0;
 let night = 0;
+let holiday = false;
 
 let scale = 1;
 let baseScale = 1;
@@ -123,6 +124,13 @@ const SNOW_ITEMS = [
   { variant: 2, decorated: true, l1: 'Снеговик вар.2', l2: '(шапка, с праздником)' },
 ];
 
+const HOLIDAY_MAIN_ITEMS = [
+  { seasonIdx: 3, label: 'Зима: ёлка', draw: (ctx, x, y, w) => { drawHolidayBigTree(ctx, x, y, night, holidayHooks.time); } },
+  { seasonIdx: 0, label: 'Весна: арка', draw: (ctx, x, y, w) => { drawValentineArch(ctx, x, y, night, holidayHooks.time); } },
+  { seasonIdx: 1, label: 'Лето: шатёр', draw: (ctx, x, y, w) => { drawSummerArch(ctx, x, y, night, holidayHooks.time); } },
+  { seasonIdx: 2, label: 'Осень: тыква-арка', draw: (ctx, x, y, w) => { drawAutumnArch(ctx, x, y, night, holidayHooks.time); } },
+];
+
 let itemBBox = {};
 let itemPositions = [];
 let itemRowHeight = 420;
@@ -130,6 +138,10 @@ let snowBBox = [];
 let snowPositions = [];
 let snowRowMin = 0;
 let snowRowMax = 0;
+let holidayMainBBox = [];
+let holidayMainPositions = [];
+let holidayMainRowMin = 0;
+let holidayMainRowMax = 0;
 
 function measureItem(item) {
   const size = 512;
@@ -180,6 +192,7 @@ function measureAll() {
   });
   computeLayout();
   measureSnow();
+  measureHolidayMain();
 }
 
 function measureSnow() {
@@ -219,6 +232,79 @@ function measureSnow() {
   computeSnowLayout();
 }
 
+function measureHolidayMain() {
+  const size = 512;
+  const cx = size / 2;
+  const cy = 420;
+  const prevNight = night;
+  const prevHoliday = holiday;
+  holiday = true;
+  holidayMainBBox = HOLIDAY_MAIN_ITEMS.map((it) => {
+    const off = document.createElement('canvas');
+    off.width = size; off.height = size;
+    const octx = off.getContext('2d');
+    octx.setTransform(1, 0, 0, 1, 0, 0);
+    octx.clearRect(0, 0, size, size);
+    octx.setTransform(1, 0, 0, 1, cx, cy);
+    const kind = it.seasonIdx === 0 ? 'spring' : it.seasonIdx === 1 ? 'summer' : it.seasonIdx === 2 ? 'autumn' : 'winter';
+    holidayHooks.active = true;
+    holidayHooks.kind = kind;
+    holidayHooks.time = 0;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const n of [0, 1]) {
+      octx.setTransform(1, 0, 0, 1, 0, 0);
+      octx.clearRect(0, 0, size, size);
+      octx.setTransform(1, 0, 0, 1, cx, cy);
+      night = n;
+      setSceneNight(n);
+      try { it.draw(octx, 0, 0, null); } catch (e) { /* ignore */ }
+      const data = octx.getImageData(0, 0, size, size).data;
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          const a = data[(y * size + x) * 4 + 3];
+          if (a > 8) {
+            const wx = x - cx;
+            const wy = y - cy;
+            if (wx < minX) minX = wx;
+            if (wx > maxX) maxX = wx;
+            if (wy < minY) minY = wy;
+            if (wy > maxY) maxY = wy;
+          }
+        }
+      }
+    }
+    if (!isFinite(minX)) { minX = -80; maxX = 80; minY = -200; maxY = 20; }
+    return { x0: minX - 4, x1: maxX + 4, y0: minY - 4, y1: maxY + 4 };
+  });
+  night = prevNight;
+  setSceneNight(night);
+  wr.setSeason(current);
+  holiday = prevHoliday;
+  holidayHooks.active = false;
+  computeHolidayMainLayout();
+}
+
+function computeHolidayMainLayout() {
+  const positions = [];
+  let cursor = 0;
+  holidayMainBBox.forEach((bb) => {
+    positions.push(cursor - bb.x0);
+    cursor += (bb.x1 - bb.x0) + GAP_X;
+  });
+  const total = cursor > 0 ? cursor - GAP_X : 0;
+  let rowMin = Infinity, rowMax = -Infinity;
+  items.forEach((it, i) => {
+    const bb = itemBBox[it.label];
+    const x = itemPositions[i] || 0;
+    rowMin = Math.min(rowMin, x + bb.x0);
+    rowMax = Math.max(rowMax, x + bb.x1);
+  });
+  const shift = (rowMin + rowMax) / 2 - total / 2;
+  holidayMainPositions = positions.map((p) => p + shift);
+  holidayMainRowMin = shift;
+  holidayMainRowMax = shift + total;
+}
+
 function computeSnowLayout() {
   const positions = [];
   let cursor = 0;
@@ -244,6 +330,10 @@ function snowGroundY() {
   return (allMode ? 3 * itemRowHeight : 0) + 400;
 }
 
+function holidayMainGroundY() {
+  return snowGroundY() + 420;
+}
+
 function computeLayout() {
   const positions = [];
   let cursor = 0;
@@ -265,18 +355,19 @@ function worldBounds() {
     minX = Math.min(minX, x + bb.x0);
     maxX = Math.max(maxX, x + bb.x1);
   });
-  minX = Math.min(minX, snowRowMin);
-  maxX = Math.max(maxX, snowRowMax);
+  minX = Math.min(minX, snowRowMin, holidayMainRowMin);
+  maxX = Math.max(maxX, snowRowMax, holidayMainRowMax);
   const tops = items.map((it) => itemBBox[it.label].y0);
   const bottoms = items.map((it) => itemBBox[it.label].y1);
   const sg = snowGroundY();
-  const top = Math.min.apply(null, tops.concat(sg - 320));
+  const hg = holidayMainGroundY();
+  const top = Math.min.apply(null, tops.concat(sg - 320, hg - 320));
   const bottomSingle = Math.max.apply(null, bottoms);
   if (allMode) {
-    const bottom = Math.max(3 * itemRowHeight + bottomSingle, sg + 34);
+    const bottom = Math.max(3 * itemRowHeight + bottomSingle, sg + 34, hg + 34);
     return { x0: minX - MARGIN, x1: maxX + MARGIN, y0: top - MARGIN, y1: bottom + MARGIN };
   }
-  const bottom = Math.max(bottomSingle, sg + 34);
+  const bottom = Math.max(bottomSingle, sg + 34, hg + 34);
   return { x0: minX - MARGIN, x1: maxX + MARGIN, y0: top - MARGIN, y1: bottom + MARGIN };
 }
 
@@ -331,6 +422,13 @@ function render() {
     const baseY = allMode ? bi * itemRowHeight : 0;
     wr.setSeason(band.idx);
     const w = wr.getSeasonWeights();
+    if (holiday) {
+      holidayHooks.active = true;
+      holidayHooks.kind = band.idx === 0 ? 'spring' : band.idx === 1 ? 'summer' : band.idx === 2 ? 'autumn' : 'winter';
+      holidayHooks.time = Date.now() / 1000;
+    } else {
+      holidayHooks.active = false;
+    }
 
     ctx.strokeStyle = '#555';
     ctx.lineWidth = 2 / scale;
@@ -372,6 +470,8 @@ function render() {
     });
   });
 
+  holidayHooks.active = false;
+
   // Секция «СНЕГОВИКИ»: 6 моделей (3 варианта × 2 состояния), рисуются только зимой.
   const isWinter = allMode || current === 3;
   const sg = snowGroundY();
@@ -391,6 +491,30 @@ function render() {
         console.error('preview snowman draw error', it.l1, e);
         ctx.fillStyle = '#ff3b3b';
         ctx.fillRect(x - 44, sg - 88, 88, 88);
+      }
+      ctx.restore();
+    });
+  }
+
+  // Секция «ПРАЗДНИК»: главные объекты сезона (зима — ёлка, весна — арка, лето — шатёр, осень — тыква-арка).
+  const hg = holidayMainGroundY();
+  ctx.strokeStyle = '#555';
+  ctx.lineWidth = 2 / scale;
+  ctx.beginPath();
+  ctx.moveTo(holidayMainRowMin - 20, hg);
+  ctx.lineTo(holidayMainRowMax + 20, hg);
+  ctx.stroke();
+  if (holiday) {
+    HOLIDAY_MAIN_ITEMS.forEach((it, i) => {
+      if (!allMode && it.seasonIdx !== current) return;
+      const x = holidayMainPositions[i] || 0;
+      ctx.save();
+      try {
+        it.draw(ctx, x, hg, null);
+      } catch (e) {
+        console.error('preview holiday main draw error', it.label, e);
+        ctx.fillStyle = '#ff3b3b';
+        ctx.fillRect(x - 44, hg - 88, 88, 88);
       }
       ctx.restore();
     });
@@ -440,6 +564,33 @@ function render() {
         ctx.fillStyle = '#7a2a2a';
         ctx.font = 'italic ' + snowFont + 'px sans-serif';
         ctx.fillText('зимой', x, sg - 60);
+      }
+    });
+    ctx.restore();
+  }
+
+  // Подписи секции «ПРАЗДНИК».
+  if (scale >= 0.3) {
+    ctx.save();
+    ctx.translate(cssW / 2 + panX, cssH / 2 + panY);
+    ctx.scale(scale, scale);
+    const hg = holidayMainGroundY();
+    ctx.fillStyle = '#111';
+    ctx.textAlign = 'left';
+    ctx.font = Math.min(26, 40 / scale) + 'px sans-serif';
+    ctx.fillText('ПРАЗДНИК' + (holiday ? '' : ' · выкл'), holidayMainRowMin, hg - 290);
+    const mainFont = Math.min(18, 32 / scale);
+    HOLIDAY_MAIN_ITEMS.forEach((it, i) => {
+      if (!allMode && it.seasonIdx !== current) return;
+      const x = holidayMainPositions[i] || 0;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#111';
+      ctx.font = mainFont + 'px sans-serif';
+      ctx.fillText(it.label, x, hg - 256);
+      if (!holiday) {
+        ctx.fillStyle = '#7a2a2a';
+        ctx.font = 'italic ' + mainFont + 'px sans-serif';
+        ctx.fillText('выкл', x, hg - 230);
       }
     });
     ctx.restore();
@@ -576,6 +727,12 @@ function renderToolbar() {
     b.onclick = () => { allMode = false; current = s.idx; fitView(); render(); renderToolbar(); };
     toolbar.appendChild(b);
   });
+  const btnHoliday = document.createElement('button');
+  btnHoliday.textContent = 'Праздник';
+  btnHoliday.className = holiday ? 'active' : '';
+  btnHoliday.onclick = () => { holiday = !holiday; render(); renderToolbar(); };
+  toolbar.appendChild(btnHoliday);
+
   const zoomOut = document.createElement('button');
   zoomOut.textContent = '-';
   zoomOut.onclick = () => { zoomAt(canvas.clientWidth / 2, canvas.clientHeight / 2, 0.9); };

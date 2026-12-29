@@ -327,7 +327,7 @@ function drawHolidayGift(ctx, gx, gy, gw, gh, boxCol, ribCol, rot = 0) {
 /** Большая новогодняя ёлка перед ратушей (12040, 642): широкая — основание ≈ 300 px,
  *  середина (y ≈ 410) ≈ 200 px, кверху сужается треугольником; 10 ярусов, много шаров и гирлянд,
  *  крупная звезда, 15 подарков, сугробы и тёплое свечение. Верх проходит левее часов ратуши. */
-function drawHolidayBigTree(ctx, x, y, night, time) {
+export function drawHolidayBigTree(ctx, x, y, night, time) {
   ctx.save();
   ctx.translate(x, y);
   ctx.lineJoin = 'round';
@@ -1420,7 +1420,7 @@ function drawValentineHeartGarland(ctx, x1, y1, x2, y2, sag, n, time, night, see
 }
 
 /** Большая праздничная арка с сердцем на постаменте (ширина ≤ 86 px, высота ≈ 300 px). */
-function drawValentineArch(ctx, x, y, night, time) {
+export function drawValentineArch(ctx, x, y, night, time) {
   ctx.save();
   ctx.translate(x, y);
   ctx.lineJoin = 'round';
@@ -2066,7 +2066,7 @@ function drawAutumnWreath(ctx, x, y, r, time, night, seedPh = 0) {
 
 /** Большая улыбчивая тыква-джек на пне под ветвяной аркой с фонариками.
  *  Ширина ≤ 90 px (полуширина ≤ 45), высота ≈ 265 px. */
-function drawAutumnArch(ctx, x, y, night, time) {
+export function drawAutumnArch(ctx, x, y, night, time) {
   ctx.save();
   ctx.translate(x, y);
   ctx.lineJoin = 'round';
@@ -2536,7 +2536,7 @@ function drawSummerWreath(ctx, x, y, r, time, night, seedPh = 0) {
 
 /** Ярмарочная арка-шатёр «День города»: полосатый купол-тент на столбиках, прилавок, бунтинг из флажков,
  *  связки шаров, цветы и конфетти. Ширина ≤ 90 px (полуширина ≤ 45), высота ≈ 280 px. */
-function drawSummerArch(ctx, x, y, night, time) {
+export function drawSummerArch(ctx, x, y, night, time) {
   ctx.save();
   ctx.translate(x, y);
   ctx.lineJoin = 'round';
