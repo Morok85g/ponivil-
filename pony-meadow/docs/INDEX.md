@@ -44,6 +44,7 @@
 | pony-meadow/docs/ROOF_SNOW_SPEC.md | спека снега на крышах | спека | ART_RULES, ARCHITECTURE |
 | pony-meadow/docs/CASTLE_TREE_HOUSE_SPEC.md | спека домика Искорки (дерево-дом) | спека | ART_RULES, CASTLE_DECOR_PLAN |
 | pony-meadow/docs/CASTLE_DECOR_2B_SPEC.md | детальная спека 2b-1 замка (зона «стены»: подсветка, панель, фасон, цвет, кэш, сохранение) | спека | CASTLE_DECOR_PLAN, CASTLE_DECOR_2B_PLAN, ART_RULES, ART_ACCEPTANCE |
+| pony-meadow/docs/CASTLE_DECOR_2B2_SPEC.md | детальная спека 2b-2 замка (зона «пол»: подсветка, панель, фасон, цвет, кэш, сохранение, перспектива/ковёр) | спека | CASTLE_DECOR_PLAN, CASTLE_DECOR_2B_PLAN, ART_RULES, ART_ACCEPTANCE |
 | pony-meadow/docs/ART_ACCEPTANCE.md | чек-лист приёмки визуала (сезоны, ветер, погода) | эталон | ART_RULES, TREES_SPEC, PINES_SPEC, ROOF_SNOW_SPEC, WIND_LEAVES_SPEC, WEATHER_SPEC |
 | pony-meadow/docs/WIND_LEAVES_SPEC.md | спека ветра и падающих/летящих листьев | спека | WEATHER_SEASONS_PLAN, ARCHITECTURE |
 | pony-meadow/docs/WEATHER_SPEC.md | спека погоды (ясно/пасмурно/осадки) | спека | WEATHER_SEASONS_PLAN, WIND_LEAVES_SPEC, ARCHITECTURE |
