@@ -4330,12 +4330,14 @@ export class WorldRenderer {
     const bare = Math.max(0, Math.min(1, w[3]));
     const leafAlpha = Math.max(0, 1 - bare);
     // Зима: компактные ветки куста со снегом вдоль веток (без «палок»).
-    if (bare > 0.02) {
+    // Скелет виден только зимой: при winterWeight > 0.5.
+    const bushBranchAlpha = Math.max(0, Math.min(1, (bare - 0.5) / 0.5));
+    if (bushBranchAlpha > 0.02) {
       drawSeasonBareTree(ctx, {
         noTrunk: true, seed: bvariant * 7 + 4 + Math.abs(Math.round(x / 31)), forkY: -2,
         topHalfW: Math.max(3.2, r * 0.1), spread: r * 1.22, crownCY: -r * 0.62, crownRY: r * 0.62,
         forkSpan: r * 0.3, forkRise: 0,
-        bark: lerpColor('#6b4b32', '#2a1c14', night * 0.6), night, alpha: bare, snow: bare * 0.95,
+        bark: lerpColor('#6b4b32', '#2a1c14', night * 0.6), night, alpha: bushBranchAlpha, snow: bare * 0.95,
       });
     }
     if (leafAlpha > 0.02) {

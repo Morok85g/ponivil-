@@ -7391,7 +7391,7 @@ function drawSeasonBareTree(ctx, opts) {
 const o = opts || {};
 const alpha = Math.max(0, Math.min(1, o.alpha ?? 1));
 const snow = Math.max(0, Math.min(1, o.snow ?? 0));
-if (alpha <= 0.01 && snow <= 0.01) return;
+if (alpha <= 0.01 && snow <= 0.01) return null;
 const seed = Math.abs(o.seed | 0) || 1;
 const rnd = (k) => seasonRand(seed * 131 + 11, k * 29 + 7);
 const night = o.night || 0;
@@ -7399,152 +7399,175 @@ const bark = o.bark || '#6a4a30';
 const forkX = o.lean || 0;
 const forkY = o.forkY ?? -180;
 const height = o.height ?? 170;
-const spread = o.spread ?? 110;
-const baseHalfW = o.baseHalfW ?? 26;
-const topHalfW = o.topHalfW ?? 14;
+const baseHalfW = o.baseHalfW ?? 0;
+const topHalfW = o.topHalfW ?? Math.max(6, (baseHalfW || 22) * 0.6);
+const forkHalfW = Math.max(2, topHalfW);
 const branches = [];
-if (!o.noTrunk) {
-const bend = (rnd(1) - 0.5) * baseHalfW * 0.5;
-if (o.trunkOnly) {
-branches.push({
-p0: [0, 0], p1: [bend - 3, forkY * 0.54], p2: [forkX, forkY],
-w0: baseHalfW * 2, w1: topHalfW * 2, level: 0, len: -forkY,
-});
-} else {
 
-const midX = forkX * 0.45 + bend * 0.5;
-const midY = forkY * 0.52;
-const midW = (baseHalfW * 2) * 0.6 + (topHalfW * 2) * 0.4;
+const trunkW = baseHalfW > 0 ? baseHalfW * 2 : (forkHalfW / 0.6) * 2;
+const forkW = forkHalfW * 2;
+const midY = forkY * 0.55;
+const b1 = (rnd(1) - 0.5) * 13; 
+const b2 = (rnd(2) - 0.5) * 13;
+const midX = forkX * 0.42 + b1 * 0.8;
+const midW = trunkW + (forkW - trunkW) * 0.55;
+const trunkSegA = {
+p0: [0, 0], p1: [b1, midY * 1.08], p2: [midX, midY],
+w0: trunkW, w1: midW, level: 0, len: Math.hypot(midX, midY), flare: 0.3,
+};
+const trunkSegB = {
+p0: [midX, midY], p1: [midX + (forkX - midX) * 0.5 + b2, midY + (forkY - midY) * 0.62],
+p2: [forkX, forkY], w0: midW, w1: forkW, level: 0, len: Math.hypot(forkX - midX, forkY - midY),
+};
+if (!o.noTrunk) branches.push(trunkSegA, trunkSegB);
+
+const crownCY = o.crownCY ?? -height * 0.5;
+const cx = forkX + (o.crownCX ?? 0);
+const cy = forkY + crownCY;
+const rx = Math.max(10, o.spread ?? 110);
+const ry = Math.max(10, o.crownRY ?? height * 0.5);
+const totalH = Math.abs(forkY) + Math.abs(crownCY) + ry;
+const band = 0.15 * totalH;
+
+const groundShrub = Math.abs(forkY) < 10; 
+const downSpan = groundShrub ? 0 : Math.min(band * 0.85, Math.abs(forkY) * 0.075);
+const upSpan = groundShrub ? band * 0.9 : Math.min(band, band * 0.55, Math.abs(forkY) * 0.12);
+const leaderLen = upSpan + Math.max(groundShrub ? 2 : 4, topHalfW * 0.5);
+const leadBend = (rnd(3) - 0.5) * 6;
+
+if (!o.trunkOnly) {
 branches.push({
-p0: [0, 0], p1: [bend, midY * 1.06], p2: [midX, midY],
-w0: baseHalfW * 2, w1: midW, level: 0, len: Math.abs(midY),
+p0: [forkX, forkY], p1: [forkX + leadBend, forkY - leaderLen * 0.55],
+p2: [forkX + leadBend * 0.4, forkY - leaderLen],
+w0: forkW, w1: Math.max(2.2, forkW * 0.62), level: 0, len: leaderLen,
 });
-branches.push({
-p0: [midX, midY], p1: [forkX - bend * 0.3, forkY * 0.78], p2: [forkX, forkY],
-w0: midW, w1: topHalfW * 2, level: 0, len: Math.abs(forkY - midY),
-});
-}
 }
 if (!o.trunkOnly) {
-
-const cx = forkX + (o.crownCX ?? 0);
-const cy = forkY + (o.crownCY ?? -height * 0.5);
-const rx = Math.max(10, spread);
-const ry = Math.max(10, o.crownRY ?? height * 0.5);
-const forkSpan = Math.max(0, o.forkSpan ?? topHalfW * 1.1);
-const forkRise = o.forkRise ?? Math.min(14, Math.max(0, -forkY * 0.05));
-
-const edge = (ang, rf) => [cx + Math.sin(ang) * rx * rf, cy - Math.cos(ang) * ry * rf];
-const clampCrown = (p, rf) => {
+const FIT = 0.95; 
+const edge = (theta, rf) => [cx + Math.sin(theta) * rx * rf, cy - Math.cos(theta) * ry * rf];
+const clampEllipse = (p) => {
 const ux = (p[0] - cx) / rx, uy = (p[1] - cy) / ry;
-const d2 = ux * ux + uy * uy;
-if (d2 <= rf * rf) return p;
-const s = rf / Math.sqrt(d2);
+const d = Math.sqrt(ux * ux + uy * uy);
+if (d <= FIT) return p;
+const s = FIT / d;
 return [cx + (p[0] - cx) * s, cy + (p[1] - cy) * s];
 };
 
-const attach = (parent, t, tip, wScale, level, bend) => {
-const S = seasonQuadAt(parent.p0, parent.p1, parent.p2, t);
-const dx = tip[0] - S[0], dy = tip[1] - S[1];
-const len = Math.sqrt(dx * dx + dy * dy);
-if (len < 6) return null;
-const wAt = parent.w0 + (parent.w1 - parent.w0) * t;
-const w0 = Math.max(1.4, wAt * wScale);
-const w1 = Math.max(0.9, w0 * 0.34);
-const arc = (bend >= 0 ? 1 : -1) * Math.min(len * 0.11, 9);
-const p1 = [S[0] + dx * 0.5 - (dy / len) * arc, S[1] + dy * 0.5 + (dx / len) * arc];
-const br = { p0: S, p1, p2: tip, w0, w1, level, len };
+const attachBase = (parent, t) => {
+const half = (parent.w0 + (parent.w1 - parent.w0) * t) * 0.5;
+const dt = Math.min(t * 0.5, (half * 0.25) / Math.max(4, parent.len));
+return Math.max(0, t - dt);
+};
+
+const addCurved = (p0, dir, len, w0, w1, level, bendAmt, side, parent, tAttach) => {
+const arc = (bendAmt || 0) * len;
+const nx = -dir[1], ny = dir[0];
+let p1 = [p0[0] + dir[0] * len * 0.5 + nx * arc, p0[1] + dir[1] * len * 0.5 + ny * arc];
+p1 = clampEllipse(p1);
+let tip = clampEllipse([p0[0] + dir[0] * len, p0[1] + dir[1] * len]);
+if (Math.hypot(tip[0] - p0[0], tip[1] - p0[1]) < 3) return null;
+const br = {
+p0, p1, p2: tip, w0, w1, level, len: Math.hypot(tip[0] - p0[0], tip[1] - p0[1]),
+side, parent, tAttach,
+};
 branches.push(br);
 return br;
 };
 
-const nPrim = 5 + Math.floor(rnd(2) * 2.99);
-const span = 1.08 + rnd(4) * 0.2;
-const skew = (rnd(5) - 0.5) * 0.18;
-const rootW = Math.max(5, topHalfW * 2 * (o.noTrunk ? 0.88 : 0.95));
-
-
-const rootOverlap = Math.min(
-o.noTrunk ? Math.max(10, topHalfW * 0.75) : Math.max(6, topHalfW * 0.5),
-Math.max(2, topHalfW * 0.8),
-);
+const nL1 = 4 + Math.floor(rnd(2) * 2.999);
+const startSide = rnd(4) > 0.5 ? 1 : -1;
+const lowY = Math.min(-1, forkY + downSpan);
+const highY = forkY - upSpan;
 const prim = [];
-for (let i = 0; i < nPrim; i++) {
+for (let i = 0; i < nL1; i++) {
 const k = i + 1;
-const baseA = -span + (i / (nPrim - 1)) * span * 2;
-const a = Math.max(-1.36, Math.min(1.36, baseA + skew + (rnd(20 + k) - 0.5) * 0.14));
-const outer = Math.min(1, Math.abs(baseA) / span);
-const tip = edge(a, 0.86 + rnd(30 + k) * 0.1);
-const sx = forkX + (baseA < 0 ? -1 : 1) * outer * forkSpan * 0.9;
-const sy = forkY - (1 - outer) * forkRise + rootOverlap;
-const dx = tip[0] - sx, dy = tip[1] - sy;
+const f = nL1 > 1 ? i / (nL1 - 1) : 0.5;
+const yAtt = lowY + (highY - lowY) * f; 
+const base = [forkX * Math.max(0, Math.min(1, yAtt / forkY)), yAtt];
+const side = (i % 2 === 0 ? startSide : -startSide);
 
-const p1 = [sx + dx * 0.3, sy + dy * 0.76];
-const w0 = rootW * (0.5 + 0.24 * (1 - outer) + rnd(40 + k) * 0.12);
-const w1 = Math.max(1.8, w0 * 0.28);
-const br = { p0: [sx, sy], p1, p2: tip, w0, w1, level: 1, len: Math.hypot(dx, dy), ang: a };
-branches.push(br);
+const angDeg = Math.max(15, Math.min(75, 75 - f * 60 + (rnd(20 + k) - 0.5) * 8));
+const a = side * angDeg * Math.PI / 180;
+const dir = [Math.sin(a), -Math.cos(a)];
+const len = rx * (0.55 + rnd(30 + k) * 0.25);
+const w0 = Math.max(2.4, trunkW * (0.14 + rnd(40 + k) * 0.04));
+const w1 = Math.max(1.4, w0 * 0.6);
+const br = addCurved(base, dir, len, w0, w1, 1, (rnd(50 + k) - 0.5) * 0.24, side, null, null);
+if (!br) continue;
 prim.push(br);
 }
 
 const secs = [];
 for (let i = 0; i < prim.length; i++) {
 const parent = prim[i];
-const key = 100 + i * 17;
-const nSec = 2 + (rnd(key) > 0.65 ? 1 : 0);
-const flip = i % 2 === 0 ? 1 : -1;
-for (let j = 0; j < nSec; j++) {
-const side = (j % 2 === 0 ? 1 : -1) * flip;
-const t = Math.min(0.86, 0.34 + j * 0.15 + rnd(key + 3 + j) * 0.08);
-const a2 = Math.max(-1.46, Math.min(1.46, parent.ang + side * (0.24 + j * 0.12 + rnd(key + 7 + j) * 0.1)));
-const tip = edge(a2, 0.8 + rnd(key + 11 + j) * 0.16);
-const sec = attach(parent, t, tip, 0.62, 2, side);
-if (sec) secs.push({ br: sec, ang: a2, side, key: key + 13 + j * 29 });
+const key = 100 + i * 37;
+const nL2 = 2 + (rnd(key) > 0.45 ? 1 : 0);
+const tSlots = [0.36, 0.62, 0.84];
+for (let j = 0; j < nL2; j++) {
+const t = Math.max(0.2, Math.min(0.9, tSlots[j] + (rnd(key + 3 + j) - 0.5) * 0.06));
+const tA = attachBase(parent, t);
+const S = seasonQuadAt(parent.p0, parent.p1, parent.p2, tA);
+const [tx, ty] = seasonQuadTan(parent.p0, parent.p1, parent.p2, tA);
+const aTan = Math.atan2(tx, -ty);
+const baseSign = Math.sign(aTan) || parent.side || 1;
+const turnSign = (j % 2 === 0) ? baseSign : -baseSign;
+const turn = turnSign * (25 + rnd(key + 7 + j) * 15) * Math.PI / 180;
+const a2 = Math.max(-1.5, Math.min(1.5, aTan + turn));
+const target = edge(a2, 1.0);
+const dx = target[0] - S[0], dy = target[1] - S[1];
+const dl = Math.hypot(dx, dy) || 1;
+const dir = [dx / dl, dy / dl];
+const len = parent.len * (0.5 + rnd(key + 11 + j) * 0.15);
+const pw = parent.w0 + (parent.w1 - parent.w0) * tA;
+const w0 = Math.max(1.6, pw * (0.55 + rnd(key + 13 + j) * 0.1));
+const w1 = Math.max(1.1, w0 * 0.6);
+const br = addCurved(S, dir, len, w0, w1, 2, (rnd(key + 17 + j) - 0.5) * 0.22, Math.sign(a2) || 1, parent, tA);
+if (br) secs.push({ br, key: key + 19 + j * 41, side: Math.sign(a2) || 1 });
 }
 }
 
 for (let i = 0; i < secs.length; i++) {
-const { br: sec, ang: a2, side, key } = secs[i];
-const nTer = 1 + (rnd(key) > 0.4 ? 1 : 0);
-for (let m = 0; m < nTer; m++) {
-const side2 = (m === 0 ? -side : side);
-const a3 = Math.max(-1.52, Math.min(1.52, a2 + side2 * (0.26 + rnd(key + 3 + m) * 0.2)));
-const tip3 = edge(a3, Math.min(0.97, 0.58 + m * 0.14 + rnd(key + 7 + m) * 0.18));
-const ter = attach(sec, 0.42 + m * 0.24 + rnd(key + 11 + m) * 0.06, tip3, 0.6, 3, side2);
-if (!ter) continue;
-const nTw = 1 + (rnd(key + 19 + m) > 0.35 ? 1 : 0);
-for (let q = 0; q < nTw; q++) {
-const tq = Math.min(0.92, 0.46 + q * 0.3 + rnd(key + 23 + m * 2 + q) * 0.12);
-const S = seasonQuadAt(ter.p0, ter.p1, ter.p2, tq);
-const [tx, ty] = seasonQuadTan(ter.p0, ter.p1, ter.p2, tq);
-const turn = (q === 0 ? -1 : 1) * side2 * (0.38 + rnd(key + 31 + m + q) * 0.42);
-const dxu = tx * Math.cos(turn) - ty * Math.sin(turn);
-const dyu = tx * Math.sin(turn) + ty * Math.cos(turn);
-const tl = Math.max(7, ry * (0.15 + rnd(key + 37 + q) * 0.13));
-const tipT = clampCrown([S[0] + dxu * tl, S[1] + dyu * tl], 0.97);
-if (tipT[1] > S[1] - 2) continue;
-attach(ter, tq, tipT, 0.56, 4, q === 0 ? 1 : -1);
+const { br: sec, key, side } = secs[i];
+const nL3 = 1 + (rnd(key) > 0.45 ? 1 : 0);
+const tSlots3 = [0.46, 0.78];
+for (let m = 0; m < nL3; m++) {
+const t = Math.max(0.2, Math.min(0.92, tSlots3[m] + (rnd(key + 3 + m) - 0.5) * 0.06));
+const tA = attachBase(sec, t);
+const S = seasonQuadAt(sec.p0, sec.p1, sec.p2, tA);
+const [tx, ty] = seasonQuadTan(sec.p0, sec.p1, sec.p2, tA);
+const aTan = Math.atan2(tx, -ty);
+const sign = (m === 0 ? side : -side) || 1;
+const turn = sign * (25 + rnd(key + 7 + m) * 20) * Math.PI / 180;
+const a3 = Math.max(-1.5, Math.min(1.5, aTan + turn));
+const target = edge(a3, 1.0);
+const dx = target[0] - S[0], dy = target[1] - S[1];
+const dl = Math.hypot(dx, dy) || 1;
+const dir = [dx / dl, dy / dl];
+const len = sec.len * (0.4 + rnd(key + 11 + m) * 0.15);
+const pw = sec.w0 + (sec.w1 - sec.w0) * tA;
+const w0 = Math.max(1.2, pw * (0.55 + rnd(key + 13 + m) * 0.1));
+const w1 = Math.max(0.85, w0 * 0.55);
+addCurved(S, dir, len, w0, w1, 3, (rnd(key + 17 + m) - 0.5) * 0.2, sign, sec, tA);
 }
 }
 }
-}
-
 
 
 ctx.save();
 ctx.globalAlpha *= alpha;
 ctx.fillStyle = bark;
 const samples = [];
-const N_BY_LEVEL = [10, 7, 5, 4, 3];
+const N_BY_LEVEL = [10, 7, 5, 4];
 for (let bi = 0; bi < branches.length; bi++) {
 const br = branches[bi];
-const N = N_BY_LEVEL[Math.min(4, br.level)] || 4;
+const N = N_BY_LEVEL[Math.min(3, br.level)] || 4;
 const half = [];
 for (let i = 0; i <= N; i++) {
 const t = i / N;
 const [x, y] = seasonQuadAt(br.p0, br.p1, br.p2, t);
 const [tx, ty] = seasonQuadTan(br.p0, br.p1, br.p2, t);
-const w = br.w0 + (br.w1 - br.w0) * Math.pow(t, 0.85);
+let w = br.w0 + (br.w1 - br.w0) * Math.pow(t, 0.85);
+if (br.flare) w *= 1 + br.flare * Math.pow(1 - t, 2.2); 
 half.push({ x, y, tx, ty, hw: Math.max(0.55, w * 0.5) });
 }
 
@@ -7561,7 +7584,7 @@ h.uy = uy;
 }
 samples.push({ br, half, N, end: half[N] });
 }
-const levelOrder = [4, 3, 2, 1, 0];
+const levelOrder = [3, 2, 1, 0];
 for (let li = 0; li < levelOrder.length; li++) {
 const lv = levelOrder[li];
 for (let si = 0; si < samples.length; si++) {
@@ -7604,58 +7627,56 @@ const toneS = seasonSnowTone(night);
 for (let si = 0; si < samples.length; si++) {
 const { br, half, N, end } = samples[si];
 if (br.level === 0) continue;
-const tStart = br.level === 1 ? 0.26 : 0.16;
-const i0 = Math.max(1, Math.round(tStart * N));
+const i0 = Math.max(1, Math.round(0.2 * N));
 const span = Math.max(1, N - i0);
-const band = (lift) => {
+const band = (innerFrac, thickScale) => {
 ctx.beginPath();
 for (let i = i0; i <= N; i++) {
 const h = half[i];
 const f = (i - i0) / span;
-const grow = Math.min(1, f * 3.0 + 0.12);
-const taper = Math.min(1, (1 - f) * 5 + 0.3);
-const th = h.hw * (0.26 + 0.2 * lift) * grow * taper;
-const off = h.hw * (0.62 + 0.16 * lift);
-const px = h.x + h.ux * (off + th);
-const py = h.y + h.uy * (off + th);
+const grow = Math.min(1, f * 5 + 0.15);
+const taper = Math.min(1, (1 - f) * 4 + 0.35);
+const thick = (2.2 + 1.4 * (1 - f)) * grow * taper * thickScale;
+const outer = h.hw + thick;
+const px = h.x + h.ux * outer;
+const py = h.y + h.uy * outer;
 if (i === i0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
 }
 for (let i = N; i >= i0; i--) {
 const h = half[i];
 const f = (i - i0) / span;
-const grow = Math.min(1, f * 3.0 + 0.12);
-const taper = Math.min(1, (1 - f) * 5 + 0.3);
-const th = h.hw * 0.26 * lift * grow * taper;
-const off = h.hw * 0.5;
-ctx.lineTo(h.x + h.ux * (off - th), h.y + h.uy * (off - th));
+const thick = (2.2 + 1.4 * (1 - f)) * Math.min(1, f * 5 + 0.15) * Math.min(1, (1 - f) * 4 + 0.35) * thickScale;
+const inner = h.hw * 0.75 + thick * innerFrac;
+ctx.lineTo(h.x + h.ux * inner, h.y + h.uy * inner);
 }
 ctx.closePath();
 };
 ctx.fillStyle = toneS.mid;
-band(1);
+band(0, 1);
 ctx.fill();
-if (br.level <= 2) {
-ctx.fillStyle = colorAlpha(toneS.light, 0.84);
-band(0.48);
+ctx.fillStyle = toneS.light;
+band(0.42, 0.92);
 ctx.fill();
-}
 
-const rx = Math.max(1.6, br.w1);
-const ry = Math.max(1.1, br.w1 * 0.64);
-const cx = end.x + end.ux * (end.hw * 0.5 + ry * 0.4);
-const cy = end.y + end.uy * (end.hw * 0.5 + ry * 0.4);
+const r = Math.max(2, Math.min(4, br.w1 * 0.8));
 const rot = Math.atan2(end.ty, end.tx);
+const bx = end.x + end.ux * (end.hw * 0.35 + r * 0.35);
+const by = end.y + end.uy * (end.hw * 0.35 + r * 0.35);
 ctx.fillStyle = toneS.mid;
 ctx.beginPath();
-ctx.ellipse(cx, cy, rx, ry, rot, 0, Math.PI * 2);
+ctx.ellipse(bx, by, r, r * 0.72, rot, 0, Math.PI * 2);
 ctx.fill();
-ctx.fillStyle = colorAlpha(toneS.light, 0.85);
+ctx.fillStyle = toneS.light;
 ctx.beginPath();
-ctx.ellipse(cx + end.ux * ry * 0.22, cy + end.uy * ry * 0.22, rx * 0.55, ry * 0.42, rot, 0, Math.PI * 2);
+ctx.ellipse(bx + end.ux * r * 0.2, by + end.uy * r * 0.2, r * 0.6, r * 0.42, rot, 0, Math.PI * 2);
 ctx.fill();
 }
 ctx.restore();
 }
+if (o.debug) {
+return { branches, crown: { cx, cy, rx, ry }, forkX, forkY, leaderLen };
+}
+return null;
 }
 
 
@@ -14004,12 +14025,14 @@ const bLight = mixSeason(w, [BUSH_SPRING.light, '#7fd957', bAutumn.light, BUSH_W
 const bare = Math.max(0, Math.min(1, w[3]));
 const leafAlpha = Math.max(0, 1 - bare);
 
-if (bare > 0.02) {
+
+const bushBranchAlpha = Math.max(0, Math.min(1, (bare - 0.5) / 0.5));
+if (bushBranchAlpha > 0.02) {
 drawSeasonBareTree(ctx, {
 noTrunk: true, seed: bvariant * 7 + 4 + Math.abs(Math.round(x / 31)), forkY: -2,
 topHalfW: Math.max(3.2, r * 0.1), spread: r * 1.22, crownCY: -r * 0.62, crownRY: r * 0.62,
 forkSpan: r * 0.3, forkRise: 0,
-bark: lerpColor('#6b4b32', '#2a1c14', night * 0.6), night, alpha: bare, snow: bare * 0.95,
+bark: lerpColor('#6b4b32', '#2a1c14', night * 0.6), night, alpha: bushBranchAlpha, snow: bare * 0.95,
 });
 }
 if (leafAlpha > 0.02) {
