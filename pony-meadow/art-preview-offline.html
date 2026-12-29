@@ -1518,7 +1518,7 @@ ctx.restore();
 };
 
 
-function drawHolidayWinterWorld(ctx, night, elapsed, viewLeft, viewRight) {
+function drawHolidayWinterWorld(ctx, night, elapsed, viewLeft, viewRight, depthItems = null) {
 ctx.save();
 ctx.lineJoin = 'round';
 ctx.lineCap = 'round';
@@ -1540,7 +1540,8 @@ drawHolidayLights(ctx, lx1, 378, lx2, 378, 52, n, elapsed, night, lx1 * 0.013, 1
 }
 
 if (HOLIDAY_TREE_X + 165 >= viewLeft && HOLIDAY_TREE_X - 165 <= viewRight) {
-drawHolidayBigTree(ctx, HOLIDAY_TREE_X, HOLIDAY_TREE_Y, night, elapsed);
+if (depthItems) depthItems.push({ z: HOLIDAY_TREE_Y, draw: (c) => drawHolidayBigTree(c, HOLIDAY_TREE_X, HOLIDAY_TREE_Y, night, elapsed) });
+else drawHolidayBigTree(ctx, HOLIDAY_TREE_X, HOLIDAY_TREE_Y, night, elapsed);
 }
 ctx.restore();
 }
@@ -2070,7 +2071,7 @@ ctx.restore();
 }
 
 
-function drawWinterSeasonWorld(ctx, night, elapsed, viewLeft, viewRight, decorated = false) {
+function drawWinterSeasonWorld(ctx, night, elapsed, viewLeft, viewRight, decorated = false, depthItems = null) {
 ctx.save();
 ctx.lineJoin = 'round';
 ctx.lineCap = 'round';
@@ -2084,19 +2085,25 @@ drawWinterBullfinch(ctx, lx, 353, 1.0, i % 2 === 1, elapsed, i * 1.7);
 for (let i = 0; i < WINTER_SNOWMEN.length; i++) {
 const m = WINTER_SNOWMEN[i];
 if (m.x + 70 < viewLeft || m.x - 70 > viewRight) continue;
-drawSnowmanModel(ctx, m.x, m.y, m.s, m.v, decorated, night, elapsed, 0.7 + i * 1.9);
+const seed = 0.7 + i * 1.9;
+if (depthItems) { depthItems.push({ z: m.y, draw: (c) => drawSnowmanModel(c, m.x, m.y, m.s, m.v, decorated, night, elapsed, seed) }); continue; }
+drawSnowmanModel(ctx, m.x, m.y, m.s, m.v, decorated, night, elapsed, seed);
 }
 
 for (let i = 0; i < WINTER_SLEDS.length; i++) {
 const sl = WINTER_SLEDS[i];
 if (sl.x + 70 < viewLeft || sl.x - 70 > viewRight) continue;
-drawWinterSled(ctx, sl.x, sl.y, sl.s, decorated, night, elapsed, 1.3 + i * 2.2);
+const seed = 1.3 + i * 2.2;
+if (depthItems) { depthItems.push({ z: sl.y, draw: (c) => drawWinterSled(c, sl.x, sl.y, sl.s, decorated, night, elapsed, seed) }); continue; }
+drawWinterSled(ctx, sl.x, sl.y, sl.s, decorated, night, elapsed, seed);
 }
 
 for (let i = 0; i < WINTER_ICE_SCULPTURES.length; i++) {
 const sc = WINTER_ICE_SCULPTURES[i];
 if (sc.x + 60 < viewLeft || sc.x - 60 > viewRight) continue;
-drawWinterIceSculpture(ctx, sc.x, sc.y, sc.s, sc.kind, decorated, night, elapsed, 2.1 + i * 1.4);
+const seed = 2.1 + i * 1.4;
+if (depthItems) { depthItems.push({ z: sc.y, draw: (c) => drawWinterIceSculpture(c, sc.x, sc.y, sc.s, sc.kind, decorated, night, elapsed, seed) }); continue; }
+drawWinterIceSculpture(ctx, sc.x, sc.y, sc.s, sc.kind, decorated, night, elapsed, seed);
 }
 ctx.restore();
 }
@@ -2480,7 +2487,7 @@ ctx.restore();
 }
 
 
-function drawHolidaySpringWorld(ctx, night, elapsed, viewLeft, viewRight) {
+function drawHolidaySpringWorld(ctx, night, elapsed, viewLeft, viewRight, depthItems = null) {
 ctx.save();
 ctx.lineJoin = 'round';
 ctx.lineCap = 'round';
@@ -2507,7 +2514,8 @@ drawValentineHeartGarland(ctx, lx1, 378, lx2, 378, 52, n, elapsed, night, lx1 * 
 }
 
 if (VALENTINE_ARCH_X + 120 >= viewLeft && VALENTINE_ARCH_X - 120 <= viewRight) {
-drawValentineArch(ctx, VALENTINE_ARCH_X, VALENTINE_ARCH_Y, night, elapsed);
+if (depthItems) depthItems.push({ z: VALENTINE_ARCH_Y, draw: (c) => drawValentineArch(c, VALENTINE_ARCH_X, VALENTINE_ARCH_Y, night, elapsed) });
+else drawValentineArch(ctx, VALENTINE_ARCH_X, VALENTINE_ARCH_Y, night, elapsed);
 }
 ctx.restore();
 }
@@ -3114,7 +3122,7 @@ ctx.restore();
 }
 
 
-function drawHolidayAutumnWorld(ctx, night, elapsed, viewLeft, viewRight) {
+function drawHolidayAutumnWorld(ctx, night, elapsed, viewLeft, viewRight, depthItems = null) {
 ctx.save();
 ctx.lineJoin = 'round';
 ctx.lineCap = 'round';
@@ -3142,7 +3150,8 @@ drawAutumnPumpkinGarland(ctx, lx1, 378, lx2, 378, 52, n, elapsed, night, lx1 * 0
 
 
 if (AUTUMN_ARCH_X + 120 >= viewLeft && AUTUMN_ARCH_X - 120 <= viewRight) {
-drawAutumnArch(ctx, AUTUMN_ARCH_X, AUTUMN_ARCH_Y, night, elapsed);
+if (depthItems) depthItems.push({ z: AUTUMN_ARCH_Y, draw: (c) => drawAutumnArch(c, AUTUMN_ARCH_X, AUTUMN_ARCH_Y, night, elapsed) });
+else drawAutumnArch(ctx, AUTUMN_ARCH_X, AUTUMN_ARCH_Y, night, elapsed);
 }
 ctx.restore();
 }
@@ -3585,7 +3594,7 @@ ctx.restore();
 }
 
 
-function drawHolidaySummerWorld(ctx, night, elapsed, viewLeft, viewRight) {
+function drawHolidaySummerWorld(ctx, night, elapsed, viewLeft, viewRight, depthItems = null) {
 ctx.save();
 ctx.lineJoin = 'round';
 ctx.lineCap = 'round';
@@ -3615,7 +3624,8 @@ drawSummerFlagGarland(ctx, lx1, 378, lx2, 378, 52, n, elapsed, night, lx1 * 0.01
 
 
 if (SUMMER_ARCH_X + 120 >= viewLeft && SUMMER_ARCH_X - 120 <= viewRight) {
-drawSummerArch(ctx, SUMMER_ARCH_X, SUMMER_ARCH_Y, night, elapsed);
+if (depthItems) depthItems.push({ z: SUMMER_ARCH_Y, draw: (c) => drawSummerArch(c, SUMMER_ARCH_X, SUMMER_ARCH_Y, night, elapsed) });
+else drawSummerArch(ctx, SUMMER_ARCH_X, SUMMER_ARCH_Y, night, elapsed);
 }
 ctx.restore();
 }
@@ -6400,6 +6410,8 @@ this.seesawTarget.set(p.id, -0.2);
 }
 this.wellGlow = 0;
 
+this._depthItems = [];
+
 this.rainbowVisible = true;
 
 this._skyGrad = null;
@@ -7160,13 +7172,17 @@ renderSixteenZones(this, ctx, pal, night, elapsed, viewLeft, viewRight, bottomWo
 holidayHooks.active = false;
 
 
-if (holidaySw[3] > 0.5) drawWinterSeasonWorld(ctx, night, elapsed, viewLeft, viewRight, holidayWin);
 
 
-if (holidayWin) drawHolidayWinterWorld(ctx, night, elapsed, viewLeft, viewRight);
-else if (holidaySpring) drawHolidaySpringWorld(ctx, night, elapsed, viewLeft, viewRight);
-else if (holidaySummer) drawHolidaySummerWorld(ctx, night, elapsed, viewLeft, viewRight);
-else if (holidayAutumn) drawHolidayAutumnWorld(ctx, night, elapsed, viewLeft, viewRight);
+this._depthItems.length = 0;
+const depthItems = this._depthItems;
+if (holidaySw[3] > 0.5) drawWinterSeasonWorld(ctx, night, elapsed, viewLeft, viewRight, holidayWin, depthItems);
+
+
+if (holidayWin) drawHolidayWinterWorld(ctx, night, elapsed, viewLeft, viewRight, depthItems);
+else if (holidaySpring) drawHolidaySpringWorld(ctx, night, elapsed, viewLeft, viewRight, depthItems);
+else if (holidaySummer) drawHolidaySummerWorld(ctx, night, elapsed, viewLeft, viewRight, depthItems);
+else if (holidayAutumn) drawHolidayAutumnWorld(ctx, night, elapsed, viewLeft, viewRight, depthItems);
 
 for (const tree of APPLE_TREES) {
 if (tree.x + 260 >= viewLeft && tree.x - 260 <= viewRight) {
@@ -7196,6 +7212,23 @@ const pulse = 9.2 + Math.sin(elapsed * 4.2 + door.x * 0.01) * 2.6;
 drawDoorSparkle(ctx, door.x + door.width * 0.24, door.y + 8, pulse, door.accent || '#fff08a');
 }
 ctx.restore();
+}
+
+
+renderDepthSorted(ctx, ponies, ponyRenderer, elapsed, viewLeft, viewRight, platforms) {
+const items = this._depthItems;
+for (const pony of ponies) {
+if (pony.x + 190 < viewLeft || pony.x - 190 > viewRight) continue;
+items.push({ z: pony.z, pony });
+}
+
+for (let i = 0; i < items.length; i++) items[i]._ord = i;
+items.sort((a, b) => (a.z - b.z) || (a._ord - b._ord));
+for (const it of items) {
+if (it.pony) ponyRenderer.render(ctx, it.pony, elapsed, platforms);
+else it.draw(ctx);
+}
+items.length = 0;
 }
  
 renderPlatforms(ctx, platforms, elapsed, viewLeft, viewRight) {

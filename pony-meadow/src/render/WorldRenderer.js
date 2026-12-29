@@ -195,6 +195,8 @@ export class WorldRenderer {
       }
     }
     this.wellGlow = 0;
+    // Буфер стоячих объектов для сортировки по глубине вместе с пони (без аллокации каждый кадр).
+    this._depthItems = [];
     // Фоновая радуга неба (этап 0: переключатель в меню «Действия»).
     this.rainbowVisible = true;
     // Кеш градиентов фона: пересоздаём только при смене цветов/времени суток или размера вида.
@@ -1014,13 +1016,17 @@ export class WorldRenderer {
     holidayHooks.active = false;
     // 9а. Зимние сезонные объекты (зима всегда, не только праздник): снеговики, сани с подарками,
     // ледяные фигуры, снегири на фонарях. В праздник — нарядные; не в кэше, при смене сезона исчезают сразу.
-    if (holidaySw[3] > 0.5) drawWinterSeasonWorld(ctx, night, elapsed, viewLeft, viewRight, holidayWin);
+    // Стоячие объекты (снеговики, сани, ледяные фигуры, ёлка/арка/шатёр/тыква) собираются в depthItems
+    // и рисуются вместе с пони в порядке глубины (renderDepthSorted) — ближний перекрывает дальнего.
+    this._depthItems.length = 0;
+    const depthItems = this._depthItems;
+    if (holidaySw[3] > 0.5) drawWinterSeasonWorld(ctx, night, elapsed, viewLeft, viewRight, holidayWin, depthItems);
     // 9б. Отдельный праздничный проход поверх статики (ёлка/арка/тыква/шатёр на площади, гирлянды, снежинки/сердечки/флажки/листья).
-    // Не в кэше: при выключении или смене сезона исчезает в том же кадре.
-    if (holidayWin) drawHolidayWinterWorld(ctx, night, elapsed, viewLeft, viewRight);
-    else if (holidaySpring) drawHolidaySpringWorld(ctx, night, elapsed, viewLeft, viewRight);
-    else if (holidaySummer) drawHolidaySummerWorld(ctx, night, elapsed, viewLeft, viewRight);
-    else if (holidayAutumn) drawHolidayAutumnWorld(ctx, night, elapsed, viewLeft, viewRight);
+    // Не в кэше: при выключении или смене сезона исчезает в том же кадре. Стоячие объекты идут в depthItems.
+    if (holidayWin) drawHolidayWinterWorld(ctx, night, elapsed, viewLeft, viewRight, depthItems);
+    else if (holidaySpring) drawHolidaySpringWorld(ctx, night, elapsed, viewLeft, viewRight, depthItems);
+    else if (holidaySummer) drawHolidaySummerWorld(ctx, night, elapsed, viewLeft, viewRight, depthItems);
+    else if (holidayAutumn) drawHolidayAutumnWorld(ctx, night, elapsed, viewLeft, viewRight, depthItems);
 
     // 10. Интерактивные яблони!
     for (const tree of APPLE_TREES) {
@@ -1056,8 +1062,73 @@ export class WorldRenderer {
     ctx.restore();
   }
 
+  _drawPlatform(ctx, plat, py, pal, night, elapsed) {
+    if (plat.visual === 'cloud') {
+      this._drawCloudPlatform(ctx, plat, py, pal, elapsed);
+    } else if (plat.bouncy || plat.visual?.startsWith('tramp_')) {
+      drawPvTrampoline(ctx, plat, py, elapsed, night);
+    } else if (plat.visual === 'log_bridge') {
+      drawPvLogBridge(ctx, plat.x, py, plat.width, night);
+    } else if (plat.visual === 'cloud_terrace') {
+      ctx.fillStyle = pal.cloudFill;
+      ctx.strokeStyle = pal.cloudShade;
+      ctx.lineWidth = 3;
+      const steps = 8;
+      for (let i = 0; i <= steps; i++) {
+        const cx = plat.x + 18 + (i * (plat.width - 36)) / steps;
+        const r = i === 0 || i === steps ? 28 : 34 + (i % 2) * 8;
+        ctx.beginPath(); ctx.arc(cx, py + 16, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+      ctx.fillRect(plat.x + 14, py - 2, plat.width - 28, 30);
+    } else if (plat.visual === 'stump') {
+      this._drawMossyStump(ctx, plat.x, py, plat.width, night);
+    } else if (plat.id === 'cart_farm' || plat.visual === 'cart') {
+      this._drawCiderCart(ctx, plat.x, py, plat.width, night);
+    } else if (plat.visual === 'bench') {
+      this._drawBench(ctx, plat.x, py, plat.width, night);
+    } else if (plat.visual === 'balcony' || plat.id === 'branch_library') {
+      this._drawLibraryBalcony(ctx, plat.x, py, plat.width, night);
+    } else if (plat.visual === 'branch') {
+      this._drawBranch(ctx, plat.x, py, plat.width, night);
+    } else if (plat.visual === 'hay') {
+      this._drawHayBales(ctx, plat.x, py, plat.width, night);
+    } else if (plat.visual === 'patio') {
+      this._drawBakeryPatio(ctx, plat.x, py, plat.width, plat.id === 'terrace_boutique', night);
+    } else if (plat.visual === 'bridge') {
+      this._drawLavenderBridge(ctx, plat.x, py, plat.width, night);
+    }
+  }
+
+  /**
+   * Единый проход по глубине: пони и стоячие декор-объекты (ёлка, снеговики, сани, ледяные фигуры,
+   * арка/тыква/шатёр и т.п.) сортируются по базовой точке на земле (z), дальние — раньше, ближние — позже.
+   * Глубина пони берётся по её z (точка опоры/тень), а не по высоте прыжка (y = z - alt).
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {Array} ponies видимые пони (отсортированные или нет — пересортируются здесь)
+   * @param {object} ponyRenderer
+   * @param {number} elapsed
+   * @param {number} viewLeft
+   * @param {number} viewRight
+   * @param {Array} platforms активные платформы
+   */
+  renderDepthSorted(ctx, ponies, ponyRenderer, elapsed, viewLeft, viewRight, platforms) {
+    const items = this._depthItems;
+    for (const pony of ponies) {
+      if (pony.x + 190 < viewLeft || pony.x - 190 > viewRight) continue;
+      items.push({ z: pony.z, pony });
+    }
+    // Стабильная сортировка по глубине: при равном z пони остаётся после декора (как раньше).
+    for (let i = 0; i < items.length; i++) items[i]._ord = i;
+    items.sort((a, b) => (a.z - b.z) || (a._ord - b._ord));
+    for (const it of items) {
+      if (it.pony) ponyRenderer.render(ctx, it.pony, elapsed, platforms);
+      else it.draw(ctx);
+    }
+    items.length = 0;
+  }
+
   /** Отрисовка всех 2.5D-платформ (пенёк, скамейки, тюки сена, тележка, террасы, мостик, ветки, балкон, облака). */
-  renderPlatforms(ctx, platforms, elapsed, viewLeft, viewRight) {
+  renderPlatforms(ctx, platforms, elapsed, viewLeft, viewRight, depthItems = null) {
     const pal = this.getPalette();
     const night = this.getNightFactor();
     ctx.save();
@@ -1067,42 +1138,11 @@ export class WorldRenderer {
     for (const plat of platforms) {
       if (plat.x + plat.width + 60 < viewLeft || plat.x - 60 > viewRight) continue;
       const py = plat.z - plat.alt;
-
-      if (plat.visual === 'cloud') {
-        this._drawCloudPlatform(ctx, plat, py, pal, elapsed);
-      } else if (plat.bouncy || plat.visual?.startsWith('tramp_')) {
-        drawPvTrampoline(ctx, plat, py, elapsed, night);
-      } else if (plat.visual === 'log_bridge') {
-        drawPvLogBridge(ctx, plat.x, py, plat.width, night);
-      } else if (plat.visual === 'cloud_terrace') {
-        // Большая пушистая облачная терраса под Клаудоминиумом Радуги Дэш!
-        ctx.fillStyle = pal.cloudFill;
-        ctx.strokeStyle = pal.cloudShade;
-        ctx.lineWidth = 3;
-        const steps = 8;
-        for (let i = 0; i <= steps; i++) {
-          const cx = plat.x + 18 + (i * (plat.width - 36)) / steps;
-          const r = i === 0 || i === steps ? 28 : 34 + (i % 2) * 8;
-          ctx.beginPath(); ctx.arc(cx, py + 16, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        }
-        ctx.fillRect(plat.x + 14, py - 2, plat.width - 28, 30);
-      } else if (plat.visual === 'stump') {
-        this._drawMossyStump(ctx, plat.x, py, plat.width, night);
-      } else if (plat.id === 'cart_farm' || plat.visual === 'cart') {
-        this._drawCiderCart(ctx, plat.x, py, plat.width, night);
-      } else if (plat.visual === 'bench') {
-        this._drawBench(ctx, plat.x, py, plat.width, night);
-      } else if (plat.visual === 'balcony' || plat.id === 'branch_library') {
-        this._drawLibraryBalcony(ctx, plat.x, py, plat.width, night);
-      } else if (plat.visual === 'branch') {
-        this._drawBranch(ctx, plat.x, py, plat.width, night);
-      } else if (plat.visual === 'hay') {
-        this._drawHayBales(ctx, plat.x, py, plat.width, night);
-      } else if (plat.visual === 'patio') {
-        this._drawBakeryPatio(ctx, plat.x, py, plat.width, plat.id === 'terrace_boutique', night);
-      } else if (plat.visual === 'bridge') {
-        this._drawLavenderBridge(ctx, plat.x, py, plat.width, night);
+      if (depthItems) {
+        depthItems.push({ z: plat.z, draw: (c) => { c.save(); c.lineJoin = 'round'; c.lineCap = 'round'; this._drawPlatform(c, plat, py, pal, night, elapsed); c.restore(); } });
+        continue;
       }
+      this._drawPlatform(ctx, plat, py, pal, night, elapsed);
     }
     ctx.restore();
   }

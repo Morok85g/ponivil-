@@ -1845,12 +1845,11 @@ function bootstrap() {
       // 2. Мировые объекты (со смещением камеры -camera.x и зумом).
       viewport.applyTransform(camera.x, camera.y);
       ambient.renderSmoke(ctx, night);
-      worldRenderer.renderPlatforms(ctx, activePlatforms, elapsed, viewLeft, viewRight);
+      // Платформы (скамейки, пни, тележки и т.п.) тоже участвуют в сортировке по глубине.
+      worldRenderer.renderPlatforms(ctx, activePlatforms, elapsed, viewLeft, viewRight, worldRenderer._depthItems);
 
-      for (const pony of visiblePonies) {
-        if (pony.x + 190 < viewLeft || pony.x - 190 > viewRight) continue;
-        ponyRenderer.render(ctx, pony, elapsed, activePlatforms);
-      }
+      // Пони и стоячие декор-объекты (ёлка, снеговики, сани, арки/тыквы/шатёр) + платформы — единый проход по глубине.
+      worldRenderer.renderDepthSorted(ctx, visiblePonies, ponyRenderer, elapsed, viewLeft, viewRight, activePlatforms);
       for (const pony of visiblePonies) {
         if (pony.x + 190 < viewLeft || pony.x - 190 > viewRight) continue;
         bubbleRenderer.renderForPony(ctx, pony, elapsed);

@@ -636,7 +636,7 @@ holidayHooks.landmark = (ctx, kind, night) => {
  * Отдельный праздничный проход по улице (только зима + «Праздник» вкл).
  * Не кэшируется: при выключении или смене сезона исчезает в том же кадре.
  */
-export function drawHolidayWinterWorld(ctx, night, elapsed, viewLeft, viewRight) {
+export function drawHolidayWinterWorld(ctx, night, elapsed, viewLeft, viewRight, depthItems = null) {
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
@@ -661,7 +661,8 @@ export function drawHolidayWinterWorld(ctx, night, elapsed, viewLeft, viewRight)
 
   // 3. Большая новогодняя ёлка на Центральной площади перед ратушей (12040; основание ±150).
   if (HOLIDAY_TREE_X + 165 >= viewLeft && HOLIDAY_TREE_X - 165 <= viewRight) {
-    drawHolidayBigTree(ctx, HOLIDAY_TREE_X, HOLIDAY_TREE_Y, night, elapsed);
+    if (depthItems) depthItems.push({ z: HOLIDAY_TREE_Y, draw: (c) => drawHolidayBigTree(c, HOLIDAY_TREE_X, HOLIDAY_TREE_Y, night, elapsed) });
+    else drawHolidayBigTree(ctx, HOLIDAY_TREE_X, HOLIDAY_TREE_Y, night, elapsed);
   }
 
   ctx.restore();
@@ -1213,7 +1214,7 @@ function drawWinterBullfinch(ctx, x, y, s, flip, time, phase) {
  * ледяные фигуры, снегири на фонарях. В праздник (decorated) снеговики, сани и фигуры нарядные.
  * Не кэшируется: при смене сезона исчезает в том же кадре.
  */
-export function drawWinterSeasonWorld(ctx, night, elapsed, viewLeft, viewRight, decorated = false) {
+export function drawWinterSeasonWorld(ctx, night, elapsed, viewLeft, viewRight, decorated = false, depthItems = null) {
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
@@ -1227,19 +1228,25 @@ export function drawWinterSeasonWorld(ctx, night, elapsed, viewLeft, viewRight, 
   for (let i = 0; i < WINTER_SNOWMEN.length; i++) {
     const m = WINTER_SNOWMEN[i];
     if (m.x + 70 < viewLeft || m.x - 70 > viewRight) continue;
-    drawSnowmanModel(ctx, m.x, m.y, m.s, m.v, decorated, night, elapsed, 0.7 + i * 1.9);
+    const seed = 0.7 + i * 1.9;
+    if (depthItems) { depthItems.push({ z: m.y, draw: (c) => drawSnowmanModel(c, m.x, m.y, m.s, m.v, decorated, night, elapsed, seed) }); continue; }
+    drawSnowmanModel(ctx, m.x, m.y, m.s, m.v, decorated, night, elapsed, seed);
   }
   // 3. Сани с подарками.
   for (let i = 0; i < WINTER_SLEDS.length; i++) {
     const sl = WINTER_SLEDS[i];
     if (sl.x + 70 < viewLeft || sl.x - 70 > viewRight) continue;
-    drawWinterSled(ctx, sl.x, sl.y, sl.s, decorated, night, elapsed, 1.3 + i * 2.2);
+    const seed = 1.3 + i * 2.2;
+    if (depthItems) { depthItems.push({ z: sl.y, draw: (c) => drawWinterSled(c, sl.x, sl.y, sl.s, decorated, night, elapsed, seed) }); continue; }
+    drawWinterSled(ctx, sl.x, sl.y, sl.s, decorated, night, elapsed, seed);
   }
   // 4. Ледяные фигуры на постаментах.
   for (let i = 0; i < WINTER_ICE_SCULPTURES.length; i++) {
     const sc = WINTER_ICE_SCULPTURES[i];
     if (sc.x + 60 < viewLeft || sc.x - 60 > viewRight) continue;
-    drawWinterIceSculpture(ctx, sc.x, sc.y, sc.s, sc.kind, decorated, night, elapsed, 2.1 + i * 1.4);
+    const seed = 2.1 + i * 1.4;
+    if (depthItems) { depthItems.push({ z: sc.y, draw: (c) => drawWinterIceSculpture(c, sc.x, sc.y, sc.s, sc.kind, decorated, night, elapsed, seed) }); continue; }
+    drawWinterIceSculpture(ctx, sc.x, sc.y, sc.s, sc.kind, decorated, night, elapsed, seed);
   }
   ctx.restore();
 }
@@ -1640,7 +1647,7 @@ function drawValentineLandmark(ctx, kind, night) {
  * Отдельный весенний праздничный проход по улице (весна + «Праздник» вкл).
  * Не кэшируется: при выключении или смене сезона исчезает в том же кадре.
  */
-export function drawHolidaySpringWorld(ctx, night, elapsed, viewLeft, viewRight) {
+export function drawHolidaySpringWorld(ctx, night, elapsed, viewLeft, viewRight, depthItems = null) {
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
@@ -1667,7 +1674,8 @@ export function drawHolidaySpringWorld(ctx, night, elapsed, viewLeft, viewRight)
   }
   // 3. Большая арка с сердцем на Центральной площади (проём между фонарём 11600 и фонтаном 11712).
   if (VALENTINE_ARCH_X + 120 >= viewLeft && VALENTINE_ARCH_X - 120 <= viewRight) {
-    drawValentineArch(ctx, VALENTINE_ARCH_X, VALENTINE_ARCH_Y, night, elapsed);
+    if (depthItems) depthItems.push({ z: VALENTINE_ARCH_Y, draw: (c) => drawValentineArch(c, VALENTINE_ARCH_X, VALENTINE_ARCH_Y, night, elapsed) });
+    else drawValentineArch(ctx, VALENTINE_ARCH_X, VALENTINE_ARCH_Y, night, elapsed);
   }
   ctx.restore();
 }
@@ -2293,7 +2301,7 @@ function drawAutumnLandmark(ctx, kind, night) {
  * Отдельный осенний праздничный проход по улице (осень + «Праздник» вкл).
  * Не кэшируется: при выключении или смене сезона исчезает в том же кадре.
  */
-export function drawHolidayAutumnWorld(ctx, night, elapsed, viewLeft, viewRight) {
+export function drawHolidayAutumnWorld(ctx, night, elapsed, viewLeft, viewRight, depthItems = null) {
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
@@ -2321,7 +2329,8 @@ export function drawHolidayAutumnWorld(ctx, night, elapsed, viewLeft, viewRight)
   // 3. Большая улыбчивая тыква-джек под ветвяной аркой на Центральной площади
   //    (проём между фонарём 11600 и фонтаном 11712).
   if (AUTUMN_ARCH_X + 120 >= viewLeft && AUTUMN_ARCH_X - 120 <= viewRight) {
-    drawAutumnArch(ctx, AUTUMN_ARCH_X, AUTUMN_ARCH_Y, night, elapsed);
+    if (depthItems) depthItems.push({ z: AUTUMN_ARCH_Y, draw: (c) => drawAutumnArch(c, AUTUMN_ARCH_X, AUTUMN_ARCH_Y, night, elapsed) });
+    else drawAutumnArch(ctx, AUTUMN_ARCH_X, AUTUMN_ARCH_Y, night, elapsed);
   }
   ctx.restore();
 }
@@ -2781,7 +2790,7 @@ function drawSummerLandmark(ctx, kind, night) {
  * Отдельный летний праздничный проход по улице (лето + «Праздник» вкл).
  * Не кэшируется: при выключении или смене сезона исчезает в том же кадре.
  */
-export function drawHolidaySummerWorld(ctx, night, elapsed, viewLeft, viewRight) {
+export function drawHolidaySummerWorld(ctx, night, elapsed, viewLeft, viewRight, depthItems = null) {
   ctx.save();
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
@@ -2811,7 +2820,8 @@ export function drawHolidaySummerWorld(ctx, night, elapsed, viewLeft, viewRight)
   // 3. Ярмарочный шатёр с флажками и шарами на Центральной площади
   //    (проём между фонарём 11600 и фонтаном 11712).
   if (SUMMER_ARCH_X + 120 >= viewLeft && SUMMER_ARCH_X - 120 <= viewRight) {
-    drawSummerArch(ctx, SUMMER_ARCH_X, SUMMER_ARCH_Y, night, elapsed);
+    if (depthItems) depthItems.push({ z: SUMMER_ARCH_Y, draw: (c) => drawSummerArch(c, SUMMER_ARCH_X, SUMMER_ARCH_Y, night, elapsed) });
+    else drawSummerArch(ctx, SUMMER_ARCH_X, SUMMER_ARCH_Y, night, elapsed);
   }
   ctx.restore();
 }
