@@ -932,7 +932,7 @@ const HOLIDAY_GARLAND_PAIRS = [
 const HOLIDAY_TREE_X = 11658;
 const HOLIDAY_TREE_Y = 640;
  
-const holidayHooks = { active: false, time: 0, pine: null, house: null, lamp: null, landmark: null };
+const holidayHooks = { active: false, kind: 'winter', time: 0, pine: null, house: null, lamp: null, landmark: null };
  
 let holidayGlowSprite = null;
 function holidayGlowImage() {
@@ -1312,6 +1312,7 @@ ctx.restore();
 }
  
 holidayHooks.pine = (ctx, tierList, H, night, x = 0) => {
+if (holidayHooks.kind === 'spring') return; 
 if (!tierList || !tierList.length) return;
 const time = holidayHooks.time;
 const seed = Math.abs(x) * 0.013 + 0.4;
@@ -1340,6 +1341,7 @@ ctx.restore();
  
 holidayHooks.house = (ctx, o, night) => {
 if (!o) return;
+if (holidayHooks.kind === 'spring') { drawValentineHouse(ctx, o, night); return; }
 const time = holidayHooks.time;
 const wallH = o.wallH;
 const hw = o.hw;
@@ -1383,6 +1385,7 @@ ctx.restore();
 };
  
 holidayHooks.lamp = (ctx, night, x = 0) => {
+if (holidayHooks.kind === 'spring') { drawValentineLamp(ctx, night, x); return; }
 const time = holidayHooks.time;
 ctx.save();
 ctx.lineJoin = 'round';
@@ -1393,6 +1396,7 @@ ctx.restore();
 
 
 holidayHooks.landmark = (ctx, kind, night) => {
+if (holidayHooks.kind === 'spring') { drawValentineLandmark(ctx, kind, night); return; }
 const time = holidayHooks.time;
 ctx.save();
 ctx.lineJoin = 'round';
@@ -1496,6 +1500,417 @@ drawHolidayLights(ctx, lx1, 378, lx2, 378, 52, n, elapsed, night, lx1 * 0.013, 1
 
 if (HOLIDAY_TREE_X + 140 >= viewLeft && HOLIDAY_TREE_X - 140 <= viewRight) {
 drawHolidayBigTree(ctx, HOLIDAY_TREE_X, HOLIDAY_TREE_Y, night, elapsed);
+}
+ctx.restore();
+}
+
+
+
+const VALENTINE_HEART_COLS = ['#ff4d7a', '#e8324f', '#ff8fb3', '#ffd23f', '#ff5c8a', '#c4203f'];
+const VALENTINE_LIGHT_COLS = ['#ff4d7a', '#ff2e4d', '#ffd23f', '#ff9bb8', '#ff6b8b'];
+
+const VALENTINE_ARCH_X = 11656;
+const VALENTINE_ARCH_Y = 642;
+ 
+let valentineGlowSprite = null;
+function valentineGlowImage() {
+if (valentineGlowSprite !== null) return valentineGlowSprite;
+if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+valentineGlowSprite = false;
+return false;
+}
+try {
+const c = document.createElement('canvas');
+c.width = 64; c.height = 64;
+const g = c.getContext('2d');
+const rg = g.createRadialGradient(32, 32, 1, 32, 32, 32);
+rg.addColorStop(0, 'rgba(255, 196, 218, 1)');
+rg.addColorStop(0.32, 'rgba(255, 140, 182, 0.56)');
+rg.addColorStop(0.68, 'rgba(255, 110, 160, 0.2)');
+rg.addColorStop(1, 'rgba(255, 90, 140, 0)');
+g.fillStyle = rg;
+g.fillRect(0, 0, 64, 64);
+valentineGlowSprite = c;
+} catch (e) {
+valentineGlowSprite = false;
+}
+return valentineGlowSprite;
+}
+ 
+function drawValentineGlow(ctx, x, y, R, alpha) {
+if (alpha <= 0.01 || R <= 0) return;
+const img = valentineGlowImage();
+const prevA = ctx.globalAlpha;
+ctx.globalAlpha = prevA * Math.min(1, alpha);
+if (img && typeof ctx.drawImage === 'function') {
+ctx.drawImage(img, x - R, y - R, R * 2, R * 2);
+} else {
+ctx.fillStyle = 'rgba(255, 150, 190, 1)';
+ctx.beginPath();
+ctx.arc(x, y, R * 0.5, 0, Math.PI * 2);
+ctx.fill();
+}
+ctx.globalAlpha = prevA;
+}
+ 
+function traceValentineHeart(ctx, x, y, r) {
+ctx.beginPath();
+ctx.moveTo(x, y + r);
+ctx.bezierCurveTo(x - r * 2.0, y + r * 0.1, x - r * 1.35, y - r * 1.5, x, y - r * 0.45);
+ctx.bezierCurveTo(x + r * 1.35, y - r * 1.5, x + r * 2.0, y + r * 0.1, x, y + r);
+ctx.closePath();
+}
+ 
+function drawValentineHeart(ctx, x, y, r, col, edge = 'rgba(150, 24, 54, 0.5)', hiA = 0.55, rot = 0) {
+ctx.save();
+ctx.translate(x, y);
+if (rot) ctx.rotate(rot);
+ctx.fillStyle = col;
+traceValentineHeart(ctx, 0, 0, r);
+ctx.fill();
+if (edge) {
+ctx.strokeStyle = edge;
+ctx.lineWidth = Math.max(0.8, r * 0.14);
+ctx.stroke();
+}
+if (hiA > 0.02) {
+ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(1, hiA).toFixed(3)})`;
+ctx.beginPath();
+ctx.ellipse(-r * 0.5, -r * 0.42, r * 0.3, r * 0.19, -0.6, 0, Math.PI * 2);
+ctx.fill();
+}
+ctx.restore();
+}
+ 
+function drawValentineGlowHeart(ctx, x, y, r, col, time, night, mode, idx, seed) {
+const b = holidayBulbPulse(mode, idx, time, seed);
+const glowA = Math.min(1, (0.12 + 0.56 * night) * (0.35 + 0.65 * b));
+drawValentineGlow(ctx, x, y, r * 5.2, glowA);
+drawValentineHeart(ctx, x, y, r, col, 'rgba(140, 20, 50, 0.45)', 0.3 + 0.55 * b);
+}
+ 
+function drawValentineFlower(ctx, x, y, r, petalCol, centerCol = '#ffd23f', rot = 0) {
+ctx.save();
+ctx.translate(x, y);
+ctx.rotate(rot);
+ctx.fillStyle = petalCol;
+for (let i = 0; i < 5; i++) {
+const a = (i * Math.PI * 2) / 5 - Math.PI / 2;
+ctx.beginPath();
+ctx.arc(Math.cos(a) * r * 0.62, Math.sin(a) * r * 0.62, r * 0.52, 0, Math.PI * 2);
+ctx.fill();
+}
+ctx.fillStyle = centerCol;
+ctx.beginPath();
+ctx.arc(0, 0, r * 0.38, 0, Math.PI * 2);
+ctx.fill();
+ctx.restore();
+}
+ 
+function drawValentineWreath(ctx, x, y, r, time, night, seedPh = 0) {
+ctx.save();
+ctx.translate(x, y);
+const b = holidayBulbPulse(2, 0, time, seedPh);
+drawValentineGlow(ctx, 0, 0, r * 2.9, Math.min(1, (0.12 + 0.44 * night) * (0.4 + 0.6 * b)));
+ctx.fillStyle = '#ffb3cb';
+ctx.strokeStyle = '#d6497a';
+ctx.lineWidth = Math.max(1.4, r * 0.14);
+ctx.beginPath();
+ctx.arc(0, 0, r, 0, Math.PI * 2);
+ctx.fill();
+ctx.stroke();
+const n = Math.max(5, Math.round(r / 4.2));
+for (let i = 0; i < n; i++) {
+const a = (i * Math.PI * 2) / n - Math.PI / 2;
+const px = Math.cos(a) * r;
+const py = Math.sin(a) * r;
+if (i % 2 === 0) drawValentineHeart(ctx, px, py, r * 0.36 + 1.0, VALENTINE_HEART_COLS[i % 3], 'rgba(150, 24, 54, 0.45)', 0.45);
+else drawValentineFlower(ctx, px, py, r * 0.44, i % 4 === 1 ? '#fff0f6' : '#ff9bb8', '#ffd23f', i * 0.7);
+}
+ctx.restore();
+drawHolidayBow(ctx, x, y + r * 1.02, Math.max(0.75, r / 9.5));
+}
+ 
+function drawValentineHeartGarland(ctx, x1, y1, x2, y2, sag, n, time, night, seedPh = 0, bulk = 1) {
+const mx = (x1 + x2) * 0.5;
+const my = (y1 + y2) * 0.5 + sag;
+ctx.save();
+ctx.strokeStyle = 'rgba(150, 52, 86, 0.72)';
+ctx.lineWidth = 1.4 + 0.5 * bulk;
+ctx.beginPath();
+ctx.moveTo(x1, y1);
+ctx.quadraticCurveTo(mx, my, x2, y2);
+ctx.stroke();
+const count = Math.max(1, Math.min(14, n | 0));
+const mode = holidayModeOf(seedPh + 1.3);
+const seed = Math.abs(seedPh) % 7.13;
+for (let i = 0; i < count; i++) {
+const t = (i + 0.5) / count;
+const u = 1 - t;
+const px = u * u * x1 + 2 * u * t * mx + t * t * x2;
+const py = u * u * y1 + 2 * u * t * my + t * t * y2 + 2.0 + 1.4 * bulk;
+const r = (3.1 + (i % 2) * 1.0) * bulk;
+drawValentineGlowHeart(ctx, px, py, r, VALENTINE_HEART_COLS[i % VALENTINE_HEART_COLS.length], time, night, mode, i, seed);
+}
+for (let i = 0; i < Math.max(0, count - 1); i++) {
+const t = (i + 1) / count;
+const u = 1 - t;
+const px = u * u * x1 + 2 * u * t * mx + t * t * x2;
+const py = u * u * y1 + 2 * u * t * my + t * t * y2;
+drawHolidayBulb(ctx, px, py, 2.2 * bulk, VALENTINE_LIGHT_COLS[(i + 1) % VALENTINE_LIGHT_COLS.length],
+time, night, mode, i + 1, seed + 2.1);
+}
+ctx.restore();
+}
+ 
+function drawValentineArch(ctx, x, y, night, time) {
+ctx.save();
+ctx.translate(x, y);
+ctx.lineJoin = 'round';
+ctx.lineCap = 'round';
+const glowPulse = 0.88 + 0.12 * Math.sin(time * 1.7);
+
+ctx.fillStyle = 'rgba(74, 30, 54, 0.24)';
+ctx.beginPath();
+ctx.ellipse(0, 6, 44, 11, 0, 0, Math.PI * 2);
+ctx.fill();
+
+if (night > 0.03) drawValentineGlow(ctx, 0, -150, 165, (0.18 + 0.4 * night) * glowPulse);
+const archCy = -156;
+const archRx = 34;
+const archRy = 104;
+
+ctx.fillStyle = '#ffe6ef';
+ctx.strokeStyle = '#c9365f';
+ctx.lineWidth = 2;
+ctx.beginPath(); ctx.roundRect(-40, -8, 80, 12, 5); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#ffd0e0';
+ctx.beginPath(); ctx.roundRect(-36, -16, 72, 10, 4); ctx.fill(); ctx.stroke();
+
+for (const sx of [-archRx, archRx]) {
+ctx.fillStyle = '#fff2f7';
+ctx.strokeStyle = '#c9365f';
+ctx.lineWidth = 2.2;
+ctx.beginPath(); ctx.roundRect(sx - 7.5, -158, 15, 146, 4); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#ff5c8a';
+for (let sy = -150; sy < -24; sy += 26) ctx.fillRect(sx - 6, sy, 12, 9);
+ctx.fillStyle = '#ffd0e0';
+ctx.beginPath(); ctx.roundRect(sx - 11, -164, 22, 9, 3); ctx.fill(); ctx.stroke();
+ctx.beginPath(); ctx.roundRect(sx - 11, -19, 22, 8, 3); ctx.fill(); ctx.stroke();
+}
+
+const traceArch = () => { ctx.beginPath(); ctx.ellipse(0, archCy, archRx, archRy, 0, Math.PI, Math.PI * 2); };
+ctx.strokeStyle = '#b32850'; ctx.lineWidth = 19; traceArch(); ctx.stroke();
+ctx.strokeStyle = '#ff7fa8'; ctx.lineWidth = 15; traceArch(); ctx.stroke();
+ctx.strokeStyle = 'rgba(255, 226, 236, 0.75)'; ctx.lineWidth = 4.5;
+ctx.beginPath(); ctx.ellipse(0, archCy, archRx - 2, archRy - 5, 0, Math.PI * 1.12, Math.PI * 1.88); ctx.stroke();
+
+for (let i = 0; i < 9; i++) {
+const a = Math.PI + ((i + 0.5) / 9) * Math.PI;
+const hx = Math.cos(a) * archRx;
+const hy = archCy + Math.sin(a) * archRy;
+drawValentineGlowHeart(ctx, hx, hy, 4.6, VALENTINE_HEART_COLS[i % VALENTINE_HEART_COLS.length], time, night, 0, i, 2.7);
+}
+
+ctx.strokeStyle = '#ffd23f';
+ctx.lineWidth = 2;
+ctx.beginPath(); ctx.moveTo(0, -252); ctx.lineTo(0, -204); ctx.stroke();
+const heartPulse = 0.9 + 0.1 * Math.sin(time * 2.2);
+drawValentineGlow(ctx, 0, -186, 54 * heartPulse, Math.min(1, (0.28 + 0.5 * night) * heartPulse));
+drawValentineHeart(ctx, 0, -185, 20, '#e8324f', '#8f1730', 0.5);
+drawValentineHeart(ctx, -4, -190, 4.2, 'rgba(255, 196, 214, 0.9)', null, 0);
+
+drawValentineHeartGarland(ctx, -26.5, -150, 26.5, -150, 18, 4, time, night, 1.9, 0.85);
+
+drawHolidayBow(ctx, 0, -270, 1.4);
+const topPulse = 0.86 + 0.14 * Math.sin(time * 2.6 + 1.0);
+drawValentineGlow(ctx, 0, -288, 30 * topPulse, Math.min(1, (0.3 + 0.45 * night) * topPulse));
+drawValentineHeart(ctx, 0, -288, 8.5, '#ff4d7a', '#8f1730', 0.5);
+
+drawValentineFlower(ctx, -34, -170, 4.6, '#fff0f6', '#ffd23f', 0.4);
+drawValentineFlower(ctx, 34, -170, 4.6, '#fff0f6', '#ffd23f', 1.1);
+for (const [fx, flCol] of [[-34, '#ff8fb3'], [-24, '#fff0f6'], [24, '#fff0f6'], [34, '#ff8fb3']]) {
+drawValentineFlower(ctx, fx, -10, 4.6, flCol, '#ffd23f', fx * 0.12);
+}
+ctx.restore();
+}
+
+
+function drawValentineHouse(ctx, o, night) {
+const time = holidayHooks.time;
+const wallH = o.wallH;
+const hw = o.hw;
+const seed = ((o.x ?? hw * 5) * 0.011) + hw * 0.017;
+const y = -wallH + 3;
+const xl = -hw + 10;
+const xr = hw - 10;
+ctx.save();
+ctx.lineJoin = 'round';
+ctx.lineCap = 'round';
+const centerGap = !o.twoStory && o.sign ? 22 : 0;
+if (centerGap > 0) {
+drawValentineHeartGarland(ctx, xl, y, -centerGap, y + 1, 6, 5, time, night, seed, 1.35);
+drawValentineHeartGarland(ctx, centerGap, y + 1, xr, y, 6, 5, time, night, seed + 1.9, 1.35);
+} else {
+const n = Math.max(6, Math.min(13, Math.round((xr - xl) / 17)));
+drawValentineHeartGarland(ctx, xl, y, xr, y, 7, n, time, night, seed, 1.4);
+}
+drawHolidayBow(ctx, xl + 4, y + 2, 1.35);
+drawHolidayBow(ctx, xr - 4, y + 2, 1.35);
+const wFull = o.w ?? hw * 2;
+
+if (wFull >= 126) {
+for (let side = -1; side <= 1; side += 2) {
+const wx = side * hw * 0.58;
+const wy = -46;
+drawValentineFlower(ctx, wx - 9, wy + 20, 4.6, '#ff8fb3', '#ffd23f', 0.4);
+drawValentineFlower(ctx, wx + 1, wy + 21, 5.2, '#fff0f6', '#ffd23f', 1.1);
+drawValentineFlower(ctx, wx + 10, wy + 20, 4.4, '#e8324f', '#ffd23f', 2.0);
+if (!o.awning) drawValentineGlowHeart(ctx, wx, wy - 25, 4.4, side < 0 ? '#ff4d7a' : '#e8324f',
+time, night, 1, side + 1, seed + side * 1.3);
+}
+}
+if (o.twoStory) {
+for (const fx of [-hw * 0.48, 0, hw * 0.48]) {
+const wy = -wallH * 0.76;
+drawValentineFlower(ctx, fx - 8, wy + 18, 4.2, '#ff9bb8', '#ffd23f', 0.7);
+drawValentineFlower(ctx, fx + 1, wy + 19, 4.8, '#fff0f6', '#ffd23f', 1.5);
+drawValentineFlower(ctx, fx + 10, wy + 18, 4.0, '#ff4d7a', '#ffd23f', 2.3);
+drawValentineHeart(ctx, fx, wy - 22, 4.2, VALENTINE_HEART_COLS[fx > 0 ? 0 : fx < 0 ? 1 : 2], 'rgba(150, 24, 54, 0.45)', 0.4);
+}
+}
+
+drawValentineWreath(ctx, 0, -44, 12, time, night, seed + 0.5);
+ctx.restore();
+}
+ 
+function drawValentineLamp(ctx, night, x = 0) {
+const time = holidayHooks.time;
+const seed = Math.abs(x) * 0.017 + 0.6;
+ctx.save();
+ctx.lineJoin = 'round';
+ctx.lineCap = 'round';
+drawValentineWreath(ctx, 0, -104, 13, time, night, seed);
+drawValentineGlowHeart(ctx, 0, -128, 4.4, '#ff4d7a', time, night, holidayModeOf(seed), 0, seed);
+ctx.restore();
+}
+ 
+function drawValentineLandmark(ctx, kind, night) {
+const time = holidayHooks.time;
+ctx.save();
+ctx.lineJoin = 'round';
+ctx.lineCap = 'round';
+if (kind === 'townhall') {
+drawValentineHeartGarland(ctx, -160, -158, 160, -158, 12, 12, time, night, 0.4, 1.5);
+drawValentineWreath(ctx, -134, -140, 13.5, time, night, 0.2);
+drawValentineWreath(ctx, 134, -140, 13.5, time, night, 1.6);
+drawHolidayBow(ctx, -64, -126, 1.5);
+drawHolidayBow(ctx, 64, -126, 1.5);
+drawValentineGlowHeart(ctx, 0, -137, 5.4, '#e8324f', time, night, 1, 0, 0.8);
+drawValentineFlower(ctx, -74, -40, 5.2, '#ff8fb3', '#ffd23f', 0.3);
+drawValentineFlower(ctx, 74, -40, 5.2, '#ff8fb3', '#ffd23f', 1.3);
+} else if (kind === 'sugarcube') {
+drawValentineHeartGarland(ctx, -138, -143, 138, -143, 10, 11, time, night, 0.8, 1.5);
+drawValentineGlowHeart(ctx, 0, -128, 5.6, '#e8324f', time, night, 0, 0, 0.9);
+drawHolidayBow(ctx, -52, -128, 1.4);
+drawHolidayBow(ctx, 52, -128, 1.4);
+drawValentineGlowHeart(ctx, -98, -104, 4.4, '#ff4d7a', time, night, 1, 1, 1.2);
+drawValentineGlowHeart(ctx, 98, -104, 4.4, '#ff4d7a', time, night, 1, 2, 1.2);
+drawValentineFlower(ctx, -130, -40, 5.2, '#ff8fb3', '#ffd23f', 0.5);
+drawValentineFlower(ctx, 130, -40, 5.2, '#ff8fb3', '#ffd23f', 1.5);
+} else if (kind === 'boutique') {
+drawValentineHeartGarland(ctx, -154, -150, 154, -150, 12, 12, time, night, 1.1, 1.5);
+drawValentineHeartGarland(ctx, -92, -268, 92, -268, 8, 8, time, night, 2.2, 1.25);
+drawValentineWreath(ctx, 0, -86, 18, time, night, 1.3);
+drawHolidayBow(ctx, -92, -264, 1.4);
+drawHolidayBow(ctx, 92, -264, 1.4);
+drawValentineGlowHeart(ctx, -70, -214, 5.2, '#ff4d7a', time, night, 1, 1, 2.9);
+drawValentineGlowHeart(ctx, 70, -214, 5.2, '#ff4d7a', time, night, 1, 2, 2.9);
+drawValentineFlower(ctx, -142, -36, 5.2, '#ff8fb3', '#ffd23f', 0.6);
+drawValentineFlower(ctx, 142, -36, 5.2, '#ff8fb3', '#ffd23f', 1.6);
+} else if (kind === 'palace') {
+drawValentineHeartGarland(ctx, -68, -196, 68, -196, 5, 7, time, night, 0.5, 1.25);
+drawValentineHeartGarland(ctx, -196, -200, -150, -262, 5, 5, time, night, 0.9, 1.25);
+drawValentineHeartGarland(ctx, 150, -262, 196, -200, 5, 5, time, night, 2.4, 1.25);
+drawValentineWreath(ctx, -92, -216, 12.5, time, night, 0.6);
+drawValentineWreath(ctx, 92, -216, 12.5, time, night, 2.2);
+drawHolidayBow(ctx, -196, -196, 1.4);
+drawHolidayBow(ctx, 196, -196, 1.4);
+drawValentineGlowHeart(ctx, -148, -300, 6, '#e8324f', time, night, 0, 1, 3.4);
+drawValentineGlowHeart(ctx, 148, -300, 6, '#e8324f', time, night, 0, 2, 3.4);
+} else if (kind === 'gazebo') {
+drawValentineHeartGarland(ctx, -92, -124, 92, -124, 26, 8, time, night, 0.9, 1.35);
+drawValentineWreath(ctx, 0, -98, 14, time, night, 1.1);
+drawHolidayBow(ctx, -94, -124, 1.3);
+drawHolidayBow(ctx, 94, -124, 1.3);
+drawValentineGlowHeart(ctx, 0, -188, 5.2, '#ff4d7a', time, night, 0, 0, 1.4);
+} else if (kind === 'fluttershy') {
+drawValentineHeartGarland(ctx, -134, -179, 134, -179, 6, 10, time, night, 3.3, 1.35);
+drawHolidayBow(ctx, -134, -176, 1.45);
+drawHolidayBow(ctx, 134, -176, 1.45);
+drawValentineWreath(ctx, 0, -133, 15.5, time, night, 3.7);
+drawValentineHeartGarland(ctx, -108, -95, -64, -95, 4, 3, time, night, 4.1, 1.1);
+drawValentineHeartGarland(ctx, 64, -95, 108, -95, 4, 3, time, night, 5.2, 1.1);
+drawValentineFlower(ctx, -98, -113, 5, '#fff0f6', '#ffd23f', 0.4);
+drawValentineFlower(ctx, 98, -113, 5, '#fff0f6', '#ffd23f', 1.4);
+drawValentineGlowHeart(ctx, -104, -214, 5.6, '#ff4d7a', time, night, 1, 1, 4.6);
+drawValentineGlowHeart(ctx, -36, -252, 5.6, '#e8324f', time, night, 1, 2, 4.6);
+drawValentineGlowHeart(ctx, 44, -258, 5.6, '#e8324f', time, night, 1, 3, 4.6);
+drawValentineGlowHeart(ctx, 112, -212, 5.6, '#ff4d7a', time, night, 1, 4, 4.6);
+drawHolidayBow(ctx, 104, -318, 1.25);
+} else if (kind === 'barn') {
+drawValentineHeartGarland(ctx, -150, -158, -30, -258, 5, 6, time, night, 1.7, 1.35);
+drawValentineHeartGarland(ctx, 30, -258, 150, -158, 5, 6, time, night, 3.1, 1.35);
+drawValentineWreath(ctx, -104, -96, 15.5, time, night, 2.3);
+drawValentineWreath(ctx, 104, -96, 15.5, time, night, 4.4);
+drawHolidayBow(ctx, 0, -116, 1.5);
+drawValentineGlowHeart(ctx, -80, -236, 5.6, '#ff4d7a', time, night, 0, 1, 4.0);
+drawValentineGlowHeart(ctx, 0, -286, 5.8, '#e8324f', time, night, 0, 2, 4.0);
+drawValentineGlowHeart(ctx, 80, -236, 5.6, '#ff4d7a', time, night, 0, 3, 4.0);
+} else if (kind === 'cloudominium') {
+drawValentineHeartGarland(ctx, -120, -131, 120, -131, 5, 10, time, night, 0.8, 1.35);
+drawValentineWreath(ctx, -112, -40, 11.5, time, night, 1.9);
+drawValentineWreath(ctx, 112, -40, 11.5, time, night, 3.6);
+drawHolidayBow(ctx, 0, -104, 1.35);
+drawValentineGlowHeart(ctx, -112, -152, 6, '#ff4d7a', time, night, 0, 1, 2.5);
+drawValentineGlowHeart(ctx, 112, -152, 6, '#ff4d7a', time, night, 0, 2, 2.5);
+drawValentineFlower(ctx, -126, -8, 5.2, '#ff8fb3', '#ffd23f', 0.4);
+drawValentineFlower(ctx, 126, -8, 5.2, '#ff8fb3', '#ffd23f', 1.4);
+drawValentineFlower(ctx, -92, -10, 4.6, '#fff0f6', '#ffd23f', 2.4);
+drawValentineFlower(ctx, 92, -10, 4.6, '#fff0f6', '#ffd23f', 3.4);
+}
+ctx.restore();
+}
+
+
+function drawHolidaySpringWorld(ctx, night, elapsed, viewLeft, viewRight) {
+ctx.save();
+ctx.lineJoin = 'round';
+ctx.lineCap = 'round';
+
+for (let z = 6; z <= 14; z++) {
+for (let k = 0; k < 3; k++) {
+const fx = z * 1280 + 180 + k * 360 + ((z * 37 + k * 53) % 90);
+if (fx + 30 < viewLeft || fx - 30 > viewRight) continue;
+const fy = 60 + ((z * 53 + k * 97) % 140);
+const fr = 6.5 + ((z + k * 3) % 3) * 1.3;
+if ((z + k) % 2 === 0) {
+drawValentineGlowHeart(ctx, fx, fy, fr, VALENTINE_HEART_COLS[(z + k) % VALENTINE_HEART_COLS.length],
+elapsed, night, holidayModeOf(z * 0.7 + k), k, z * 0.31);
+} else {
+drawValentineFlower(ctx, fx, fy, fr + 2.2, '#ff9bb8', '#ffd23f', z + k * 0.8);
+}
+}
+}
+
+for (const [lx1, lx2] of HOLIDAY_GARLAND_PAIRS) {
+if (lx2 + 80 < viewLeft || lx1 - 80 > viewRight) continue;
+const n = Math.max(6, Math.min(14, Math.round((lx2 - lx1 - 40) / 44)));
+drawValentineHeartGarland(ctx, lx1, 378, lx2, 378, 52, n, elapsed, night, lx1 * 0.013, 1.25);
+}
+
+if (VALENTINE_ARCH_X + 120 >= viewLeft && VALENTINE_ARCH_X - 120 <= viewRight) {
+drawValentineArch(ctx, VALENTINE_ARCH_X, VALENTINE_ARCH_Y, night, elapsed);
 }
 ctx.restore();
 }
@@ -5022,14 +5437,19 @@ const bottomWorld = camera.y + b.bottom + 240;
 this._drawMeadowGround(ctx, pal, night, viewLeft, viewRight, bottomWorld);
 
 
-const holidayWin = this.holidayOn && this.getSeasonWeights()[3] > 0.5;
-holidayHooks.active = holidayWin;
+
+const holidaySw = this.getSeasonWeights();
+const holidayWin = this.holidayOn && holidaySw[3] > 0.5;
+const holidaySpring = this.holidayOn && holidaySw[0] > 0.5;
+holidayHooks.active = holidayWin || holidaySpring;
+holidayHooks.kind = holidaySpring ? 'spring' : 'winter';
 holidayHooks.time = elapsed;
 renderSixteenZones(this, ctx, pal, night, elapsed, viewLeft, viewRight, bottomWorld);
 holidayHooks.active = false;
 
 
 if (holidayWin) drawHolidayWinterWorld(ctx, night, elapsed, viewLeft, viewRight);
+else if (holidaySpring) drawHolidaySpringWorld(ctx, night, elapsed, viewLeft, viewRight);
 
 for (const tree of APPLE_TREES) {
 if (tree.x + 260 >= viewLeft && tree.x - 260 <= viewRight) {
