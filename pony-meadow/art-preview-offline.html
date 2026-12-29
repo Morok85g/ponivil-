@@ -7213,33 +7213,7 @@ drawDoorSparkle(ctx, door.x + door.width * 0.24, door.y + 8, pulse, door.accent 
 }
 ctx.restore();
 }
-
-
-renderDepthSorted(ctx, ponies, ponyRenderer, elapsed, viewLeft, viewRight, platforms) {
-const items = this._depthItems;
-for (const pony of ponies) {
-if (pony.x + 190 < viewLeft || pony.x - 190 > viewRight) continue;
-items.push({ z: pony.z, pony });
-}
-
-for (let i = 0; i < items.length; i++) items[i]._ord = i;
-items.sort((a, b) => (a.z - b.z) || (a._ord - b._ord));
-for (const it of items) {
-if (it.pony) ponyRenderer.render(ctx, it.pony, elapsed, platforms);
-else it.draw(ctx);
-}
-items.length = 0;
-}
- 
-renderPlatforms(ctx, platforms, elapsed, viewLeft, viewRight) {
-const pal = this.getPalette();
-const night = this.getNightFactor();
-ctx.save();
-ctx.lineJoin = 'round';
-ctx.lineCap = 'round';
-for (const plat of platforms) {
-if (plat.x + plat.width + 60 < viewLeft || plat.x - 60 > viewRight) continue;
-const py = plat.z - plat.alt;
+_drawPlatform(ctx, plat, py, pal, night, elapsed) {
 if (plat.visual === 'cloud') {
 this._drawCloudPlatform(ctx, plat, py, pal, elapsed);
 } else if (plat.bouncy || plat.visual?.startsWith('tramp_')) {
@@ -7247,7 +7221,6 @@ drawPvTrampoline(ctx, plat, py, elapsed, night);
 } else if (plat.visual === 'log_bridge') {
 drawPvLogBridge(ctx, plat.x, py, plat.width, night);
 } else if (plat.visual === 'cloud_terrace') {
-
 ctx.fillStyle = pal.cloudFill;
 ctx.strokeStyle = pal.cloudShade;
 ctx.lineWidth = 3;
@@ -7275,6 +7248,39 @@ this._drawBakeryPatio(ctx, plat.x, py, plat.width, plat.id === 'terrace_boutique
 } else if (plat.visual === 'bridge') {
 this._drawLavenderBridge(ctx, plat.x, py, plat.width, night);
 }
+}
+
+
+renderDepthSorted(ctx, ponies, ponyRenderer, elapsed, viewLeft, viewRight, platforms) {
+const items = this._depthItems;
+for (const pony of ponies) {
+if (pony.x + 190 < viewLeft || pony.x - 190 > viewRight) continue;
+items.push({ z: pony.z, pony });
+}
+
+for (let i = 0; i < items.length; i++) items[i]._ord = i;
+items.sort((a, b) => (a.z - b.z) || (a._ord - b._ord));
+for (const it of items) {
+if (it.pony) ponyRenderer.render(ctx, it.pony, elapsed, platforms);
+else it.draw(ctx);
+}
+items.length = 0;
+}
+ 
+renderPlatforms(ctx, platforms, elapsed, viewLeft, viewRight, depthItems = null) {
+const pal = this.getPalette();
+const night = this.getNightFactor();
+ctx.save();
+ctx.lineJoin = 'round';
+ctx.lineCap = 'round';
+for (const plat of platforms) {
+if (plat.x + plat.width + 60 < viewLeft || plat.x - 60 > viewRight) continue;
+const py = plat.z - plat.alt;
+if (depthItems) {
+depthItems.push({ z: plat.z, draw: (c) => { c.save(); c.lineJoin = 'round'; c.lineCap = 'round'; this._drawPlatform(c, plat, py, pal, night, elapsed); c.restore(); } });
+continue;
+}
+this._drawPlatform(ctx, plat, py, pal, night, elapsed);
 }
 ctx.restore();
 }
