@@ -12,7 +12,7 @@ import {
   drawPvTrampoline,
 } from './PonyvilleArchitecture.js?v=motion-2';
 import { renderSixteenZones } from './WorldZones16.js?v=motion-2';
-import { holidayHooks, drawHolidayWinterWorld, drawHolidaySpringWorld, drawHolidayAutumnWorld } from './HolidayDecor.js';
+import { holidayHooks, drawHolidayWinterWorld, drawHolidaySpringWorld, drawHolidaySummerWorld, drawHolidayAutumnWorld } from './HolidayDecor.js';
 
 import { GROUND_Z_MIN, WORLD_WIDTH } from '../config/constants.js';
 import { APPLE_TREES, OUTDOOR_DOORS, SKY_PALETTES, WISHING_WELL, WORLD_PROPS } from '../config/world.js';
@@ -995,21 +995,23 @@ export class WorldRenderer {
     this._drawMeadowGround(ctx, pal, night, viewLeft, viewRight, bottomWorld);
 
     // 9. Декорации всех 16 богатых зон (густой лес, огромный 2-рядный Понивилль, сакуры, звёздная опушка!).
-    // Праздничный декор (флаг + сезон: зима — Новый год, весна — День святого Валентина, осень — Хэллоуин):
-    // крючки внутри отрисовки домов/елей, без кэша статики.
+    // Праздничный декор (флаг + сезон: зима — Новый год, весна — День святого Валентина, лето — День города,
+    // осень — Хэллоуин): крючки внутри отрисовки домов/елей, без кэша статики.
     const holidaySw = this.getSeasonWeights();
     const holidayWin = this.holidayOn && holidaySw[3] > 0.5;
     const holidaySpring = this.holidayOn && holidaySw[0] > 0.5;
+    const holidaySummer = this.holidayOn && holidaySw[1] > 0.5;
     const holidayAutumn = this.holidayOn && holidaySw[2] > 0.5;
-    holidayHooks.active = holidayWin || holidaySpring || holidayAutumn;
-    holidayHooks.kind = holidaySpring ? 'spring' : holidayAutumn ? 'autumn' : 'winter';
+    holidayHooks.active = holidayWin || holidaySpring || holidaySummer || holidayAutumn;
+    holidayHooks.kind = holidaySpring ? 'spring' : holidaySummer ? 'summer' : holidayAutumn ? 'autumn' : 'winter';
     holidayHooks.time = elapsed;
     renderSixteenZones(this, ctx, pal, night, elapsed, viewLeft, viewRight, bottomWorld);
     holidayHooks.active = false;
-    // 9б. Отдельный праздничный проход поверх статики (ёлка/арка/тыква на площади, гирлянды, снежинки/сердечки/листья).
+    // 9б. Отдельный праздничный проход поверх статики (ёлка/арка/тыква/шатёр на площади, гирлянды, снежинки/сердечки/флажки/листья).
     // Не в кэше: при выключении или смене сезона исчезает в том же кадре.
     if (holidayWin) drawHolidayWinterWorld(ctx, night, elapsed, viewLeft, viewRight);
     else if (holidaySpring) drawHolidaySpringWorld(ctx, night, elapsed, viewLeft, viewRight);
+    else if (holidaySummer) drawHolidaySummerWorld(ctx, night, elapsed, viewLeft, viewRight);
     else if (holidayAutumn) drawHolidayAutumnWorld(ctx, night, elapsed, viewLeft, viewRight);
 
     // 10. Интерактивные яблони!

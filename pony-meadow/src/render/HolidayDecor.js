@@ -1,7 +1,7 @@
 import { drawSeasonSnowBlob } from './SeasonNature.js?v=season-5';
 
 /**
- * Праздничный декор мира (H-1): зима — Новый год; весна — День святого Валентина; осень — Хэллоуин.
+ * Праздничный декор мира (H-1): зима — Новый год; весна — День святого Валентина; лето — День города; осень — Хэллоуин.
  * Рисуется отдельным проходом поверх мира по флагу «Праздник» + сезон; в кэш статики не попадает.
  * Без новых PNG/base64 — только canvas. Без Unicode-эмодзи.
  * Модуль — IIFE-совместимый: только локальные и уникально названные верхнеуровневые объявления.
@@ -423,7 +423,7 @@ function drawHolidayBigTree(ctx, x, y, night, time) {
 
 /** Ёлка (ель): гирлянды, шары и звезда на макушке — поверх ярусов и снега. */
 holidayHooks.pine = (ctx, tierList, H, night, x = 0) => {
-  if (holidayHooks.kind !== 'winter') return; // весной и осенью ели без украшений
+  if (holidayHooks.kind !== 'winter') return; // весной, летом и осенью ели без украшений
   if (!tierList || !tierList.length) return;
   const time = holidayHooks.time;
   const seed = Math.abs(x) * 0.013 + 0.4;
@@ -454,6 +454,7 @@ holidayHooks.pine = (ctx, tierList, H, night, x = 0) => {
 holidayHooks.house = (ctx, o, night) => {
   if (!o) return;
   if (holidayHooks.kind === 'spring') { drawValentineHouse(ctx, o, night); return; }
+  if (holidayHooks.kind === 'summer') { drawSummerHouse(ctx, o, night); return; }
   if (holidayHooks.kind === 'autumn') { drawAutumnHouse(ctx, o, night); return; }
   const time = holidayHooks.time;
   const wallH = o.wallH;
@@ -500,6 +501,7 @@ holidayHooks.house = (ctx, o, night) => {
 /** Уличный фонарь: крупный венок с бантом на столбе. */
 holidayHooks.lamp = (ctx, night, x = 0) => {
   if (holidayHooks.kind === 'spring') { drawValentineLamp(ctx, night, x); return; }
+  if (holidayHooks.kind === 'summer') { drawSummerLamp(ctx, night, x); return; }
   if (holidayHooks.kind === 'autumn') { drawAutumnLamp(ctx, night, x); return; }
   const time = holidayHooks.time;
   ctx.save();
@@ -513,6 +515,7 @@ holidayHooks.lamp = (ctx, night, x = 0) => {
  *  домик Флаттершай, амбар Эпплджек, Клаудоминиум Радуги Дэш. */
 holidayHooks.landmark = (ctx, kind, night) => {
   if (holidayHooks.kind === 'spring') { drawValentineLandmark(ctx, kind, night); return; }
+  if (holidayHooks.kind === 'summer') { drawSummerLandmark(ctx, kind, night); return; }
   if (holidayHooks.kind === 'autumn') { drawAutumnLandmark(ctx, kind, night); return; }
   const time = holidayHooks.time;
   ctx.save();
@@ -1706,6 +1709,496 @@ export function drawHolidayAutumnWorld(ctx, night, elapsed, viewLeft, viewRight)
   //    (проём между фонарём 11600 и фонтаном 11712).
   if (AUTUMN_ARCH_X + 120 >= viewLeft && AUTUMN_ARCH_X - 120 <= viewRight) {
     drawAutumnArch(ctx, AUTUMN_ARCH_X, AUTUMN_ARCH_Y, night, elapsed);
+  }
+  ctx.restore();
+}
+
+// ============================================================================
+// ЛЕТО — ДЕНЬ ГОРОДА (только декор мира; поверх, не в кэш)
+// ============================================================================
+const SUMMER_FLAG_COLS = ['#e8323f', '#ffd23f', '#2f7fe0', '#3fb85a', '#ff6fae', '#ff9a3c'];
+const SUMMER_BALLOON_COLS = ['#e8323f', '#ffd23f', '#2f7fe0', '#3fb85a', '#ff6fae', '#8a5be0'];
+const SUMMER_FLOWER_COLS = ['#ff6fae', '#ffd23f', '#ff8f3a', '#ffffff', '#e8323f', '#8a6fe0'];
+const SUMMER_BOW = ['#2f7fe0', '#1a4a8f', '#ffd23f'];
+// Центральная площадь: тот же свободный проём между фонарём (11600) и фонтаном (11712).
+const SUMMER_ARCH_X = 11656;
+const SUMMER_ARCH_Y = 642;
+
+/** Кэш процедурного спрайта тёплого золотистого ореола (радиальный градиент, без PNG/base64). */
+let summerGlowSprite = null;
+function summerGlowImage() {
+  if (summerGlowSprite !== null) return summerGlowSprite;
+  if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+    summerGlowSprite = false;
+    return false;
+  }
+  try {
+    const c = document.createElement('canvas');
+    c.width = 64; c.height = 64;
+    const g = c.getContext('2d');
+    const rg = g.createRadialGradient(32, 32, 1, 32, 32, 32);
+    rg.addColorStop(0, 'rgba(255, 246, 176, 1)');
+    rg.addColorStop(0.32, 'rgba(255, 226, 116, 0.56)');
+    rg.addColorStop(0.68, 'rgba(255, 204, 96, 0.2)');
+    rg.addColorStop(1, 'rgba(255, 190, 80, 0)');
+    g.fillStyle = rg;
+    g.fillRect(0, 0, 64, 64);
+    summerGlowSprite = c;
+  } catch (e) {
+    summerGlowSprite = false;
+  }
+  return summerGlowSprite;
+}
+
+/** Золотистый ореол вокруг шаров/лампочек; fallback — круглая подложка. */
+function drawSummerGlow(ctx, x, y, R, alpha) {
+  if (alpha <= 0.01 || R <= 0) return;
+  const img = summerGlowImage();
+  const prevA = ctx.globalAlpha;
+  ctx.globalAlpha = prevA * Math.min(1, alpha);
+  if (img && typeof ctx.drawImage === 'function') {
+    ctx.drawImage(img, x - R, y - R, R * 2, R * 2);
+  } else {
+    ctx.fillStyle = 'rgba(255, 236, 150, 1)';
+    ctx.beginPath();
+    ctx.arc(x, y, R * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = prevA;
+}
+
+/** Воздушный шарик: овал, блик, узелок. */
+function drawSummerBalloon(ctx, x, y, r, col, rot = 0) {
+  ctx.save();
+  ctx.translate(x, y);
+  if (rot) ctx.rotate(rot);
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r * 0.86, r, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+  ctx.beginPath();
+  ctx.ellipse(-r * 0.3, -r * 0.36, r * 0.2, r * 0.3, -0.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(-r * 0.2, r * 0.98);
+  ctx.lineTo(r * 0.2, r * 0.98);
+  ctx.lineTo(0, r * 1.22);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Связка шаров на ниточках (точка привязки x, y; шары поднимаются вверх, лёгкое покачивание). */
+function drawSummerBalloonCluster(ctx, x, y, n, time, night, seedPh = 0, bulk = 1) {
+  const mode = holidayModeOf(seedPh + 0.5);
+  const b = holidayBulbPulse(mode, 0, time, Math.abs(seedPh) % 7.13);
+  const count = Math.max(1, Math.min(4, n | 0));
+  const r = 5.8 * bulk;
+  drawSummerGlow(ctx, x, y - 18 * bulk, 26 * bulk, Math.min(1, (0.08 + 0.34 * night) * (0.35 + 0.65 * b)));
+  const offs = [[-7, -19, -0.2], [7, -21, 0.18], [0, -28, -0.04], [12, -12, 0.26]];
+  const base = Math.floor(Math.abs(seedPh) * 3);
+  for (let i = 0; i < count; i++) {
+    const dx = offs[i][0];
+    const dy = offs[i][1];
+    const bx = x + dx * bulk;
+    const by = y + dy * bulk;
+    ctx.strokeStyle = 'rgba(84, 58, 40, 0.7)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.moveTo(bx, by + r * 1.2);
+    ctx.quadraticCurveTo((bx + x) * 0.5 + (dx > 0 ? 1.5 : -1.5), (by + y) * 0.5, x, y);
+    ctx.stroke();
+    drawSummerBalloon(ctx, bx, by, r, SUMMER_BALLOON_COLS[(i + base) % SUMMER_BALLOON_COLS.length],
+      offs[i][2] + Math.sin(time * 1.5 + i * 1.1 + seedPh) * 0.07);
+  }
+}
+
+/** Треугольный флажок (крепёж в точке x, y; свисает вниз). */
+function drawSummerFlag(ctx, x, y, w, h, col, rot = 0) {
+  ctx.save();
+  ctx.translate(x, y);
+  if (rot) ctx.rotate(rot);
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.5, 0);
+  ctx.lineTo(w * 0.5, 0);
+  ctx.lineTo(0, h);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(70, 36, 22, 0.28)';
+  ctx.lineWidth = 0.9;
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.5, 0);
+  ctx.lineTo(-w * 0.1, 0);
+  ctx.lineTo(0, h * 0.7);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Маленькая конфетти (статичный прямоугольник с поворотом). */
+function drawSummerConfetti(ctx, x, y, w, col, rot) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.fillStyle = col;
+  ctx.fillRect(-w * 0.5, -w * 0.28, w, w * 0.56);
+  ctx.restore();
+}
+
+/** Гирлянда из разноцветных флажков и лампочек (провис sag вниз): ≤ 14 флажков + ≤ 13 лампочек = ≤ 27 на нить. */
+function drawSummerFlagGarland(ctx, x1, y1, x2, y2, sag, n, time, night, seedPh = 0, bulk = 1) {
+  const mx = (x1 + x2) * 0.5;
+  const my = (y1 + y2) * 0.5 + sag;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(84, 58, 40, 0.72)';
+  ctx.lineWidth = 1.4 + 0.5 * bulk;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.quadraticCurveTo(mx, my, x2, y2);
+  ctx.stroke();
+  const count = Math.max(1, Math.min(14, n | 0));
+  const mode = holidayModeOf(seedPh + 1.3);
+  const seed = Math.abs(seedPh) % 7.13;
+  const base = Math.floor(Math.abs(seedPh) * 2);
+  for (let i = 0; i < count; i++) {
+    const t = (i + 0.5) / count;
+    const u = 1 - t;
+    const px = u * u * x1 + 2 * u * t * mx + t * t * x2;
+    const py = u * u * y1 + 2 * u * t * my + t * t * y2 + 1.2 + 0.8 * bulk;
+    const fw = (9.5 + (i % 2) * 1.2) * bulk;
+    const fh = (11.5 + (i % 3) * 1.4) * bulk;
+    const sway = Math.sin(time * 1.7 + i * 0.9 + seedPh) * 0.1;
+    drawSummerFlag(ctx, px, py, fw, fh, SUMMER_FLAG_COLS[(i + base) % SUMMER_FLAG_COLS.length], sway);
+  }
+  for (let i = 0; i < Math.max(0, count - 1); i++) {
+    const t = (i + 1) / count;
+    const u = 1 - t;
+    const px = u * u * x1 + 2 * u * t * mx + t * t * x2;
+    const py = u * u * y1 + 2 * u * t * my + t * t * y2 - 1.0;
+    drawHolidayBulb(ctx, px, py, 2.2 * bulk, SUMMER_FLAG_COLS[(i + 2) % SUMMER_FLAG_COLS.length],
+      time, night, mode, i, seed + 2.1);
+  }
+  ctx.restore();
+}
+
+/** Цветочный венок с бантом (радиус r). */
+function drawSummerWreath(ctx, x, y, r, time, night, seedPh = 0) {
+  ctx.save();
+  ctx.translate(x, y);
+  const b = holidayBulbPulse(2, 0, time, seedPh);
+  drawSummerGlow(ctx, 0, 0, r * 2.8, Math.min(1, (0.1 + 0.4 * night) * (0.4 + 0.6 * b)));
+  ctx.strokeStyle = '#3f9a52';
+  ctx.lineWidth = Math.max(3.4, r * 0.36);
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.stroke();
+  const n = Math.max(5, Math.round(r / 4.0));
+  for (let i = 0; i < n; i++) {
+    const a = (i * Math.PI * 2) / n - Math.PI / 2;
+    drawValentineFlower(ctx, Math.cos(a) * r, Math.sin(a) * r, r * 0.44,
+      SUMMER_FLOWER_COLS[i % SUMMER_FLOWER_COLS.length], '#ffd23f', i * 0.8);
+  }
+  for (let i = 0; i < 3; i++) {
+    const a = -Math.PI * 0.5 + (i - 1) * 1.15;
+    drawHolidayBulb(ctx, Math.cos(a) * r, Math.sin(a) * r, Math.max(1.4, r * 0.14),
+      SUMMER_FLAG_COLS[i], time, night, 1, i, seedPh);
+  }
+  ctx.restore();
+  drawHolidayBow(ctx, x, y + r * 1.02, Math.max(0.75, r / 9.5), ...SUMMER_BOW);
+}
+
+/** Ярмарочная арка-шатёр «День города»: полосатый купол-тент на столбиках, прилавок, бунтинг из флажков,
+ *  связки шаров, цветы и конфетти. Ширина ≤ 90 px (полуширина ≤ 45), высота ≈ 280 px. */
+function drawSummerArch(ctx, x, y, night, time) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  const glowPulse = 0.88 + 0.12 * Math.sin(time * 1.7);
+  // Мягкая тень на брусчатке.
+  ctx.fillStyle = 'rgba(70, 46, 24, 0.24)';
+  ctx.beginPath();
+  ctx.ellipse(0, 6, 44, 11, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Тёплое золотистое свечение (ночью сильнее, днём слабее).
+  if (night > 0.03) drawSummerGlow(ctx, 0, -110, 168, (0.15 + 0.42 * night) * glowPulse);
+
+  const poleX = 34;
+  const domeCy = -146;
+  const domeRx = 40;
+  const domeRy = 46;
+  // Столбики шатра (белые с цветными полосами и золотыми навершиями).
+  for (const sx of [-poleX, poleX]) {
+    ctx.fillStyle = '#fff6ea';
+    ctx.strokeStyle = '#8a3a2a';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.roundRect(sx - 4.5, -150, 9, 144, 3); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = sx < 0 ? '#e8323f' : '#2f7fe0';
+    for (let sy = -142; sy < -16; sy += 24) ctx.fillRect(sx - 3.4, sy, 6.8, 8);
+    ctx.fillStyle = '#ffd23f';
+    ctx.beginPath(); ctx.roundRect(sx - 7, -156, 14, 8, 3); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.roundRect(sx - 7, -13, 14, 9, 3); ctx.fill(); ctx.stroke();
+  }
+  // Прилавок у основания шатра (полосатый фасад, золотая столешница).
+  ctx.fillStyle = '#fff6ea';
+  ctx.strokeStyle = '#8a3a2a';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(-26, -38, 52, 32, 4); ctx.fill(); ctx.stroke();
+  for (let i = 0; i < 4; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#ffd23f' : '#ff6fae';
+    ctx.fillRect(-24 + i * 12.4, -35, 10.4, 26);
+  }
+  ctx.fillStyle = '#fff6ea';
+  ctx.strokeStyle = '#8a3a2a';
+  ctx.beginPath(); ctx.roundRect(-29, -44, 58, 8, 3); ctx.fill(); ctx.stroke();
+  // Полосатый купол-тент (веер из цветных секторов) и фестон по краю.
+  for (let i = 0; i < 6; i++) {
+    const a0 = Math.PI + (i / 6) * Math.PI;
+    const a1 = Math.PI + ((i + 1) / 6) * Math.PI;
+    ctx.fillStyle = i % 2 === 0 ? '#e8323f' : '#fff6ea';
+    ctx.beginPath();
+    ctx.moveTo(0, domeCy);
+    ctx.lineTo(Math.cos(a0) * domeRx, domeCy + Math.sin(a0) * domeRy);
+    ctx.ellipse(0, domeCy, domeRx, domeRy, 0, a0, a1);
+    ctx.closePath();
+    ctx.fill();
+  }
+  for (let i = 0; i < 6; i++) {
+    const sx = -33.3 + i * 13.32;
+    ctx.fillStyle = i % 2 === 1 ? '#2f7fe0' : '#ffd23f';
+    ctx.beginPath();
+    ctx.arc(sx, domeCy, 6.6, 0, Math.PI);
+    ctx.fill();
+  }
+  ctx.strokeStyle = '#8a3a2a';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath(); ctx.ellipse(0, domeCy, domeRx, domeRy, 0, Math.PI, Math.PI * 2); ctx.stroke();
+  // Флажок на верхушке шатра.
+  const topY = domeCy - domeRy;
+  ctx.strokeStyle = '#8a3a2a';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.moveTo(0, topY); ctx.lineTo(0, topY - 26); ctx.stroke();
+  ctx.fillStyle = '#e8323f';
+  ctx.beginPath();
+  ctx.moveTo(1, topY - 25);
+  ctx.lineTo(1, topY - 13);
+  ctx.lineTo(16, topY - 19);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#ffd23f';
+  ctx.beginPath(); ctx.arc(0, topY - 26, 3.4, 0, Math.PI * 2); ctx.fill();
+  // Бунтинг из флажков между столбиками под тентом (режим «бегущая волна» у лампочек).
+  drawSummerFlagGarland(ctx, -28, -130, 28, -130, 12, 5, time, night, 1.9, 0.8);
+  // Связки шаров у столбиков.
+  drawSummerBalloonCluster(ctx, -29, -108, 3, time, night, 0.7, 0.95);
+  drawSummerBalloonCluster(ctx, 29, -106, 2, time, night, 2.3, 0.85);
+  // Цветы и конфетти у подножия.
+  drawValentineFlower(ctx, -40, -2, 4.2, '#ff6fae', '#ffd23f', 0.4);
+  drawValentineFlower(ctx, 40, -2, 4.2, '#ff8f3a', '#ffd23f', 1.1);
+  for (let i = 0; i < 8; i++) {
+    const a = (i * 2.399 + 0.6);
+    const rr = 22 + (i % 3) * 7;
+    drawSummerConfetti(ctx, Math.cos(a) * rr, -4 - (i % 2) * 4, 3.4, SUMMER_FLAG_COLS[i % SUMMER_FLAG_COLS.length], a);
+  }
+  ctx.restore();
+}
+
+/** Дом летом: гирлянды из флажков по карнизу, синие банты, цветы на подоконниках, шарики у входа,
+ *  флажки над окнами, цветочный венок на двери. Окна/двери/вывеска свободны. */
+function drawSummerHouse(ctx, o, night) {
+  const time = holidayHooks.time;
+  const wallH = o.wallH;
+  const hw = o.hw;
+  const seed = ((o.x ?? hw * 5) * 0.011) + hw * 0.013;
+  const y = -wallH + 3;
+  const xl = -hw + 10;
+  const xr = hw - 10;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  const centerGap = !o.twoStory && o.sign ? 20 : 0;
+  if (centerGap > 0) {
+    drawSummerFlagGarland(ctx, xl, y, -centerGap, y + 1, 6, 4, time, night, seed, 1.15);
+    drawSummerFlagGarland(ctx, centerGap, y + 1, xr, y, 6, 4, time, night, seed + 1.9, 1.15);
+  } else {
+    const n = Math.max(5, Math.min(12, Math.round((xr - xl) / 17)));
+    drawSummerFlagGarland(ctx, xl, y, xr, y, 7, n, time, night, seed, 1.2);
+  }
+  drawHolidayBow(ctx, xl + 4, y + 2, 1.25, ...SUMMER_BOW);
+  drawHolidayBow(ctx, xr - 4, y + 2, 1.25, ...SUMMER_BOW);
+  const wFull = o.w ?? hw * 2;
+  // Окна первого этажа: цветы на подоконниках и огонёк/флажок над окном.
+  if (wFull >= 126) {
+    for (let side = -1; side <= 1; side += 2) {
+      const wx = side * hw * 0.58;
+      const wy = -46;
+      drawValentineFlower(ctx, wx - 9, wy + 20, 4.4, SUMMER_FLOWER_COLS[side < 0 ? 0 : 3], '#ffd23f', 0.4);
+      drawValentineFlower(ctx, wx + 1, wy + 21, 5.0, SUMMER_FLOWER_COLS[side < 0 ? 1 : 4], '#ffd23f', 1.1);
+      drawValentineFlower(ctx, wx + 10, wy + 20, 4.2, SUMMER_FLOWER_COLS[side < 0 ? 2 : 0], '#ffd23f', 2.0);
+      if (!o.awning) {
+        drawHolidayBulb(ctx, wx, wy - 25, 3.0, SUMMER_FLAG_COLS[side < 0 ? 0 : 2], time, night, 1, side + 1, seed + side * 1.3);
+      }
+    }
+  }
+  if (o.twoStory) {
+    for (const fx of [-hw * 0.48, 0, hw * 0.48]) {
+      const wy = -wallH * 0.76;
+      drawValentineFlower(ctx, fx - 8, wy + 18, 4.0, SUMMER_FLOWER_COLS[0], '#ffd23f', 0.7);
+      drawValentineFlower(ctx, fx + 1, wy + 19, 4.6, SUMMER_FLOWER_COLS[3], '#ffd23f', 1.5);
+      drawValentineFlower(ctx, fx + 10, wy + 18, 3.8, SUMMER_FLOWER_COLS[2], '#ffd23f', 2.3);
+      drawSummerFlagGarland(ctx, fx - 13, wy - 25, fx + 13, wy - 25, 2, 3, time, night, seed + fx * 0.07, 0.8);
+    }
+  }
+  // Связки шаров по сторонам двери у земли (дверь свободна).
+  drawSummerBalloonCluster(ctx, -42, 0, 2, time, night, seed + 0.3, 0.95);
+  drawSummerBalloonCluster(ctx, 42, 0, 2, time, night, seed + 1.6, 0.95);
+  // Цветочный венок на двери (дверь и ручка свободны).
+  drawSummerWreath(ctx, 0, -44, 12, time, night, seed + 0.5);
+  ctx.restore();
+}
+
+/** Уличный фонарь летом: цветочный венок с бантом и связка шариков под плафоном. */
+function drawSummerLamp(ctx, night, x = 0) {
+  const time = holidayHooks.time;
+  const seed = Math.abs(x) * 0.017 + 0.6;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  drawSummerWreath(ctx, 0, -104, 13, time, night, seed);
+  drawSummerBalloonCluster(ctx, 0, -115, 2, time, night, seed + 0.5, 0.75);
+  ctx.restore();
+}
+
+/** Достопримечательности и домики пони летом: гирлянды из флажков, цветочные венки, банты, шары, цветы. */
+function drawSummerLandmark(ctx, kind, night) {
+  const time = holidayHooks.time;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  if (kind === 'townhall') {
+    drawSummerFlagGarland(ctx, -160, -158, 160, -158, 12, 13, time, night, 0.4, 1.35);
+    drawSummerWreath(ctx, -134, -140, 13.5, time, night, 0.2);
+    drawSummerWreath(ctx, 134, -140, 13.5, time, night, 1.6);
+    drawHolidayBow(ctx, -64, -126, 1.4, ...SUMMER_BOW);
+    drawHolidayBow(ctx, 64, -126, 1.4, ...SUMMER_BOW);
+    drawSummerFlagGarland(ctx, -12, -140, 12, -140, 3, 3, time, night, 0.8, 0.9);
+    drawSummerBalloonCluster(ctx, -74, -2, 2, time, night, 1.2, 1.0);
+    drawSummerBalloonCluster(ctx, 74, -2, 2, time, night, 2.7, 1.0);
+  } else if (kind === 'sugarcube') {
+    drawSummerFlagGarland(ctx, -138, -143, 138, -143, 10, 12, time, night, 0.8, 1.35);
+    drawSummerWreath(ctx, 0, -124, 11.5, time, night, 0.9);
+    drawHolidayBow(ctx, -52, -126, 1.35, ...SUMMER_BOW);
+    drawHolidayBow(ctx, 52, -126, 1.35, ...SUMMER_BOW);
+    drawValentineFlower(ctx, -98, -101, 4.8, '#ff6fae', '#ffd23f', 0.4);
+    drawValentineFlower(ctx, 98, -101, 4.8, '#ffd23f', '#ff8f3a', 1.4);
+    drawSummerBalloonCluster(ctx, -130, -2, 2, time, night, 0.6, 1.0);
+    drawSummerBalloonCluster(ctx, 130, -2, 2, time, night, 2.1, 1.0);
+    drawSummerFlagGarland(ctx, -108, -198, -86, -202, 3, 3, time, night, 3.1, 0.85);
+    drawSummerFlagGarland(ctx, 86, -202, 108, -198, 3, 3, time, night, 3.8, 0.85);
+  } else if (kind === 'boutique') {
+    drawSummerFlagGarland(ctx, -154, -150, 154, -150, 12, 13, time, night, 1.1, 1.35);
+    drawSummerFlagGarland(ctx, -92, -268, 92, -268, 8, 8, time, night, 2.2, 1.2);
+    drawSummerWreath(ctx, 0, -86, 18, time, night, 1.3);
+    drawHolidayBow(ctx, -92, -264, 1.4, ...SUMMER_BOW);
+    drawHolidayBow(ctx, 92, -264, 1.4, ...SUMMER_BOW);
+    drawSummerFlagGarland(ctx, -58, -212, -82, -216, 3, 3, time, night, 2.9, 0.85);
+    drawSummerFlagGarland(ctx, 82, -216, 58, -212, 3, 3, time, night, 3.6, 0.85);
+    drawSummerBalloonCluster(ctx, -142, -2, 2, time, night, 1.7, 1.05);
+    drawSummerBalloonCluster(ctx, 142, -2, 2, time, night, 3.2, 1.05);
+  } else if (kind === 'palace') {
+    drawSummerFlagGarland(ctx, -68, -196, 68, -196, 5, 7, time, night, 0.5, 1.2);
+    drawSummerFlagGarland(ctx, -196, -200, -150, -262, 5, 5, time, night, 0.9, 1.2);
+    drawSummerFlagGarland(ctx, 150, -262, 196, -200, 5, 5, time, night, 2.4, 1.2);
+    drawSummerWreath(ctx, -92, -216, 12.5, time, night, 0.6);
+    drawSummerWreath(ctx, 92, -216, 12.5, time, night, 2.2);
+    drawHolidayBow(ctx, -196, -196, 1.4, ...SUMMER_BOW);
+    drawHolidayBow(ctx, 196, -196, 1.4, ...SUMMER_BOW);
+    drawSummerBalloonCluster(ctx, -148, -292, 2, time, night, 3.4, 0.9);
+    drawSummerBalloonCluster(ctx, 148, -292, 2, time, night, 4.1, 0.9);
+  } else if (kind === 'gazebo') {
+    drawSummerFlagGarland(ctx, -92, -124, 92, -124, 26, 9, time, night, 0.9, 1.3);
+    drawSummerWreath(ctx, 0, -98, 14, time, night, 1.1);
+    drawHolidayBow(ctx, -94, -124, 1.3, ...SUMMER_BOW);
+    drawHolidayBow(ctx, 94, -124, 1.3, ...SUMMER_BOW);
+    drawSummerBalloonCluster(ctx, 0, -184, 3, time, night, 1.4, 1.0);
+  } else if (kind === 'fluttershy') {
+    drawSummerFlagGarland(ctx, -134, -179, 134, -179, 6, 11, time, night, 3.3, 1.3);
+    drawHolidayBow(ctx, -134, -176, 1.4, ...SUMMER_BOW);
+    drawHolidayBow(ctx, 134, -176, 1.4, ...SUMMER_BOW);
+    drawSummerWreath(ctx, 0, -133, 15.5, time, night, 3.7);
+    drawSummerFlagGarland(ctx, -108, -95, -64, -95, 4, 3, time, night, 4.1, 1.05);
+    drawSummerFlagGarland(ctx, 64, -95, 108, -95, 4, 3, time, night, 5.2, 1.05);
+    drawValentineFlower(ctx, -96, -114, 4.6, '#ff6fae', '#ffd23f', 0.4);
+    drawValentineFlower(ctx, 98, -114, 4.6, '#ffd23f', '#ff8f3a', 1.4);
+    drawSummerBalloonCluster(ctx, -96, -2, 2, time, night, 4.6, 0.95);
+    drawSummerBalloonCluster(ctx, 98, -2, 2, time, night, 5.4, 0.95);
+    drawSummerFlagGarland(ctx, -114, -218, -92, -226, 3, 3, time, night, 6.1, 0.85);
+    drawSummerFlagGarland(ctx, 46, -258, 72, -250, 3, 3, time, night, 6.8, 0.85);
+    drawHolidayBow(ctx, 104, -318, 1.2, ...SUMMER_BOW);
+  } else if (kind === 'barn') {
+    drawSummerFlagGarland(ctx, -150, -158, -30, -258, 5, 6, time, night, 1.7, 1.3);
+    drawSummerFlagGarland(ctx, 30, -258, 150, -158, 5, 6, time, night, 3.1, 1.3);
+    drawSummerWreath(ctx, -104, -96, 15.5, time, night, 2.3);
+    drawSummerWreath(ctx, 104, -96, 15.5, time, night, 4.4);
+    drawHolidayBow(ctx, 0, -116, 1.45, ...SUMMER_BOW);
+    drawSummerBalloonCluster(ctx, -80, -232, 2, time, night, 4.0, 0.95);
+    drawSummerBalloonCluster(ctx, 0, -282, 2, time, night, 4.6, 0.95);
+    drawSummerBalloonCluster(ctx, 80, -232, 2, time, night, 5.2, 0.95);
+  } else if (kind === 'cloudominium') {
+    drawSummerFlagGarland(ctx, -120, -131, 120, -131, 5, 10, time, night, 0.8, 1.3);
+    drawSummerWreath(ctx, -112, -40, 11.5, time, night, 1.9);
+    drawSummerWreath(ctx, 112, -40, 11.5, time, night, 3.6);
+    drawHolidayBow(ctx, 0, -104, 1.35, ...SUMMER_BOW);
+    drawSummerBalloonCluster(ctx, -112, -150, 2, time, night, 2.5, 0.9);
+    drawSummerBalloonCluster(ctx, 112, -150, 2, time, night, 3.1, 0.9);
+    drawSummerBalloonCluster(ctx, -126, -2, 2, time, night, 0.6, 0.95);
+    drawSummerBalloonCluster(ctx, 126, -2, 2, time, night, 2.9, 0.95);
+    drawSummerBalloonCluster(ctx, -92, -4, 2, time, night, 1.8, 0.8);
+    drawSummerBalloonCluster(ctx, 92, -4, 2, time, night, 3.9, 0.8);
+  }
+  ctx.restore();
+}
+
+/**
+ * Отдельный летний праздничный проход по улице (лето + «Праздник» вкл).
+ * Не кэшируется: при выключении или смене сезона исчезает в том же кадре.
+ */
+export function drawHolidaySummerWorld(ctx, night, elapsed, viewLeft, viewRight) {
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  // 1. Статичные флажки, цветы и конфетти-декор над улицей (детерминированно, без частиц).
+  for (let z = 6; z <= 14; z++) {
+    for (let k = 0; k < 3; k++) {
+      const fx = z * 1280 + 180 + k * 360 + ((z * 37 + k * 53) % 90);
+      if (fx + 30 < viewLeft || fx - 30 > viewRight) continue;
+      const fy = 60 + ((z * 53 + k * 97) % 140);
+      if ((z + k) % 2 === 0) {
+        drawSummerFlag(ctx, fx, fy - 8, 10 + ((z + k * 3) % 3) * 1.2, 13 + ((z + k) % 2) * 2,
+          SUMMER_FLAG_COLS[(z + k) % SUMMER_FLAG_COLS.length], Math.sin(elapsed * 1.4 + z * 0.4 + k * 1.3) * 0.16);
+      } else {
+        drawValentineFlower(ctx, fx, fy, 8.6 + ((z + k * 3) % 3) * 1.3,
+          SUMMER_FLOWER_COLS[(z + k) % SUMMER_FLOWER_COLS.length], '#ffd23f', z * 0.7 + k * 1.1);
+      }
+      drawSummerConfetti(ctx, fx + 24 - (k % 2) * 40, fy + 24, 4.2,
+        SUMMER_FLAG_COLS[(z * 2 + k) % SUMMER_FLAG_COLS.length], z * 0.5 + k * 1.7);
+    }
+  }
+  // 2. Гирлянды из флажков и лампочек между фонарями (7 пар, как зимой, весной и осенью).
+  for (const [lx1, lx2] of HOLIDAY_GARLAND_PAIRS) {
+    if (lx2 + 80 < viewLeft || lx1 - 80 > viewRight) continue;
+    const n = Math.max(6, Math.min(14, Math.round((lx2 - lx1 - 40) / 44)));
+    drawSummerFlagGarland(ctx, lx1, 378, lx2, 378, 52, n, elapsed, night, lx1 * 0.013, 1.15);
+  }
+  // 3. Ярмарочный шатёр с флажками и шарами на Центральной площади
+  //    (проём между фонарём 11600 и фонтаном 11712).
+  if (SUMMER_ARCH_X + 120 >= viewLeft && SUMMER_ARCH_X - 120 <= viewRight) {
+    drawSummerArch(ctx, SUMMER_ARCH_X, SUMMER_ARCH_Y, night, elapsed);
   }
   ctx.restore();
 }
