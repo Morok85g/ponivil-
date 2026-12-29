@@ -35,10 +35,22 @@
 
 ### 2.3. Применение к рендеру
 
-- `_drawCastleWalls` (и `_drawCastleWallStatic`) читают выбранный фасон/цвет стен из `CastleState.getZone('walls')`.
+- Сейчас `_drawCastleWalls`/`_drawCastleWallStatic` используют `room.wallTop/wallBot/trimColor` и текстуру `getCastleWallImage()`; `CastleState` не читается. Интеграция: читать `CastleState.getZone('walls')` (fason/color) и применять к цветам/текстуре.
 - Фасоны реально меняют вид: данные из `castleDecor.js` (`texture`, `tone`). Цвет — тонирование.
 - Дефолт = текущий вид без изменений (`stone_medieval`, `#7f1d1d`).
 - Фолбэк: если фасон/цвет не найден/ошибка — рисовать дефолт, не падать.
+
+### 2.7. Факты кода (сверка)
+
+- Зоны: `CASTLE_ZONES` = `walls`, `floor`, `ceiling`, `windows`, `lighting`, `wallDecor`; все `supportsColor: true`.
+- Стены фасоны: `stone_medieval` (stone/medieval), `wood_panels` (wood/warm), `brick` (brick/red).
+- Палитры: `mane6` (6 цветов), `neutral` (4), `royal` (4).
+- Пресеты: `knight_hall` (default), `pink_bedroom`, `starry_night`, `garden`, `royal`.
+- `CastleState` API: `getZone`, `setFason`, `setColor`, `applyPreset`, `resetToDefault`, `getSnapshot`, `loadFromStorage`, `saveToStorage`.
+- Storage: ключ `pony_castle_decor_v1`, версия 1; состояние `{ version, zones }`; зоны `{ walls: { fason, color }, ... }`.
+- Дефолт стен: `stone_medieval`, `#7f1d1d` (`MEDIEVAL_DEFAULT`/`DEFAULT_CASTLE_DECOR`).
+- Кэш: текущий ключ `${room.id}|b${bucket}|z${ps}|y${y0}`; добавить `|wallsFason|wallsColor`.
+- `InteriorRenderer` пока не импортирует `CastleState`.
 
 ### 2.4. Кэш
 
