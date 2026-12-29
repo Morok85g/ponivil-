@@ -50,6 +50,7 @@
 | pony-meadow/docs/WEATHER_SPEC.md | спека погоды (ясно/пасмурно/осадки) | спека | WEATHER_SEASONS_PLAN, WIND_LEAVES_SPEC, ARCHITECTURE |
 | pony-meadow/docs/HOLIDAYS_SPEC.md | спека праздников по сезонам и сортировки глубины (пони ↔ декор/платформы) | спека | HOLIDAYS_PLAN, ART_ACCEPTANCE, ARCHITECTURE |
 | pony-meadow/docs/AUTUMN_VARIETY_SPEC.md | спека осени — разнообразие и индивидуальность (Хэллоуин) | спека | HOLIDAYS_SPEC, ART_ACCEPTANCE, ARCHITECTURE |
+| pony-meadow/docs/SPRING_SUMMER_VARIETY_SPEC.md | спека весны и лета — разнообразие и индивидуальность (Валентин, День города) | спека | HOLIDAYS_SPEC, AUTUMN_VARIETY_SPEC, ART_ACCEPTANCE, ARCHITECTURE |
 
 ## Бэклог и техдолг
 | Документ | Что это | Статус | Связанные |
