@@ -78,14 +78,22 @@ export function drawSeasonBareTree(ctx, opts) {
   const midX = forkX * 0.42 + b1 * 0.8;
   const midW = trunkW + (forkW - trunkW) * 0.55;
   const trunkSegA = {
-    p0: [0, 0], p1: [b1, midY * 1.08], p2: [midX, midY],
+    // Контрольная точка выше середины (0.72·midY), чтобы центр. линия была монотонной по y:
+    // без заворота вниз у стыка, поэтому касательная/нормаль на стыке без излома и без петель.
+    p0: [0, 0], p1: [b1, midY * 0.72], p2: [midX, midY],
     w0: trunkW, w1: midW, level: 0, len: Math.hypot(midX, midY), flare: 0.3,
   };
   const trunkSegB = {
     p0: [midX, midY], p1: [midX + (forkX - midX) * 0.5 + b2, midY + (forkY - midY) * 0.62],
     p2: [forkX, forkY], w0: midW, w1: forkW, level: 0, len: Math.hypot(forkX - midX, forkY - midY),
   };
-  if (!o.noTrunk) branches.push(trunkSegA, trunkSegB);
+  // Ствол — ОДИН непрерывный контур (оба сегмента в одном fill): на стыке (midX, midY)
+  // общая точка и усреднённая касательная, поэтому нормаль/ширина не рвутся и нет клина-щели.
+  const trunkBranch = {
+    level: 0, trunk: true, segA: trunkSegA, segB: trunkSegB,
+    w0: trunkW, w1: forkW, len: trunkSegA.len + trunkSegB.len,
+  };
+  if (!o.noTrunk) branches.push(trunkBranch);
 
   // Эллипс кроны (центр crownCY, полуоси spread и crownRY), который повторяет скелет.
   const crownCY = o.crownCY ?? -height * 0.5;
@@ -101,12 +109,15 @@ export function drawSeasonBareTree(ctx, opts) {
   const upSpan = groundShrub ? band * 0.9 : Math.min(band, band * 0.55, Math.abs(forkY) * 0.12);
   const leaderLen = upSpan + Math.max(groundShrub ? 2 : 4, topHalfW * 0.5);
   const leadBend = (rnd(3) - 0.5) * 6;
-  // Лидер после развилки (кроме trunkOnly): основания верхних веток внутри него.
+  // Лидер после развилки (кроме trunkOnly): основание утоплено в ствол ниже развилки
+  // (перекрытие по высоте + ширина чуть больше ствола на этом уровне) — стык без щели даже
+  // когда ствол и ветки рисуются разными вызовами с разными seed.
+  const leaderOverlap = Math.max(1, Math.min(10, Math.abs(forkY) * 0.5));
   if (!o.trunkOnly) {
     branches.push({
-      p0: [forkX, forkY], p1: [forkX + leadBend, forkY - leaderLen * 0.55],
+      p0: [forkX, forkY + leaderOverlap], p1: [forkX + leadBend * 0.5, forkY - leaderLen * 0.45],
       p2: [forkX + leadBend * 0.4, forkY - leaderLen],
-      w0: forkW, w1: Math.max(2.2, forkW * 0.62), level: 0, len: leaderLen,
+      w0: forkW * 1.2, w1: Math.max(2.2, forkW * 0.62), level: 0, len: leaderLen + leaderOverlap,
     });
   }
 
@@ -232,15 +243,55 @@ export function drawSeasonBareTree(ctx, opts) {
   const N_BY_LEVEL = [10, 7, 5, 4];
   for (let bi = 0; bi < branches.length; bi++) {
     const br = branches[bi];
-    const N = N_BY_LEVEL[Math.min(3, br.level)] || 4;
+    let N = N_BY_LEVEL[Math.min(3, br.level)] || 4;
     const half = [];
-    for (let i = 0; i <= N; i++) {
-      const t = i / N;
-      const [x, y] = seasonQuadAt(br.p0, br.p1, br.p2, t);
-      const [tx, ty] = seasonQuadTan(br.p0, br.p1, br.p2, t);
-      let w = br.w0 + (br.w1 - br.w0) * Math.pow(t, 0.85);
-      if (br.flare) w *= 1 + br.flare * Math.pow(1 - t, 2.2); // расширение у корней
-      half.push({ x, y, tx, ty, hw: Math.max(0.55, w * 0.5) });
+    if (br.trunk) {
+      // Единый контур ствола: сегмент A (земля → середина) и сегмент B (середина → развилка)
+      // сэмплируются в ОДИН список точек; на стыке (midX, midY) точка одна, касательная —
+      // усреднённая (нормаль непрерывна), ширина midW совпадает. Один fill — щелей нет.
+      const A = br.segA, B = br.segB;
+      const NA = 6, NB = 6;
+      N = NA + NB;
+      for (let i = 0; i <= NA; i++) {
+        const t = i / NA;
+        const [x, y] = seasonQuadAt(A.p0, A.p1, A.p2, t);
+        const [tx, ty] = seasonQuadTan(A.p0, A.p1, A.p2, t);
+        let w = A.w0 + (A.w1 - A.w0) * Math.pow(t, 0.85);
+        if (A.flare) w *= 1 + A.flare * Math.pow(1 - t, 2.2); // расширение у корней
+        half.push({ x, y, tx, ty, hw: Math.max(0.55, w * 0.5) });
+      }
+      for (let i = 1; i <= NB; i++) {
+        const t = i / NB;
+        const [x, y] = seasonQuadAt(B.p0, B.p1, B.p2, t);
+        const [tx, ty] = seasonQuadTan(B.p0, B.p1, B.p2, t);
+        const w = B.w0 + (B.w1 - B.w0) * Math.pow(t, 0.85);
+        half.push({ x, y, tx, ty, hw: Math.max(0.55, w * 0.5) });
+      }
+      // Касательная в стыке — среднее касательных A(1) и B(0).
+      const tA = seasonQuadTan(A.p0, A.p1, A.p2, 1);
+      const tB = seasonQuadTan(B.p0, B.p1, B.p2, 0);
+      const sx = tA[0] + tB[0], sy = tA[1] + tB[1];
+      const sl = Math.hypot(sx, sy) || 1;
+      // Страховка: касательная стыка должна смотреть вверх; иначе берём касательную сегмента B.
+      if (sy / sl > -0.85) {
+        half[NA].tx = tB[0];
+        half[NA].ty = tB[1];
+      } else {
+        half[NA].tx = sx / sl;
+        half[NA].ty = sy / sl;
+      }
+      // Плоское основание: нижняя кромка ствола строго горизонтальна (без «клинышка» у земли).
+      half[0].tx = 0;
+      half[0].ty = -1;
+    } else {
+      for (let i = 0; i <= N; i++) {
+        const t = i / N;
+        const [x, y] = seasonQuadAt(br.p0, br.p1, br.p2, t);
+        const [tx, ty] = seasonQuadTan(br.p0, br.p1, br.p2, t);
+        let w = br.w0 + (br.w1 - br.w0) * Math.pow(t, 0.85);
+        if (br.flare) w *= 1 + br.flare * Math.pow(1 - t, 2.2); // расширение у корней
+        half.push({ x, y, tx, ty, hw: Math.max(0.55, w * 0.5) });
+      }
     }
     // Устойчивая «верхняя» нормаль (вверх; для почти вертикальных — влево/вправо по касательной).
     let ux0 = -half[0].ty;
@@ -282,7 +333,7 @@ export function drawSeasonBareTree(ctx, opts) {
   ctx.beginPath();
   for (let si = 0; si < samples.length; si++) {
     const sm = samples[si];
-    if (sm.br.level === 0) continue;
+    if (sm.br.level === 0 || sm.br.trunk) continue;
     const end = sm.end;
     const endR = Math.max(0.75, end.hw);
     ctx.moveTo(end.x + endR, end.y);
