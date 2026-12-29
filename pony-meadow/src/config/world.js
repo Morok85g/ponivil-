@@ -70,7 +70,7 @@ export const PLATFORMS = Object.freeze([
   { id: 'cloud_8a', x: 10820, width: 195, z: 545, alt: 295, baseAlt: 295, bobAmp: 7, bobSpeed: 1.15, bobPhase: 2.1, surface: 'cloud', visual: 'cloud', bounce: 0 },
 
   // === Зона 9: Центральная площадь и Ратуша ===
-  { id: 'bench_sq_l', x: 11900, width: 118, z: 566, alt: 74, surface: 'wood', visual: 'bench', bounce: 0 },
+  { id: 'bench_sq_l', x: 12221, width: 118, z: 566, alt: 74, surface: 'wood', visual: 'bench', bounce: 0 },
   { id: 'cloud_9a', x: 11700, width: 200, z: 545, alt: 405, baseAlt: 405, bobAmp: 7, bobSpeed: 1.0, bobPhase: 1.6, surface: 'cloud', visual: 'cloud', bounce: 0 },
 
   // === Зона 10: Рыночная площадь и Сахарный уголок ===

@@ -17,9 +17,13 @@ const HOLIDAY_GARLAND_PAIRS = [
   [9825, 10110], [10310, 10640], [11020, 11360], [11600, 11960],
   [12360, 12720], [13010, 13320], [13720, 14010],
 ];
-// Центральная площадь: свободный проём между фонарём (11600) и фонтаном (11712) на брусчатке.
-const HOLIDAY_TREE_X = 11658;
-const HOLIDAY_TREE_Y = 640;
+// Центральная площадь: перед ратушей (12160) — место бывших саней (12040, 662).
+// Широкая ёлка: основание ≈ 300 px (полуширина 150) на y 648, середина (y ≈ 410) ≈ 200 px.
+// Дверь Каденс (door_cadance_palace, 12485; хит-зона 12427..12543) свободна: запас 237 px от основания.
+// Часы ратуши (clock_townhall, 12160, 292, r 54; хит-зона 12106..12214) свободны: кромка ёлки на y 292 — 12088.
+const HOLIDAY_TREE_X = 12040;
+const HOLIDAY_TREE_Y = 642;
+const HOLIDAY_TREE_ORN_COLS = ['#e0313f', '#ffc93c', '#3b82f6', '#3fa65a', '#ff5fa2', '#c6cfdd', '#ff8a3d', '#a259e6'];
 
 /** Общие «крючки» для функций декора (активны только на время праздничного прохода). */
 export const holidayHooks = { active: false, kind: 'winter', time: 0, pine: null, house: null, lamp: null, landmark: null };
@@ -320,37 +324,43 @@ function drawHolidayGift(ctx, gx, gy, gw, gh, boxCol, ribCol, rot = 0) {
   ctx.restore();
 }
 
-/** Большая новогодняя ёлка на Центральной площади Понивилля (высокая, широкая, с подарками). */
+/** Большая новогодняя ёлка перед ратушей (12040, 642): широкая — основание ≈ 300 px,
+ *  середина (y ≈ 410) ≈ 200 px, кверху сужается треугольником; 10 ярусов, много шаров и гирлянд,
+ *  крупная звезда, 15 подарков, сугробы и тёплое свечение. Верх проходит левее часов ратуши. */
 function drawHolidayBigTree(ctx, x, y, night, time) {
   ctx.save();
   ctx.translate(x, y);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  // Мягкая тень и тёплое свечение вокруг ёлки (ночью заметнее).
+  // Мягкая тень и двойное тёплое свечение вокруг ёлки (ночью заметнее).
   ctx.fillStyle = 'rgba(34, 34, 58, 0.26)';
   ctx.beginPath();
-  ctx.ellipse(0, 5, 66, 15, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 9, 148, 26, 0, 0, Math.PI * 2);
   ctx.fill();
-  drawHolidayGlow(ctx, 0, -168, 190, night > 0.03 ? 0.16 + 0.34 * night : 0);
+  if (night > 0.03) {
+    drawHolidayGlow(ctx, 0, -150, 250, 0.11 + 0.2 * night);
+    drawHolidayGlow(ctx, 0, -270, 330, 0.1 + 0.24 * night);
+  }
 
   // Ствол (сужается кверху, расширяется у корней).
   ctx.fillStyle = '#5d3c24';
   ctx.strokeStyle = '#3c2616';
-  ctx.lineWidth = 2.4;
+  ctx.lineWidth = 2.8;
   ctx.beginPath();
-  ctx.moveTo(-15, 2);
-  ctx.quadraticCurveTo(-10, -20, -8, -46);
-  ctx.lineTo(8, -46);
-  ctx.quadraticCurveTo(10, -20, 15, 2);
+  ctx.moveTo(-26, 5);
+  ctx.quadraticCurveTo(-17, -22, -13, -52);
+  ctx.lineTo(13, -52);
+  ctx.quadraticCurveTo(17, -22, 26, 5);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  // Шесть ярусов сверху вниз: каждый следующий шире и перекрывает низ предыдущего.
-  const tierTops = [-352, -304, -252, -196, -136, -72];
-  const tierW = [22, 30, 38, 46, 52, 56];
-  const tierH = [58, 62, 66, 70, 76, 82];
+  // Десять ярусов сверху вниз: каждый следующий шире и перекрывает низ предыдущего.
+  // Полуширина растёт по силуэту: 0 у вершины (-470), 100 на середине (-232), 150 у земли (+8).
+  const tierTops = [-470, -436, -398, -358, -314, -266, -216, -162, -104, -76];
+  const tierW = [24, 40, 57, 75, 95, 108, 119, 131, 143, 150];
+  const tierH = [58, 62, 64, 66, 70, 74, 76, 78, 80, 84];
   const traceTier = (ay, w, h) => {
     ctx.beginPath();
     ctx.moveTo(0, ay);
@@ -372,46 +382,72 @@ function drawHolidayBigTree(ctx, x, y, night, time) {
     traceTier(ay, w, h);
     ctx.fill();
     ctx.stroke();
-    // Гирлянда-полоса с лампочками по ярусу (свой режим мигания у каждого яруса).
-    const gy = ay + h * 0.56;
-    const gw = w * 0.68;
-    drawHolidayLights(ctx, -gw, gy, gw, gy, h * 0.34, 6 + i, time, night, 0.9 + i * 1.37, 1.05);
-    // Шары: до 3 на ярус, разные цвета и размеры.
-    const orn = w > 45 ? 3 : 2;
+    // Блик хвои по левому краю яруса.
+    ctx.strokeStyle = 'rgba(110, 200, 135, 0.5)';
+    ctx.lineWidth = Math.max(1.4, Math.min(6, w * 0.055));
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.28, ay + h * 0.3);
+    ctx.quadraticCurveTo(-w * 0.72, ay + h * 0.64, -w * 0.9, ay + h * 0.9);
+    ctx.stroke();
+    // Гирлянды-нити с лампочками: 2 у верхних ярусов, 3 у широких; у каждой нити свой режим мигания.
+    const strings = w >= 70 ? 3 : 2;
+    const bulk = 0.95 + w * 0.0018;
+    for (let sgi = 0; sgi < strings; sgi++) {
+      const f = strings === 2 ? (sgi === 0 ? 0.36 : 0.62) : (0.32 + sgi * 0.15);
+      const gy = ay + h * f;
+      const gw = w * (0.52 + 0.34 * f);
+      const bulbN = Math.max(5, Math.min(20, Math.round(gw / 4.6)));
+      drawHolidayLights(ctx, -gw, gy, gw, gy, h * (0.2 + 0.05 * sgi), bulbN, time, night,
+        0.9 + i * 1.37 + sgi * 2.41, bulk);
+    }
+    // Шары: 6–16 на ярус, разные цвета и размеры (крупнее на широких ярусах).
+    const orn = Math.max(6, Math.min(16, Math.round(w / 9.2)));
     for (let k = 0; k < orn; k++) {
-      const fx = orn === 3 ? (k - 1) : (k === 0 ? -1 : 1);
-      const ox = fx * w * 0.62;
-      const oy = ay + h * (0.84 - Math.abs(fx) * 0.2);
-      const or = 4.8 + i * 0.42 + (k % 2) * 0.7;
-      drawHolidayOrnament(ctx, ox, oy, or, HOLIDAY_ORNAMENT_COLS[(i + k * 2) % HOLIDAY_ORNAMENT_COLS.length]);
+      const fx = -1 + (2 * (k + 0.5)) / orn;
+      const fy = 0.56 + 0.16 * (((k * 3 + i) % 4) / 3);
+      const ox = fx * w * 0.84 * fy;
+      const oy = ay + h * fy;
+      const or = Math.max(3.8, Math.min(9, w * 0.075 + 2 + ((k + i) % 2) * 0.8));
+      drawHolidayOrnament(ctx, ox, oy, or, HOLIDAY_TREE_ORN_COLS[(i * 3 + k * 2) % HOLIDAY_TREE_ORN_COLS.length]);
     }
     // Небольшой снежок на верхушке каждого яруса.
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
     ctx.beginPath();
-    ctx.ellipse(0, ay + h * 0.1, Math.min(10, w * 0.42), Math.max(2.2, h * 0.07), 0, 0, Math.PI * 2);
+    ctx.ellipse(0, ay + h * 0.09, Math.min(20, w * 0.36), Math.max(2.4, h * 0.06), 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
   // Снежок на макушке под звездой и большая звезда с тёплым свечением.
   ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
   ctx.beginPath();
-  ctx.ellipse(0, -350, 13, 5, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, -468, 16, 6, 0, 0, Math.PI * 2);
   ctx.fill();
-  drawHolidayStar(ctx, 0, -368, 19, time, night);
+  drawHolidayStar(ctx, 0, -492, 24, time, night);
 
-  // Сугробы у основания.
-  drawSeasonSnowBlob(ctx, -36, 6, 27, 9, night, 0.95);
-  drawSeasonSnowBlob(ctx, 36, 6, 27, 9, night, 0.95);
-  drawSeasonSnowBlob(ctx, 0, 8, 40, 10.5, night, 0.95);
+  // Сугробы у основания (в пределах ±150 px).
+  drawSeasonSnowBlob(ctx, -122, 8, 28, 11, night, 0.95);
+  drawSeasonSnowBlob(ctx, -72, 10, 40, 13, night, 0.95);
+  drawSeasonSnowBlob(ctx, 0, 12, 56, 15, night, 0.95);
+  drawSeasonSnowBlob(ctx, 72, 10, 40, 13, night, 0.95);
+  drawSeasonSnowBlob(ctx, 122, 8, 28, 11, night, 0.95);
 
-  // Подарки у подножия (в пределах подножия ёлки, 6 коробок с лентами и бантами).
+  // Подарки у подножия: 15 коробок разных размеров и цветов с лентами и бантами (в пределах ±145 px).
   const gifts = [
-    [-33, 2, 20, 17, -0.07],
-    [-11, 5, 24, 21, 0.03],
-    [13, 3, 22, 19, -0.02],
-    [33, 7, 17, 15, 0.08],
-    [-22, 12, 16, 14, 0.05],
-    [24, 14, 15, 13, -0.05],
+    [-128, 6, 26, 22, -0.08],
+    [-98, 9, 30, 26, 0.05],
+    [-66, 12, 34, 29, -0.03],
+    [-32, 10, 30, 26, 0.04],
+    [0, 14, 38, 32, 0.0],
+    [36, 10, 32, 27, -0.05],
+    [68, 12, 28, 24, 0.06],
+    [98, 8, 24, 21, -0.04],
+    [126, 7, 22, 19, 0.07],
+    [-112, 18, 24, 21, 0.05],
+    [-78, 20, 26, 23, -0.04],
+    [-46, 22, 24, 21, 0.06],
+    [22, 22, 26, 22, -0.05],
+    [54, 20, 24, 20, 0.04],
+    [84, 21, 22, 18, -0.06],
   ];
   for (let i = 0; i < gifts.length; i++) {
     const [gx, gy, gw, gh, rot] = gifts[i];
@@ -623,11 +659,783 @@ export function drawHolidayWinterWorld(ctx, night, elapsed, viewLeft, viewRight)
     drawHolidayLights(ctx, lx1, 378, lx2, 378, 52, n, elapsed, night, lx1 * 0.013, 1.15);
   }
 
-  // 3. Большая новогодняя ёлка на Центральной площади (проём между фонарём 11600 и фонтаном 11712).
-  if (HOLIDAY_TREE_X + 140 >= viewLeft && HOLIDAY_TREE_X - 140 <= viewRight) {
+  // 3. Большая новогодняя ёлка на Центральной площади перед ратушей (12040; основание ±150).
+  if (HOLIDAY_TREE_X + 165 >= viewLeft && HOLIDAY_TREE_X - 165 <= viewRight) {
     drawHolidayBigTree(ctx, HOLIDAY_TREE_X, HOLIDAY_TREE_Y, night, elapsed);
   }
 
+  ctx.restore();
+}
+
+// ============================================================================
+// ЗИМА БЕЗ ПРАЗДНИКА — сезонные объекты (только зима, winterWeight > 0.5; поверх, не в кэш)
+// Снеговики (в праздник — нарядные), сани с подарками, ледяные фигуры, снегири на фонарях.
+// ============================================================================
+// Снеговики на брусчатке: (x, y) — основание; s — размер; v — вариант (0..2).
+const WINTER_SNOWMEN = [
+  { x: 3405, y: 640, s: 0.78, v: 0 },   // у домика Флаттершай (маленький)
+  { x: 5590, y: 650, s: 0.95, v: 1 },   // у амбара Эпплджек (средний)
+  { x: 7350, y: 646, s: 0.86, v: 2 },   // в парке пикников (средний)
+  { x: 11470, y: 654, s: 1.3, v: 0 },   // на Центральной площади у ёлки (большой)
+  { x: 13180, y: 650, s: 1.0, v: 1 },   // на Рыночной площади (средний)
+  { x: 15210, y: 648, s: 0.9, v: 2 },   // у канала (средний)
+];
+// Сани с подарками.
+const WINTER_SLEDS = [
+  { x: 11690, y: 664, s: 1.05 },        // на брусчатке перед фонтаном, слева от ёлки (12040) — место освобождено под ёлку
+  { x: 9910, y: 648, s: 0.85 },         // у входа в Понивилль
+];
+// Ледяные фигуры на постаментах: снежинка и звезда.
+const WINTER_ICE_SCULPTURES = [
+  { x: 11190, y: 648, s: 1.0, kind: 'flake' },   // на площади слева от ёлки
+  { x: 14080, y: 646, s: 0.9, kind: 'star' },    // на Рыночной площади
+];
+// Фонари, на которых сидят снегири (верхушка фонаря — world y ≈ 353).
+const WINTER_LAMP_BIRDS = [9265, 10110, 10640, 11360, 11960, 12720, 13320, 14010, 14850, 16600];
+
+/** Снеговик (только зима): три снежных шара, нос-морковка, глаза, улыбка, пуговицы, руки-ветки.
+ *  В праздник (decorated) — ведро/шапка, шарф, гирлянда-огоньки и подарок или бант. */
+function drawWinterSnowman(ctx, x, y, s, variant, decorated, night, time, seed) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  // Тень и сугроб у основания.
+  ctx.fillStyle = 'rgba(28, 36, 62, 0.24)';
+  ctx.beginPath();
+  ctx.ellipse(0, 3, 32, 8.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  drawSeasonSnowBlob(ctx, 0, 4, 36, 10, night, 0.95);
+
+  // Руки-ветки (за шарами).
+  ctx.strokeStyle = '#5a3a22';
+  ctx.lineWidth = 2.6;
+  for (const side of [-1, 1]) {
+    const lift = side < 0 ? -16 - variant * 3 : -12 + variant * 3;
+    ctx.beginPath();
+    ctx.moveTo(side * 14, -50);
+    ctx.quadraticCurveTo(side * 27, -53, side * 38, -52 + lift * 0.55);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(side * 29, -52 + lift * 0.25);
+    ctx.lineTo(side * 33, -59 + lift * 0.3);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(side * 33, -52 + lift * 0.4);
+    ctx.lineTo(side * 41, -46 + lift * 0.45);
+    ctx.stroke();
+  }
+
+  // Три снежных шара (снизу вверх) с мягким объёмом.
+  const ball = (cx, cy, r) => {
+    const g = ctx.createRadialGradient(cx - r * 0.34, cy - r * 0.38, r * 0.12, cx, cy, r);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.62, '#eef4fc');
+    g.addColorStop(1, night > 0.05 ? '#b9c9e2' : '#c9d8ee');
+    ctx.fillStyle = g;
+    ctx.strokeStyle = 'rgba(112, 138, 176, 0.6)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  };
+  ball(0, -21, 22);
+  ball(0, -52, 16.5);
+  ball(0, -77, 12.5);
+
+  // Лицо: глаза, нос-морковка, улыбка-точки.
+  ctx.fillStyle = '#2a2c3e';
+  for (const ex of [-4.6, 4.6]) {
+    ctx.beginPath();
+    ctx.arc(ex, -80.5, 1.9, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+  ctx.beginPath();
+  ctx.arc(-5.1, -81.2, 0.7, 0, Math.PI * 2);
+  ctx.fill();
+  const noseDir = variant === 1 ? -1 : 1;
+  const noseLen = variant === 2 ? 14 : 10.5;
+  ctx.fillStyle = '#ff8a2a';
+  ctx.strokeStyle = '#b85a12';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(noseDir * 1.5, -78.2);
+  ctx.lineTo(noseDir * noseLen, -74.8);
+  ctx.lineTo(noseDir * 1.5, -72.6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#33334a';
+  for (let i = 0; i < 4; i++) {
+    const a = Math.PI * (0.16 + (0.68 * i) / 3);
+    ctx.beginPath();
+    ctx.arc(Math.cos(a) * 6.8, -69.5 + Math.sin(a) * 3.0, 1.25, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Пуговицы на среднем шаре (у вариантов разное число и цвет).
+  if (variant === 1) {
+    for (let i = 0; i < 2; i++) {
+      ctx.fillStyle = '#33334a';
+      ctx.beginPath();
+      ctx.arc(0, -57 + i * 8, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = variant === 2 && i === 0 ? '#c62b3a' : '#33334a';
+      const bx = i === 1 && variant === 2 ? 4 : 0;
+      ctx.beginPath();
+      ctx.arc(bx, -60 + i * 6.5, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  if (decorated) {
+    // Шарф: лента на шее и свисающий конец с бахромой.
+    const scCols = ['#c62b3a', '#2f9c4e', '#e8b13a'];
+    const scCol = scCols[variant % scCols.length];
+    ctx.fillStyle = scCol;
+    ctx.strokeStyle = 'rgba(40, 22, 22, 0.5)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(-14.5, -66.5, 29, 7, 3.5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(8, -62);
+    ctx.lineTo(15, -60);
+    ctx.lineTo(14, -43);
+    ctx.lineTo(7.5, -44);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = scCol;
+    ctx.lineWidth = 1.8;
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.moveTo(8.8 + i * 2.2, -43.5);
+      ctx.lineTo(8.6 + i * 2.4, -39);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-12, -63);
+    ctx.lineTo(12, -63);
+    ctx.stroke();
+    // Головной убор: ведро (variant 0) или вязаная шапка с помпоном (variant 1, 2).
+    if (variant === 0) {
+      ctx.fillStyle = '#8f9bb0';
+      ctx.strokeStyle = '#4f586c';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(-11.5, -88);
+      ctx.lineTo(-14.5, -105);
+      ctx.lineTo(14.5, -105);
+      ctx.lineTo(11.5, -88);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#a9b6cb';
+      ctx.beginPath();
+      ctx.roundRect(-16, -108.5, 32, 4.5, 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#5d6678';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-13, -103);
+      ctx.quadraticCurveTo(0, -92, 13, -103);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.fillRect(-9, -102, 3, 12);
+    } else {
+      const hatCol = variant === 1 ? '#c62b3a' : '#2f9c4e';
+      ctx.fillStyle = hatCol;
+      ctx.strokeStyle = 'rgba(40, 22, 22, 0.5)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-13, -88);
+      ctx.quadraticCurveTo(-12, -99, 0, -105);
+      ctx.quadraticCurveTo(12, -99, 13, -88);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fff4e0';
+      ctx.beginPath();
+      ctx.roundRect(-14.5, -91, 29, 6.2, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fff4e0';
+      ctx.beginPath();
+      ctx.arc(0, -108, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    // Гирлянда-огоньки через нижний шар (своё мигание у каждого снеговика).
+    drawHolidayLights(ctx, -20, -43, 20, -43, 17, 5, time, night, seed, 0.95);
+    // Подарок у ног (variant 0, 2) или бант на ветке (variant 1).
+    if (variant === 1) {
+      drawHolidayBow(ctx, -34, -62, 0.95);
+    } else {
+      const gCol = HOLIDAY_GIFT_COLS[variant % HOLIDAY_GIFT_COLS.length];
+      drawHolidayGift(ctx, variant === 0 ? 29 : -29, 5, 16, 14, gCol[0], gCol[1], variant === 0 ? 0.06 : -0.06);
+    }
+  }
+  ctx.restore();
+}
+
+/**
+ * Модель снеговика для витрины art-preview (экспорт; в мире пока используется drawWinterSnowman выше).
+ * Та же отрисовка, что у снеговиков в мире, с исправленными ведром и ртом:
+ *  - ведро (вар.0, праздник): сверху узкое дно (~0.67 ширины обода), снизу широкий обод-валик на голове,
+ *    ручка-дужка на ободе свисает вниз по бокам головы; наклон 7°; обод перекрывает ~12% верхнего шара;
+ *    сверху ручки/каёмки нет.
+ *  - рот — плавная улыбка в средней-нижней части головы (ниже носа, выше подбородка) у всех вариантов
+ *    и в обоих состояниях; шарф/гирлянда рот не перекрывают.
+ * После утверждения на превью эта функция заменит drawWinterSnowman в мире.
+ */
+export function drawSnowmanModel(ctx, x, y, s, variant, decorated, night, time, seed) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  // Тень и сугроб у основания.
+  ctx.fillStyle = 'rgba(28, 36, 62, 0.24)';
+  ctx.beginPath();
+  ctx.ellipse(0, 3, 32, 8.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  drawSeasonSnowBlob(ctx, 0, 4, 36, 10, night, 0.95);
+
+  // Руки-ветки (за шарами).
+  ctx.strokeStyle = '#5a3a22';
+  ctx.lineWidth = 2.6;
+  for (const side of [-1, 1]) {
+    const lift = side < 0 ? -16 - variant * 3 : -12 + variant * 3;
+    ctx.beginPath();
+    ctx.moveTo(side * 14, -50);
+    ctx.quadraticCurveTo(side * 27, -53, side * 38, -52 + lift * 0.55);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(side * 29, -52 + lift * 0.25);
+    ctx.lineTo(side * 33, -59 + lift * 0.3);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(side * 33, -52 + lift * 0.4);
+    ctx.lineTo(side * 41, -46 + lift * 0.45);
+    ctx.stroke();
+  }
+
+  // Три снежных шара (снизу вверх) с мягким объёмом.
+  const ball = (cx, cy, r) => {
+    const g = ctx.createRadialGradient(cx - r * 0.34, cy - r * 0.38, r * 0.12, cx, cy, r);
+    g.addColorStop(0, '#ffffff');
+    g.addColorStop(0.62, '#eef4fc');
+    g.addColorStop(1, night > 0.05 ? '#b9c9e2' : '#c9d8ee');
+    ctx.fillStyle = g;
+    ctx.strokeStyle = 'rgba(112, 138, 176, 0.6)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  };
+  ball(0, -21, 22);
+  ball(0, -52, 16.5);
+  ball(0, -77, 12.5);
+
+  // Лицо: глаза в верхней трети головы (-81.5), нос-морковка по центру между глазами и ртом,
+  // рот — плавная улыбка в средней-нижней части головы (y -69.4..-68.4, ~4 px над нижней кромкой -64.5).
+  ctx.fillStyle = '#2a2c3e';
+  for (const ex of [-4.4, 4.4]) {
+    ctx.beginPath();
+    ctx.arc(ex, -81.5, 1.9, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+  ctx.beginPath();
+  ctx.arc(-4.9, -82.2, 0.7, 0, Math.PI * 2);
+  ctx.fill();
+  const noseDir = variant === 1 ? -1 : 1;
+  const noseLen = variant === 2 ? 14 : 10.5;
+  ctx.fillStyle = '#ff8a2a';
+  ctx.strokeStyle = '#b85a12';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(noseDir * 1.5, -77.8);
+  ctx.lineTo(noseDir * noseLen, -74.4);
+  ctx.lineTo(noseDir * 1.5, -72.2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  // Улыбка: концы на y -69.4, низ дуги на y -68.4; нижняя кромка головы на y -64.5.
+  ctx.strokeStyle = '#33334a';
+  ctx.lineWidth = 1.45;
+  ctx.beginPath();
+  ctx.moveTo(-4.6, -69.4);
+  ctx.quadraticCurveTo(0, -67.4, 4.6, -69.4);
+  ctx.stroke();
+  // Пуговицы на среднем шаре (у вариантов разное число и цвет).
+  if (variant === 1) {
+    for (let i = 0; i < 2; i++) {
+      ctx.fillStyle = '#33334a';
+      ctx.beginPath();
+      ctx.arc(0, -57 + i * 8, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else {
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = variant === 2 && i === 0 ? '#c62b3a' : '#33334a';
+      const bx = i === 1 && variant === 2 ? 4 : 0;
+      ctx.beginPath();
+      ctx.arc(bx, -60 + i * 6.5, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  if (decorated) {
+    // Шарф: лента на шее и свисающий конец с бахромой.
+    const scCols = ['#c62b3a', '#2f9c4e', '#e8b13a'];
+    const scCol = scCols[variant % scCols.length];
+    ctx.fillStyle = scCol;
+    ctx.strokeStyle = 'rgba(40, 22, 22, 0.5)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(-14.5, -66.5, 29, 7, 3.5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(8, -62);
+    ctx.lineTo(15, -60);
+    ctx.lineTo(14, -43);
+    ctx.lineTo(7.5, -44);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = scCol;
+    ctx.lineWidth = 1.8;
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.moveTo(8.8 + i * 2.2, -43.5);
+      ctx.lineTo(8.6 + i * 2.4, -39);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(-12, -63);
+    ctx.lineTo(12, -63);
+    ctx.stroke();
+    // Головной убор: ведро (variant 0) или вязаная шапка с помпоном (variant 1, 2).
+    if (variant === 0) {
+      // Ведро вверх дном: узкое дно сверху, широкий обод-валик снизу на голове, наклон 7°.
+      // Обод перекрывает верхний шар с y -89.5 до -86.6 (~2.9 px, ~12% диаметра 25).
+      ctx.save();
+      ctx.translate(0, -86.6);
+      ctx.rotate(0.12);
+      // Тень обода на голове.
+      ctx.fillStyle = 'rgba(60, 76, 108, 0.32)';
+      ctx.beginPath();
+      ctx.ellipse(0, 1.2, 12.2, 1.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Корпус-трапеция: низ (у обода) 22.4 px, верх (дно) 16.8 px = 0.75 низа и 0.67 обода.
+      const bodyGrad = ctx.createLinearGradient(-11, 0, 11, 0);
+      bodyGrad.addColorStop(0, '#b9c5d8');
+      bodyGrad.addColorStop(0.45, '#9aa7bd');
+      bodyGrad.addColorStop(1, '#6f7b92');
+      ctx.fillStyle = bodyGrad;
+      ctx.strokeStyle = '#4a5366';
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      ctx.moveTo(-11.2, -1.2);
+      ctx.lineTo(-8.4, -16.5);
+      ctx.lineTo(8.4, -16.5);
+      ctx.lineTo(11.2, -1.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Блик и тень на металле.
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+      ctx.beginPath();
+      ctx.moveTo(-8.4, -2.4);
+      ctx.lineTo(-6.8, -15.2);
+      ctx.lineTo(-3.9, -15.2);
+      ctx.lineTo(-5.1, -2.4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(52, 62, 82, 0.25)';
+      ctx.beginPath();
+      ctx.moveTo(5.8, -2.4);
+      ctx.lineTo(6.4, -15.2);
+      ctx.lineTo(8.2, -15.2);
+      ctx.lineTo(9.8, -2.4);
+      ctx.closePath();
+      ctx.fill();
+      // Верх — узкое закрытое дно: только лёгкая тень, без каёмки и ручки.
+      ctx.fillStyle = 'rgba(52, 62, 82, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(0, -16.5, 8.0, 1.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Широкий обод-валик на голове.
+      const rimGrad = ctx.createLinearGradient(-12.6, 0, 12.6, 0);
+      rimGrad.addColorStop(0, '#cfdaea');
+      rimGrad.addColorStop(0.5, '#a8b5ca');
+      rimGrad.addColorStop(1, '#7c889e');
+      ctx.fillStyle = rimGrad;
+      ctx.strokeStyle = '#4a5366';
+      ctx.lineWidth = 1.7;
+      ctx.beginPath();
+      ctx.roundRect(-12.6, -3.2, 25.2, 3.2, 1.6);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      // Ручка-дужка: крепится к краям обода и свисает вниз по бокам головы (низ дуги на y -62.6,
+      // рот на y -69.4..-68.4 не перекрывает: на этой высоте дужка на x ±10.8).
+      ctx.strokeStyle = '#525c70';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-12.3, -89.6);
+      ctx.bezierCurveTo(-18.0, -84.0, -17.8, -73.0, -12.0, -67.5);
+      ctx.bezierCurveTo(-7.0, -62.5, 7.2, -62.5, 12.4, -66.8);
+      ctx.bezierCurveTo(18.0, -72.5, 17.5, -83.2, 12.7, -86.8);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.lineWidth = 0.7;
+      ctx.beginPath();
+      ctx.moveTo(-13.0, -88.0);
+      ctx.bezierCurveTo(-16.8, -83.0, -16.8, -74.0, -12.4, -68.6);
+      ctx.stroke();
+    } else {
+      const hatCol = variant === 1 ? '#c62b3a' : '#2f9c4e';
+      ctx.fillStyle = hatCol;
+      ctx.strokeStyle = 'rgba(40, 22, 22, 0.5)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-13, -88);
+      ctx.quadraticCurveTo(-12, -99, 0, -105);
+      ctx.quadraticCurveTo(12, -99, 13, -88);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fff4e0';
+      ctx.beginPath();
+      ctx.roundRect(-14.5, -91, 29, 6.2, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fff4e0';
+      ctx.beginPath();
+      ctx.arc(0, -108, 4.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    // Гирлянда-огоньки через нижний шар (своё мигание у каждого снеговика).
+    drawHolidayLights(ctx, -20, -43, 20, -43, 17, 5, time, night, seed, 0.95);
+    // Подарок у ног (variant 0, 2) или бант на ветке (variant 1).
+    if (variant === 1) {
+      drawHolidayBow(ctx, -34, -62, 0.95);
+    } else {
+      const gCol = HOLIDAY_GIFT_COLS[variant % HOLIDAY_GIFT_COLS.length];
+      drawHolidayGift(ctx, variant === 0 ? 29 : -29, 5, 16, 14, gCol[0], gCol[1], variant === 0 ? 0.06 : -0.06);
+    }
+  }
+  ctx.restore();
+}
+
+/** Сани с подарками (только зима): два полоза, дощатый короб, коробки с лентами. */
+function drawWinterSled(ctx, x, y, s, decorated, night, time, seed) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.fillStyle = 'rgba(28, 36, 62, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(0, 3, 38, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  drawSeasonSnowBlob(ctx, -6, 4, 34, 8, night, 0.9);
+  // Полозья (дальний чуть выше и темнее) со стойками.
+  for (const [ry, col] of [[-1, '#8f3324'], [2, '#b23a26']]) {
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-32, ry - 2);
+    ctx.lineTo(24, ry - 2);
+    ctx.quadraticCurveTo(38, ry - 4, 36, ry - 15);
+    ctx.stroke();
+    ctx.lineWidth = 2.2;
+    for (const sx of [-24, -6, 12]) {
+      ctx.beginPath();
+      ctx.moveTo(sx, ry - 2);
+      ctx.lineTo(sx, ry - 12);
+      ctx.stroke();
+    }
+  }
+  // Дощатый короб.
+  ctx.fillStyle = '#b87c42';
+  ctx.strokeStyle = '#6e441f';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.roundRect(-31, -28, 58, 16, 4);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#c98d52';
+  ctx.beginPath();
+  ctx.roundRect(-31, -30, 58, 5, 2.5);
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(110, 68, 31, 0.55)';
+  ctx.lineWidth = 1;
+  for (const lx of [-18, -4, 10]) {
+    ctx.beginPath();
+    ctx.moveTo(lx, -23);
+    ctx.lineTo(lx, -13);
+    ctx.stroke();
+  }
+  // Подарки в санях.
+  drawHolidayGift(ctx, -16, -29, 22, 19, HOLIDAY_GIFT_COLS[0][0], HOLIDAY_GIFT_COLS[0][1], -0.05);
+  drawHolidayGift(ctx, 8, -29, 20, 17, HOLIDAY_GIFT_COLS[1][0], HOLIDAY_GIFT_COLS[1][1], 0.04);
+  drawHolidayGift(ctx, -4, -46, 19, 16, HOLIDAY_GIFT_COLS[2][0], HOLIDAY_GIFT_COLS[2][1], 0.02);
+  drawHolidayGift(ctx, 20, -26, 15, 13, HOLIDAY_GIFT_COLS[3][0], HOLIDAY_GIFT_COLS[3][1], -0.07);
+  if (decorated) {
+    // Праздник: бант на носу саней и огоньки по борту.
+    drawHolidayBow(ctx, 30, -14, 1.0);
+    drawHolidayLights(ctx, -28, -30, 24, -30, 8, 5, time, night, seed, 0.95);
+  }
+  ctx.restore();
+}
+
+/** Ледяная фигура на снежном постаменте (только зима): снежинка или звезда изо льда. */
+function drawWinterIceSculpture(ctx, x, y, s, kind, decorated, night, time, seed) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.fillStyle = 'rgba(28, 36, 62, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(0, 3, 30, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  drawSeasonSnowBlob(ctx, 0, 4, 30, 9, night, 0.92);
+  // Голубое свечение (ночью сильнее, в праздник — ярче).
+  const glowA = Math.min(1, (0.1 + 0.3 * night) * (decorated ? 1.35 : 1));
+  ctx.fillStyle = `rgba(170, 222, 255, ${glowA.toFixed(3)})`;
+  ctx.beginPath();
+  ctx.arc(0, -72, 34, 0, Math.PI * 2);
+  ctx.fill();
+  // Ледяной постамент.
+  ctx.fillStyle = night > 0.05 ? '#a9d6f2' : '#c4e8fb';
+  ctx.strokeStyle = '#6fb4dd';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(-20, -20, 40, 22, 4);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+  ctx.beginPath();
+  ctx.roundRect(-16, -18, 10, 16, 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(111, 180, 221, 0.7)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(4, -17);
+  ctx.lineTo(15, -5);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(15, -17);
+  ctx.lineTo(4, -5);
+  ctx.stroke();
+  // Ледяная фигура: звезда или шестилучевая снежинка.
+  const cy = -72;
+  if (kind === 'star') {
+    ctx.fillStyle = 'rgba(190, 232, 255, 0.95)';
+    ctx.strokeStyle = '#5fa9dc';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const rr = i % 2 === 0 ? 28 : 12.5;
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      const px = Math.cos(a) * rr;
+      const py = cy + Math.sin(a) * rr;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const rr = i % 2 === 0 ? 15 : 7;
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      const px = Math.cos(a) * rr;
+      const py = cy + Math.sin(a) * rr;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    ctx.strokeStyle = '#4f9fd6';
+    ctx.lineWidth = 7;
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3 - Math.PI / 2;
+      ctx.beginPath();
+      ctx.moveTo(0, cy);
+      ctx.lineTo(Math.cos(a) * 29, cy + Math.sin(a) * 29);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#bfe8ff';
+    ctx.lineWidth = 4.2;
+    for (let i = 0; i < 6; i++) {
+      const a = (i * Math.PI) / 3 - Math.PI / 2;
+      ctx.beginPath();
+      ctx.moveTo(0, cy);
+      ctx.lineTo(Math.cos(a) * 29, cy + Math.sin(a) * 29);
+      ctx.stroke();
+      const bx = Math.cos(a) * 17;
+      const by = cy + Math.sin(a) * 17;
+      for (const sg of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.lineTo(bx + Math.cos(a + sg * 0.85) * 9, by + Math.sin(a + sg * 0.85) * 9);
+        ctx.stroke();
+      }
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, cy, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Искры-блики (детерминированно, без частиц).
+  const tw = 0.55 + 0.45 * Math.sin(time * 2.4 + seed);
+  ctx.fillStyle = `rgba(255, 255, 255, ${(0.35 + 0.5 * tw).toFixed(3)})`;
+  for (const [sx, sy, sr] of [[-15, cy - 16, 1.8], [14, cy - 6, 1.5], [2, cy + 20, 1.6]]) {
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (decorated) {
+    // Праздник: цветные огоньки у подножия постамента.
+    for (let i = 0; i < 3; i++) {
+      drawHolidayBulb(ctx, -16 + i * 16, -4, 2.2, HOLIDAY_LIGHT_COLS[(i + 1) % HOLIDAY_LIGHT_COLS.length],
+        time, night, 2, i, seed);
+    }
+  }
+  ctx.restore();
+}
+
+/** Снегирь на коньке фонаря (только зима): красная грудка, чёрная шапочка, лёгкое покачивание. */
+function drawWinterBullfinch(ctx, x, y, s, flip, time, phase) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(flip ? -s : s, s);
+  ctx.rotate(Math.sin(time * 1.3 + phase) * 0.05);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  // Лапки на коньке фонаря.
+  ctx.strokeStyle = '#3a2a22';
+  ctx.lineWidth = 1.2;
+  for (const fx of [-2, 2.5]) {
+    ctx.beginPath();
+    ctx.moveTo(fx, -3);
+    ctx.lineTo(fx, 2);
+    ctx.stroke();
+  }
+  // Хвост.
+  ctx.fillStyle = '#3b3340';
+  ctx.beginPath();
+  ctx.moveTo(-5, -10);
+  ctx.lineTo(-15, -5);
+  ctx.lineTo(-13.5, -1.5);
+  ctx.lineTo(-4, -6);
+  ctx.closePath();
+  ctx.fill();
+  // Тело и грудка.
+  ctx.fillStyle = '#d83a3a';
+  ctx.beginPath();
+  ctx.ellipse(0, -11, 7.5, 8.2, 0.15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#f2a0a0';
+  ctx.beginPath();
+  ctx.ellipse(2.4, -8.6, 4.2, 5.2, 0.1, 0, Math.PI * 2);
+  ctx.fill();
+  // Крыло с бликом.
+  ctx.fillStyle = '#4a3a48';
+  ctx.beginPath();
+  ctx.ellipse(-2.2, -11.5, 4.6, 6.0, -0.35, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+  ctx.beginPath();
+  ctx.moveTo(-5.4, -14);
+  ctx.lineTo(-1.6, -16.4);
+  ctx.lineTo(-2.6, -12);
+  ctx.closePath();
+  ctx.fill();
+  // Голова с чёрной шапочкой.
+  ctx.fillStyle = '#3b3340';
+  ctx.beginPath();
+  ctx.arc(4.6, -19.5, 5.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#d83a3a';
+  ctx.beginPath();
+  ctx.ellipse(5.4, -17.2, 4.4, 3.4, 0.1, 0, Math.PI * 2);
+  ctx.fill();
+  // Клюв и глаз.
+  ctx.fillStyle = '#4a4a52';
+  ctx.beginPath();
+  ctx.moveTo(9.6, -20.4);
+  ctx.lineTo(14.2, -19.2);
+  ctx.lineTo(9.6, -17.4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#1c1c24';
+  ctx.beginPath();
+  ctx.arc(6.4, -21.2, 1.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+  ctx.beginPath();
+  ctx.arc(6.0, -21.6, 0.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/**
+ * Зимний сезонный проход (только зима, winterWeight > 0.5): снеговики, сани с подарками,
+ * ледяные фигуры, снегири на фонарях. В праздник (decorated) снеговики, сани и фигуры нарядные.
+ * Не кэшируется: при смене сезона исчезает в том же кадре.
+ */
+export function drawWinterSeasonWorld(ctx, night, elapsed, viewLeft, viewRight, decorated = false) {
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  // 1. Снегири на коньках фонарей (верхушка фонаря — y ≈ 353).
+  for (let i = 0; i < WINTER_LAMP_BIRDS.length; i++) {
+    const lx = WINTER_LAMP_BIRDS[i];
+    if (lx + 30 < viewLeft || lx - 30 > viewRight) continue;
+    drawWinterBullfinch(ctx, lx, 353, 1.0, i % 2 === 1, elapsed, i * 1.7);
+  }
+  // 2. Снеговики (разные размеры и варианты).
+  for (let i = 0; i < WINTER_SNOWMEN.length; i++) {
+    const m = WINTER_SNOWMEN[i];
+    if (m.x + 70 < viewLeft || m.x - 70 > viewRight) continue;
+    drawWinterSnowman(ctx, m.x, m.y, m.s, m.v, decorated, night, elapsed, 0.7 + i * 1.9);
+  }
+  // 3. Сани с подарками.
+  for (let i = 0; i < WINTER_SLEDS.length; i++) {
+    const sl = WINTER_SLEDS[i];
+    if (sl.x + 70 < viewLeft || sl.x - 70 > viewRight) continue;
+    drawWinterSled(ctx, sl.x, sl.y, sl.s, decorated, night, elapsed, 1.3 + i * 2.2);
+  }
+  // 4. Ледяные фигуры на постаментах.
+  for (let i = 0; i < WINTER_ICE_SCULPTURES.length; i++) {
+    const sc = WINTER_ICE_SCULPTURES[i];
+    if (sc.x + 60 < viewLeft || sc.x - 60 > viewRight) continue;
+    drawWinterIceSculpture(ctx, sc.x, sc.y, sc.s, sc.kind, decorated, night, elapsed, 2.1 + i * 1.4);
+  }
   ctx.restore();
 }
 

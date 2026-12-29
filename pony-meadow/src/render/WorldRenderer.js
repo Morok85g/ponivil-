@@ -12,7 +12,7 @@ import {
   drawPvTrampoline,
 } from './PonyvilleArchitecture.js?v=motion-2';
 import { renderSixteenZones } from './WorldZones16.js?v=motion-2';
-import { holidayHooks, drawHolidayWinterWorld, drawHolidaySpringWorld, drawHolidaySummerWorld, drawHolidayAutumnWorld } from './HolidayDecor.js';
+import { holidayHooks, drawHolidayWinterWorld, drawHolidaySpringWorld, drawHolidaySummerWorld, drawHolidayAutumnWorld, drawWinterSeasonWorld } from './HolidayDecor.js';
 
 import { GROUND_Z_MIN, WORLD_WIDTH } from '../config/constants.js';
 import { APPLE_TREES, OUTDOOR_DOORS, SKY_PALETTES, WISHING_WELL, WORLD_PROPS } from '../config/world.js';
@@ -629,12 +629,17 @@ export class WorldRenderer {
       fw.activeSounds = 0;
       return;
     }
-    // Запуск по таймеру (днём чуть реже).
+    // Авто-салют — только при включённом празднике; ручной запуск (launchFirework) работает всегда.
     fw.next -= dt;
     if (fw.next <= 0) {
-      this._scheduleFirework(night);
-      const scale = night > 0.55 ? 1.0 : (night > 0.2 ? 1.25 : 1.5);
-      fw.next = (7 + Math.random() * 5) * scale;
+      if (this.holidayOn) {
+        this._scheduleFirework(night);
+        const scale = night > 0.55 ? 1.0 : (night > 0.2 ? 1.25 : 1.5);
+        fw.next = (7 + Math.random() * 5) * scale;
+      } else {
+        // Праздник выключен: авто-залпов нет, таймер ждёт (после включения первый залп — через 1.5–3 с).
+        fw.next = 1.5 + Math.random() * 1.5;
+      }
     }
     // Очередь.
     for (let i = fw.queue.length - 1; i >= 0; i--) {
@@ -1007,6 +1012,9 @@ export class WorldRenderer {
     holidayHooks.time = elapsed;
     renderSixteenZones(this, ctx, pal, night, elapsed, viewLeft, viewRight, bottomWorld);
     holidayHooks.active = false;
+    // 9а. Зимние сезонные объекты (зима всегда, не только праздник): снеговики, сани с подарками,
+    // ледяные фигуры, снегири на фонарях. В праздник — нарядные; не в кэше, при смене сезона исчезают сразу.
+    if (holidaySw[3] > 0.5) drawWinterSeasonWorld(ctx, night, elapsed, viewLeft, viewRight, holidayWin);
     // 9б. Отдельный праздничный проход поверх статики (ёлка/арка/тыква/шатёр на площади, гирлянды, снежинки/сердечки/флажки/листья).
     // Не в кэше: при выключении или смене сезона исчезает в том же кадре.
     if (holidayWin) drawHolidayWinterWorld(ctx, night, elapsed, viewLeft, viewRight);

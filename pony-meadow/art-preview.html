@@ -18,6 +18,7 @@
 
 <script type="module">
 import { WorldRenderer } from './src/render/WorldRenderer.js';
+import { drawSnowmanModel } from './src/render/HolidayDecor.js';
 import { drawPvGnarledTree, drawPvPineTree, drawPvTownHouse } from './src/render/PonyvilleArchitecture.js';
 import { setSceneNight } from './src/render/LightShadow.js';
 
@@ -109,9 +110,26 @@ const MARGIN = 60;
 const GROUND = 0;
 const BAND_H = 0; // computed from bbox
 
+// Секция «СНЕГОВИКИ»: 3 варианта × 2 состояния (без праздника / с праздником).
+const SNOW_SCALE = 1.9;
+const SNOW_GAP = 100;
+const SNOW_TIME = 0.65;
+const SNOW_ITEMS = [
+  { variant: 0, decorated: false, l1: 'Снеговик вар.0', l2: '(ведро, без праздника)' },
+  { variant: 0, decorated: true, l1: 'Снеговик вар.0', l2: '(ведро, с праздником)' },
+  { variant: 1, decorated: false, l1: 'Снеговик вар.1', l2: '(шапка, без праздника)' },
+  { variant: 1, decorated: true, l1: 'Снеговик вар.1', l2: '(шапка, с праздником)' },
+  { variant: 2, decorated: false, l1: 'Снеговик вар.2', l2: '(шапка, без праздника)' },
+  { variant: 2, decorated: true, l1: 'Снеговик вар.2', l2: '(шапка, с праздником)' },
+];
+
 let itemBBox = {};
 let itemPositions = [];
 let itemRowHeight = 420;
+let snowBBox = [];
+let snowPositions = [];
+let snowRowMin = 0;
+let snowRowMax = 0;
 
 function measureItem(item) {
   const size = 512;
@@ -161,6 +179,69 @@ function measureAll() {
     itemBBox[it.label] = measureItem(it);
   });
   computeLayout();
+  measureSnow();
+}
+
+function measureSnow() {
+  const size = 512;
+  const cx = size / 2;
+  const cy = 420;
+  const prevNight = night;
+  snowBBox = SNOW_ITEMS.map((it) => {
+    const off = document.createElement('canvas');
+    off.width = size; off.height = size;
+    const octx = off.getContext('2d');
+    octx.setTransform(1, 0, 0, 1, cx, cy);
+    night = 0;
+    setSceneNight(0);
+    try { drawSnowmanModel(octx, 0, 0, SNOW_SCALE, it.variant, it.decorated, 0, SNOW_TIME, 0.7); } catch (e) { /* ignore */ }
+    const data = octx.getImageData(0, 0, size, size).data;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const a = data[(y * size + x) * 4 + 3];
+        if (a > 8) {
+          const wx = x - cx;
+          const wy = y - cy;
+          if (wx < minX) minX = wx;
+          if (wx > maxX) maxX = wx;
+          if (wy < minY) minY = wy;
+          if (wy > maxY) maxY = wy;
+        }
+      }
+    }
+    if (!isFinite(minX)) { minX = -80; maxX = 80; minY = -210; maxY = 30; }
+    return { x0: minX - 4, x1: maxX + 4, y0: minY - 4, y1: maxY + 4 };
+  });
+  night = prevNight;
+  setSceneNight(night);
+  wr.setSeason(current);
+  computeSnowLayout();
+}
+
+function computeSnowLayout() {
+  const positions = [];
+  let cursor = 0;
+  snowBBox.forEach((bb) => {
+    positions.push(cursor - bb.x0);
+    cursor += (bb.x1 - bb.x0) + SNOW_GAP;
+  });
+  const total = cursor - SNOW_GAP;
+  let rowMin = Infinity, rowMax = -Infinity;
+  items.forEach((it, i) => {
+    const bb = itemBBox[it.label];
+    const x = itemPositions[i] || 0;
+    rowMin = Math.min(rowMin, x + bb.x0);
+    rowMax = Math.max(rowMax, x + bb.x1);
+  });
+  const shift = (rowMin + rowMax) / 2 - total / 2;
+  snowPositions = positions.map((p) => p + shift);
+  snowRowMin = shift;
+  snowRowMax = shift + total;
+}
+
+function snowGroundY() {
+  return (allMode ? 3 * itemRowHeight : 0) + 400;
 }
 
 function computeLayout() {
@@ -184,15 +265,19 @@ function worldBounds() {
     minX = Math.min(minX, x + bb.x0);
     maxX = Math.max(maxX, x + bb.x1);
   });
+  minX = Math.min(minX, snowRowMin);
+  maxX = Math.max(maxX, snowRowMax);
   const tops = items.map((it) => itemBBox[it.label].y0);
   const bottoms = items.map((it) => itemBBox[it.label].y1);
-  const top = Math.min.apply(null, tops);
+  const sg = snowGroundY();
+  const top = Math.min.apply(null, tops.concat(sg - 320));
   const bottomSingle = Math.max.apply(null, bottoms);
   if (allMode) {
-    const bottom = 3 * itemRowHeight + bottomSingle;
+    const bottom = Math.max(3 * itemRowHeight + bottomSingle, sg + 34);
     return { x0: minX - MARGIN, x1: maxX + MARGIN, y0: top - MARGIN, y1: bottom + MARGIN };
   }
-  return { x0: minX - MARGIN, x1: maxX + MARGIN, y0: top - MARGIN, y1: bottomSingle + MARGIN };
+  const bottom = Math.max(bottomSingle, sg + 34);
+  return { x0: minX - MARGIN, x1: maxX + MARGIN, y0: top - MARGIN, y1: bottom + MARGIN };
 }
 
 function fitView() {
@@ -287,6 +372,30 @@ function render() {
     });
   });
 
+  // Секция «СНЕГОВИКИ»: 6 моделей (3 варианта × 2 состояния), рисуются только зимой.
+  const isWinter = allMode || current === 3;
+  const sg = snowGroundY();
+  ctx.strokeStyle = '#555';
+  ctx.lineWidth = 2 / scale;
+  ctx.beginPath();
+  ctx.moveTo(snowRowMin - 20, sg);
+  ctx.lineTo(snowRowMax + 20, sg);
+  ctx.stroke();
+  if (isWinter) {
+    SNOW_ITEMS.forEach((it, i) => {
+      const x = snowPositions[i] || 0;
+      ctx.save();
+      try {
+        drawSnowmanModel(ctx, x, sg, SNOW_SCALE, it.variant, it.decorated, night, SNOW_TIME, 0.7);
+      } catch (e) {
+        console.error('preview snowman draw error', it.l1, e);
+        ctx.fillStyle = '#ff3b3b';
+        ctx.fillRect(x - 44, sg - 88, 88, 88);
+      }
+      ctx.restore();
+    });
+  }
+
   ctx.restore();
 
   // Labels: world-space, scaled with view, capped, hidden when too small.
@@ -304,6 +413,34 @@ function render() {
       const x = itemPositions[i] || 0;
       const y = 40;
       ctx.fillText(item.label, x, y);
+    });
+    ctx.restore();
+  }
+
+  // Подписи секции «СНЕГОВИКИ» (видны уже на общем плане).
+  if (scale >= 0.3) {
+    ctx.save();
+    ctx.translate(cssW / 2 + panX, cssH / 2 + panY);
+    ctx.scale(scale, scale);
+    const sg = snowGroundY();
+    const isWinter = allMode || current === 3;
+    ctx.fillStyle = '#111';
+    ctx.textAlign = 'left';
+    ctx.font = Math.min(26, 40 / scale) + 'px sans-serif';
+    ctx.fillText('СНЕГОВИКИ' + (allMode ? ' · зима' : ''), snowRowMin, sg - 290);
+    const snowFont = Math.min(18, 32 / scale);
+    SNOW_ITEMS.forEach((it, i) => {
+      const x = snowPositions[i] || 0;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#111';
+      ctx.font = snowFont + 'px sans-serif';
+      ctx.fillText(it.l1, x, sg - 256);
+      ctx.fillText(it.l2, x, sg - 230);
+      if (!isWinter) {
+        ctx.fillStyle = '#7a2a2a';
+        ctx.font = 'italic ' + snowFont + 'px sans-serif';
+        ctx.fillText('зимой', x, sg - 60);
+      }
     });
     ctx.restore();
   }
