@@ -11,7 +11,7 @@
 - **Откат минификации:** `MINIFY=0 node build.mjs`.
 - **Помощник минификации:** `scripts/minify-bundle.mjs`.
 
-Текущий бандл: `2308.5 KB`, `49` модулей. Без минификации: `2623.6 KB`.
+Текущий бандл: `2555.6 KB`, `52` модуля (с H2). Без H2 (dc0877c): `2492.5 KB`, `51` модуль. Без минификации: `2623.6 KB` (история, старое состояние).
 
 ## Структура проекта
 
@@ -86,6 +86,7 @@
 - `docs/REFACTOR_PLAN.md` — распил god-модулей.
 - `docs/CASTLE_DECOR_PLAN.md`, `docs/CASTLE_DECOR_2B_PLAN.md` — замок (Этап 2).
 - `docs/UNIFORM_ICONS_PLAN.md` — иконки профессий (SVG вместо эмодзи).
+- `docs/HALLOWEEN_COSTUMES_SPEC.md` — костюмы Хэллоуина (H2 в мире: общие NPC 8×2, играбельные 8 утверждённых; крылья в мир не входят).
 - `docs/WEATHER_SEASONS_PLAN.md`, `docs/WIND_LEAVES_SPEC.md`, `docs/WEATHER_SPEC.md` — погода/сезоны/ветер.
 
 ## Что осталось на Powerful
