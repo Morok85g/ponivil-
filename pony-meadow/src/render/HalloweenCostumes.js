@@ -1512,7 +1512,7 @@ function hcSeedHash(str, seed) {
 export function resolveHalloweenCostume(pony, seed) {
   if (!pony) return null;
   const rawId = pony.id;
-  const id = rawId === 'cadence' ? 'cadance' : rawId;
+  const id = (rawId === 'cadence' || rawId === 'cadance') ? 'cadance' : rawId;
   const def = pony.def || {};
   if (id === 'spike' && def.isNPC !== true) {
     return { set: 'spikeHalloween', variant: HALLOWEEN_COSTUME_FIXED.spike, wingRecolor: null };
@@ -1523,12 +1523,18 @@ export function resolveHalloweenCostume(pony, seed) {
     return { set: 'individual', id, variant: v, wingRecolor: (cfg && cfg.o && cfg.o.wingRecolor) || null };
   }
   if (id === 'discord') return null;
-  const gender = def.gender;
-  if (gender !== 'female' && gender !== 'male') return null;
+  const rawGender = def.gender;
+  const gender = rawGender === 'female' || rawGender === 'f' ? 'f'
+    : rawGender === 'male' || rawGender === 'm' ? 'm'
+    : null;
+  if (!gender) return null;
   const arch = HC_ARCH_ORDER[hcSeedHash(String(id) + '|hc', seed) % HC_ARCH_ORDER.length];
-  const variants = HC_COMMON[arch].variants;
+  const variants = (HC_COMMON[arch] && HC_COMMON[arch].variants) || [];
+  if (!variants.length) return null;
   const cands = variants.filter((v) => v.g === 'a' || v.g === gender);
-  const pick = cands[hcSeedHash(String(id) + '|' + arch + '|v', seed) % cands.length];
+  const pool = cands.length ? cands : variants;
+  const pick = pool[hcSeedHash(String(id) + '|' + arch + '|v', seed) % pool.length];
+  if (!pick) return null;
   return { set: arch, variant: pick.v, wingRecolor: (pick && pick.o && pick.o.wingRecolor) || null };
 }
 
@@ -1542,8 +1548,8 @@ export function drawHalloweenCostume(ctx, layer, pony, elapsed, opts) {
   if (opts.set === 'individual') {
     cfg = HC_INDIV[opts.id + ':' + (opts.variant || 1)] || null;
   } else if (HC_COMMON[opts.set]) {
-    const vs = HC_COMMON[opts.set].variants;
-    cfg = vs.find((v) => v.v === (opts.variant || 1)) || vs[0];
+    const vs = HC_COMMON[opts.set].variants || [];
+    cfg = vs.find((v) => v.v === (opts.variant || 1)) || vs[0] || null;
   }
   if (!cfg) return;
   const o = Object.assign({ pony }, cfg.o);
