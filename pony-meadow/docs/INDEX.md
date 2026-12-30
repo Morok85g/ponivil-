@@ -51,6 +51,7 @@
 | pony-meadow/docs/HOLIDAYS_SPEC.md | спека праздников по сезонам и сортировки глубины (пони ↔ декор/платформы) | спека | HOLIDAYS_PLAN, ART_ACCEPTANCE, ARCHITECTURE |
 | pony-meadow/docs/AUTUMN_VARIETY_SPEC.md | спека осени — разнообразие и индивидуальность (Хэллоуин) | спека | HOLIDAYS_SPEC, ART_ACCEPTANCE, ARCHITECTURE |
 | pony-meadow/docs/SPRING_SUMMER_VARIETY_SPEC.md | спека весны и лета — разнообразие и индивидуальность (Валентин, День города) | спека | HOLIDAYS_SPEC, AUTUMN_VARIETY_SPEC, ART_ACCEPTANCE, ARCHITECTURE |
+| pony-meadow/docs/HALLOWEEN_COSTUMES_SPEC.md | спека костюмов Хэллоуина (8 образов: общие NPC + по 2 варианта играбельным; art-preview → мир) | спека (H1 — витрина) | COSTUMES_SPEC, HOLIDAYS_SPEC, AUTUMN_VARIETY_SPEC, ART_ACCEPTANCE |
 
 ## Бэклог и техдолг
 | Документ | Что это | Статус | Связанные |

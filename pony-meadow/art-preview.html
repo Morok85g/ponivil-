@@ -7,14 +7,15 @@
 <style>
   html, body { margin:0; height:100%; overflow:hidden; font-family:sans-serif; background:#2b2b2b; color:#eee; }
   #toolbar { padding:8px 12px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; background:#333; border-bottom:1px solid #444; }
-  #toolbar button { padding:6px 10px; border:1px solid #555; background:#3a3a3a; color:#eee; cursor:pointer; border-radius:4px; }
+  #toolbar button { padding:6px 10px; min-height:28px; border:1px solid #555; background:#3a3a3a; color:#eee; cursor:pointer; border-radius:4px; }
   #toolbar button.active { background:#6a9; color:#111; border-color:#6a9; }
+  #toolbar button:focus-visible { outline:2px solid #9fd; outline-offset:2px; }
   #stage { display:block; width:100%; height:calc(100vh - 46px); background:#808080; touch-action:none; }
 </style>
 </head>
 <body>
 <div id="toolbar"></div>
-<canvas id="stage"></canvas>
+<canvas id="stage" role="img" aria-label="Витрина визуала: объекты, снеговики, праздник и костюмы"></canvas>
 
 <script type="module">
 import { WorldRenderer } from './src/render/WorldRenderer.js';
@@ -25,6 +26,7 @@ import { PonyRenderer } from './src/render/PonyRenderer.js';
 import { PONY_BY_ID } from './src/config/ponies.js';
 import { NPC_DEFINITIONS } from './src/config/npcs.js';
 import { drawPonyCostume, drawSpikeCostume, PONY_COSTUME_FIXED } from './src/render/PonyCostumes.js';
+import { drawHalloweenCostume, drawSpikeHalloweenCostume, HALLOWEEN_SHOWCASE, halloweenCostumeWingRecolor } from './src/render/HalloweenCostumes.js';
 
 // Polyfills / safety for mobile browsers (older WebView).
 if (typeof CanvasRenderingContext2D !== 'undefined') {
@@ -78,6 +80,21 @@ const TIMES = [
 
 const wr = new WorldRenderer(null);
 const ponyRenderer = new PonyRenderer(null);
+// Хук перекраски родных крыльев для вампирских костюмов Хэллоуина (этап H1: только витрина).
+const _origHwDrawWing = ponyRenderer._drawWing.bind(ponyRenderer);
+ponyRenderer._drawWing = function (ctx, pony, isFar) {
+  const wc = pony && pony._hwWingColors;
+  if (!wc) return _origHwDrawWing(ctx, pony, isFar);
+  const saved = pony.colors;
+  pony.colors = Object.assign({}, saved, {
+    coat: isFar ? (wc.wingFar || wc.wing) : (wc.wing || saved.coat),
+    coatFar: wc.wingFar || wc.wing || saved.coatFar,
+    coatOutline: wc.wingOutline || saved.coatOutline,
+    wingInnerShade: wc.wingInnerShade || saved.wingInnerShade,
+  });
+  try { return _origHwDrawWing(ctx, pony, isFar); }
+  finally { pony.colors = saved; }
+};
 const npcById = Object.fromEntries(NPC_DEFINITIONS.map((d) => [d.id, d]));
 
 let current = 1;
@@ -86,6 +103,9 @@ let timeIdx = 0;
 let night = 0;
 let holiday = false;
 let costumesOnly = false;
+let halloweenOnly = false;
+let halloweenPage = 0;
+let halloweenBg = 'neutral';
 
 let scale = 1;
 let baseScale = 1;
@@ -192,9 +212,56 @@ const COSTUME_ROWS_SPEC = [
   { title: 'ИНДИВИДУАЛЬНЫЕ · 2/2 · Rarity, Applejack, Cadence, Spike', items: individualItems(['rarity', 'applejack', 'cadance', 'spike']) },
 ];
 
-let costumeLayout = null;
+// ===== Секция «ХЭЛЛОУИН» — прототип (docs/HALLOWEEN_COSTUMES_SPEC.md, этап H1) =====
+// Костюмы показываются ВСЕГДА в этом режиме; в игре их подключит PonyRenderer на этапе H2.
+const HALLOWEEN_ROW_H = 410;
+const HALLOWEEN_NAMES = {
+  twilight: 'Twilight', pinkie: 'Pinkie', rainbow: 'Rainbow', fluttershy: 'Fluttershy',
+  rarity: 'Rarity', applejack: 'Applejack', cadance: 'Cadence', spike: 'Spike',
+  apple_bloom: 'Эппл Блум', sweetie_belle: 'Свитти Белль', trixie: 'Трикси',
+  big_mac: 'Большой Мак', cheese_sandwich: 'Чизз Сэндвич', shining_armor: 'Шайнинг Армор',
+};
+const HW_NPC_SAMPLES = {
+  zombie: ['big_mac', 'apple_bloom'], vampire: ['shining_armor', 'sweetie_belle'],
+  mummy: ['cheese_sandwich', 'trixie'], witch: ['apple_bloom', 'big_mac'],
+  ghost: ['sweetie_belle', 'cheese_sandwich'], pumpkin: ['trixie', 'shining_armor'],
+  skeleton: ['big_mac', 'sweetie_belle'], cat: ['cheese_sandwich', 'trixie'],
+};
+function halloweenCommonRow(arch) {
+  const pair = HW_NPC_SAMPLES[arch] || ['apple_bloom', 'big_mac'];
+  const vs = HALLOWEEN_SHOWCASE.variants[arch] || [];
+  return {
+    title: 'ХЭЛЛОУИН · ОБЩИЙ · ' + (HALLOWEEN_SHOWCASE.labels[arch] || arch),
+    items: vs.map((m, i) => {
+      const npc = pair[i] || pair[0];
+      return {
+        npc, kind: 'halloween', costume: { set: arch, variant: m.v }, label: HALLOWEEN_NAMES[npc] || npc,
+        sub: 'вар. ' + m.v + ' · ' + m.label + (m.g === 'f' ? ' (ж)' : m.g === 'm' ? ' (м)' : ''),
+      };
+    }),
+  };
+}
+function halloweenIndivRow(id) {
+  const name = HALLOWEEN_NAMES[id] || id;
+  const labels = HALLOWEEN_SHOWCASE.individual[id] || ['', ''];
+  const items = [];
+  for (const v of [1, 2]) {
+    const costume = id === 'spike' ? { set: 'spikeHalloween', variant: v } : { set: 'individual', id, variant: v };
+    items.push({ npc: id, kind: 'halloween', costume, label: name, sub: 'вар. ' + v + ' · ' + labels[v - 1] });
+  }
+  return { title: 'ХЭЛЛОУИН · ' + name.toUpperCase(), items };
+}
+const HALLOWEEN_PAGES = [
+  { name: 'Общие 1/2', rows: ['zombie', 'vampire', 'mummy', 'witch'].map(halloweenCommonRow) },
+  { name: 'Общие 2/2', rows: ['ghost', 'pumpkin', 'skeleton', 'cat'].map(halloweenCommonRow) },
+  { name: 'Игровые 1/2', rows: ['twilight', 'pinkie', 'rainbow', 'fluttershy'].map(halloweenIndivRow) },
+  { name: 'Игровые 2/2', rows: ['rarity', 'applejack', 'cadance', 'spike'].map(halloweenIndivRow) },
+];
 
-function makePonyMock(def, costume) {
+let costumeLayout = null;
+let halloweenLayout = null;
+
+function makePonyMock(def, costume, halloween = false) {
   const pose = {
     bodyY: 0, bodyTilt: 0, headTilt: 0, headBobX: 0, headBobY: 0, sitBlend: 0, lieBlend: 0,
     fl1: 0.04, fl2: 0.02, fr1: -0.06, fr2: 0.04, bl1: -0.34, bl2: 0.06, br1: -0.24, br2: 0.02,
@@ -210,26 +277,29 @@ function makePonyMock(def, costume) {
     diamondOrbitTimer: 0, cadanceLoveTimer: 0, animSeed: 0.7, gaitPhase: 0, vx: 0, vz: 0, state: 'idle',
     costumeHook: null,
   };
-  if (costume && costume.set !== 'spikeGnome') {
-    mock.costumeHook = (c, layer, p, el) => drawPonyCostume(c, layer, p, el, costume);
+  if (costume && costume.set !== 'spikeGnome' && costume.set !== 'spikeHalloween') {
+    mock.costumeHook = halloween
+      ? (c, layer, p, el) => drawHalloweenCostume(c, layer, p, el, costume)
+      : (c, layer, p, el) => drawPonyCostume(c, layer, p, el, costume);
+  }
+  if (halloween && costume) {
+    const wc = halloweenCostumeWingRecolor(costume);
+    if (wc) mock._hwWingColors = wc;
   }
   return mock;
 }
 
 function drawCostumePony(ctx, item, elapsed) {
-  if (!item._mock) item._mock = makePonyMock(item.def, item.costume);
+  if (!item._mock) item._mock = makePonyMock(item.def, item.costume, item.kind === 'halloween');
   ponyRenderer.render(ctx, item._mock, elapsed, null);
   if (item.costume && item.costume.set === 'spikeGnome') drawSpikeCostume(ctx, elapsed, item.costume);
+  if (item.costume && item.costume.set === 'spikeHalloween') drawSpikeHalloweenCostume(ctx, elapsed, item.costume);
 }
 
-function buildCostumeLayout() {
-  const rows = COSTUME_ROWS_SPEC.map((spec) => ({
-    title: spec.title,
-    items: spec.items.map((it) => ({ ...it, def: costumeDef(it.npc), bbox: null, pos: 0 })),
-  }));
+function measureCostumeRows(rows, rowH, gap = COSTUME_GAP) {
   const size = 512;
   const cx = size / 2;
-  const cy = 430;
+  const cy = 440;
   const prevNight = night;
   night = 0;
   setSceneNight(0);
@@ -237,7 +307,7 @@ function buildCostumeLayout() {
     for (const it of row.items) {
       const off = document.createElement('canvas');
       off.width = size; off.height = size;
-      const octx = off.getContext('2d');
+      const octx = off.getContext('2d', { willReadFrequently: true });
       octx.setTransform(1, 0, 0, 1, cx, cy);
       octx.scale(COSTUME_SCALE, COSTUME_SCALE);
       try { drawCostumePony(octx, it, 0.4); } catch (e) { console.error('costume measure error', it.label, e); }
@@ -261,9 +331,9 @@ function buildCostumeLayout() {
     let cursor = 0;
     for (const it of row.items) {
       it.pos = cursor - it.bbox.x0;
-      cursor += (it.bbox.x1 - it.bbox.x0) + COSTUME_GAP;
+      cursor += (it.bbox.x1 - it.bbox.x0) + gap;
     }
-    row.total = cursor - COSTUME_GAP;
+    row.total = cursor - gap;
   }
   for (const row of rows) {
     for (const it of row.items) it.pos -= row.total / 2;
@@ -277,34 +347,53 @@ function buildCostumeLayout() {
       maxX = Math.max(maxX, it.pos + it.bbox.x1);
       top = Math.min(top, y + it.bbox.y0);
     }
-    y += COSTUME_ROW_H;
+    y += rowH;
   });
-  costumeLayout = {
-    rows,
-    x0: minX - 40,
-    x1: maxX + 40,
-    y0: Math.min(top - 70, -262),
-    y1: y - COSTUME_ROW_H + 46,
-  };
   night = prevNight;
   setSceneNight(night);
   wr.setSeason(current);
+  return {
+    rows,
+    x0: minX - 40,
+    x1: maxX + 40,
+    y0: Math.min(top - 86, -262),
+    y1: y - rowH + 46,
+  };
 }
 
-function renderCostumeSection(ctx, elapsed) {
-  const L = costumeLayout;
+function buildCostumeLayout() {
+  const rows = COSTUME_ROWS_SPEC.map((spec) => ({
+    title: spec.title,
+    items: spec.items.map((it) => ({ ...it, def: costumeDef(it.npc), bbox: null, pos: 0 })),
+  }));
+  costumeLayout = measureCostumeRows(rows, COSTUME_ROW_H);
+  layoutHalloween();
+}
+
+function layoutHalloween() {
+  halloweenLayout = HALLOWEEN_PAGES.map((pg) => measureCostumeRows(
+    pg.rows.map((spec) => ({
+      title: spec.title,
+      items: spec.items.map((it) => ({ ...it, def: costumeDef(it.npc), bbox: null, pos: 0 })),
+    })),
+    HALLOWEEN_ROW_H,
+    112
+  ));
+}
+
+function renderCostumeSection(ctx, elapsed, L = costumeLayout, rowH = COSTUME_ROW_H, textCol = '#111', subCol = '#2b2b2b', lineCol = '#555') {
   if (!L) return;
   for (const row of L.rows) {
-    ctx.strokeStyle = '#555';
+    ctx.strokeStyle = lineCol;
     ctx.lineWidth = 2 / scale;
     ctx.beginPath();
     ctx.moveTo(L.x0 + 16, row.groundY);
     ctx.lineTo(L.x1 - 16, row.groundY);
     ctx.stroke();
-    ctx.fillStyle = '#111';
+    ctx.fillStyle = textCol;
     ctx.textAlign = 'left';
     ctx.font = Math.min(26, 44 / scale) + 'px sans-serif';
-    ctx.fillText(row.title, L.x0 + 16, row.groundY - 238);
+    ctx.fillText(row.title, L.x0 + 16, row.groundY - (rowH - 22));
   }
   for (const row of L.rows) {
     for (const it of row.items) {
@@ -324,14 +413,49 @@ function renderCostumeSection(ctx, elapsed) {
   ctx.textAlign = 'center';
   for (const row of L.rows) {
     for (const it of row.items) {
-      ctx.fillStyle = '#111';
+      ctx.fillStyle = textCol;
       ctx.font = 'bold ' + font1 + 'px sans-serif';
-      ctx.fillText(it.label, it.pos, row.groundY - 220);
-      ctx.fillStyle = '#2b2b2b';
+      ctx.fillText(it.label, it.pos, row.groundY - (rowH - 40));
+      ctx.fillStyle = subCol;
       ctx.font = font2 + 'px sans-serif';
-      ctx.fillText(it.sub, it.pos, row.groundY - 203);
+      ctx.fillText(it.sub, it.pos, row.groundY - (rowH - 57));
     }
   }
+}
+
+// Детерминированная трава для фона витрины (без Math.random).
+function hwHash(i) {
+  const v = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+  return v - Math.floor(v);
+}
+function drawHalloweenBackdrop(cssW, cssH) {
+  const grass = halloweenBg === 'grass';
+  const nightK = night > 0.6 ? 2 : night > 0.2 ? 1 : 0;
+  const col = grass
+    ? ['#6cbf4a', '#4d8f3a', '#1f3d28'][nightK]
+    : ['#9a9a9a', '#767680', '#2b2f3a'][nightK];
+  ctx.fillStyle = col;
+  ctx.fillRect(0, 0, cssW, cssH);
+  if (!grass) return;
+  // Травинки: лёгкие штрихи по всей площади (постоянны для кадра, дёшево).
+  const n = Math.round((cssW * cssH) / 1500);
+  ctx.lineWidth = 1;
+  for (let i = 0; i < n; i++) {
+    const x = hwHash(i * 1.7 + 3) * cssW;
+    const y = hwHash(i * 3.1 + 11) * cssH;
+    const h = 3 + hwHash(i * 5.3) * 5;
+    ctx.strokeStyle = nightK === 2 ? 'rgba(140,200,150,0.16)' : (i % 3 ? 'rgba(30,90,30,0.22)' : 'rgba(240,255,180,0.22)');
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (hwHash(i * 7.1) - 0.5) * 3, y - h);
+    ctx.stroke();
+  }
+}
+function halloweenTextColors() {
+  const light = night > 0.5;
+  return light
+    ? { text: '#f2f2f2', sub: '#d6d6d6', line: 'rgba(255,255,255,0.45)' }
+    : { text: '#111111', sub: '#1f2a1f', line: 'rgba(20,40,20,0.45)' };
 }
 
 function measureItem(item) {
@@ -540,6 +664,10 @@ function computeLayout() {
 }
 
 function worldBounds() {
+  if (halloweenOnly && halloweenLayout) {
+    const L = halloweenLayout[Math.min(halloweenPage, halloweenLayout.length - 1)];
+    return { x0: L.x0 - MARGIN, x1: L.x1 + MARGIN, y0: L.y0 - MARGIN, y1: L.y1 + MARGIN };
+  }
   if (costumesOnly && costumeLayout) {
     const L = costumeLayout;
     return { x0: L.x0 - MARGIN, x1: L.x1 + MARGIN, y0: L.y0 - MARGIN, y1: L.y1 + MARGIN };
@@ -607,6 +735,18 @@ function render() {
   ctx.fillStyle = '#8a8a8a';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  if (halloweenOnly && halloweenLayout) {
+    drawHalloweenBackdrop(cssW, cssH);
+    const L = halloweenLayout[Math.min(halloweenPage, halloweenLayout.length - 1)];
+    const tc = halloweenTextColors();
+    ctx.save();
+    ctx.translate(cssW / 2 + panX, cssH / 2 + panY);
+    ctx.scale(scale, scale);
+    renderCostumeSection(ctx, Date.now() / 1000, L, HALLOWEEN_ROW_H, tc.text, tc.sub, tc.line);
+    ctx.restore();
+    return;
+  }
 
   if (costumesOnly) {
     ctx.save();
@@ -923,25 +1063,47 @@ function renderToolbar() {
   const btnAll = document.createElement('button');
   btnAll.textContent = 'Все сезоны';
   btnAll.className = allMode ? 'active' : '';
-  btnAll.onclick = () => { allMode = true; costumesOnly = false; fitView(); render(); renderToolbar(); };
+  btnAll.onclick = () => { allMode = true; costumesOnly = false; halloweenOnly = false; fitView(); render(); renderToolbar(); };
   toolbar.appendChild(btnAll);
   SEASONS.forEach(s => {
     const b = document.createElement('button');
     b.textContent = s.name;
-    b.className = (!allMode && !costumesOnly && current === s.idx) ? 'active' : '';
-    b.onclick = () => { allMode = false; costumesOnly = false; current = s.idx; fitView(); render(); renderToolbar(); };
+    b.className = (!allMode && !costumesOnly && !halloweenOnly && current === s.idx) ? 'active' : '';
+    b.onclick = () => { allMode = false; costumesOnly = false; halloweenOnly = false; current = s.idx; fitView(); render(); renderToolbar(); };
     toolbar.appendChild(b);
   });
   const btnHoliday = document.createElement('button');
   btnHoliday.textContent = 'Праздник';
   btnHoliday.className = holiday ? 'active' : '';
+  btnHoliday.setAttribute('aria-pressed', holiday ? 'true' : 'false');
   btnHoliday.onclick = () => { holiday = !holiday; render(); renderToolbar(); };
   toolbar.appendChild(btnHoliday);
   const btnCostumes = document.createElement('button');
   btnCostumes.textContent = 'Костюмы';
   btnCostumes.className = costumesOnly ? 'active' : '';
-  btnCostumes.onclick = () => { costumesOnly = !costumesOnly; if (costumesOnly) allMode = false; fitView(); render(); renderToolbar(); };
+  btnCostumes.setAttribute('aria-pressed', costumesOnly ? 'true' : 'false');
+  btnCostumes.onclick = () => { costumesOnly = !costumesOnly; halloweenOnly = false; if (costumesOnly) allMode = false; fitView(); render(); renderToolbar(); };
   toolbar.appendChild(btnCostumes);
+  const btnHalloween = document.createElement('button');
+  btnHalloween.textContent = 'Хэллоуин';
+  btnHalloween.className = halloweenOnly ? 'active' : '';
+  btnHalloween.setAttribute('aria-pressed', halloweenOnly ? 'true' : 'false');
+  btnHalloween.onclick = () => { halloweenOnly = !halloweenOnly; if (halloweenOnly) { allMode = false; costumesOnly = false; } fitView(); render(); renderToolbar(); };
+  toolbar.appendChild(btnHalloween);
+  if (halloweenOnly) {
+    HALLOWEEN_PAGES.forEach((pg, idx) => {
+      const b = document.createElement('button');
+      b.textContent = pg.name;
+      b.className = halloweenPage === idx ? 'active' : '';
+      b.setAttribute('aria-pressed', halloweenPage === idx ? 'true' : 'false');
+      b.onclick = () => { halloweenPage = idx; fitView(); render(); renderToolbar(); };
+      toolbar.appendChild(b);
+    });
+    const btnBg = document.createElement('button');
+    btnBg.textContent = halloweenBg === 'grass' ? 'Фон: трава' : 'Фон: нейтральный';
+    btnBg.onclick = () => { halloweenBg = halloweenBg === 'grass' ? 'neutral' : 'grass'; render(); renderToolbar(); };
+    toolbar.appendChild(btnBg);
+  }
 
   const zoomOut = document.createElement('button');
   zoomOut.textContent = '-';
