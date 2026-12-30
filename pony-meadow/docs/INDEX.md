@@ -50,6 +50,8 @@
 | pony-meadow/docs/WEATHER_SPEC.md | спека погоды (ясно/пасмурно/осадки) | спека | WEATHER_SEASONS_PLAN, WIND_LEAVES_SPEC, ARCHITECTURE |
 | pony-meadow/docs/HOLIDAYS_SPEC.md | спека праздников по сезонам и сортировки глубины (пони ↔ декор/платформы) | спека | HOLIDAYS_PLAN, ART_ACCEPTANCE, ARCHITECTURE |
 | pony-meadow/docs/COSTUMES_SPEC.md | зимние праздничные костюмы пони (общие NPC + 8 играбельных) | спека (C4 в мире) | HALLOWEEN_COSTUMES_SPEC, HOLIDAYS_SPEC, ART_ACCEPTANCE |
+| pony-meadow/docs/COSTUMES_SPRING_SUMMER_SPEC.md | костюмы весны и лета (общие NPC + 8 играбельных) | спека (подготовка) | COSTUMES_SPEC, HALLOWEEN_COSTUMES_SPEC, HOLIDAYS_SPEC, SPRING_SUMMER_VARIETY_SPEC, ART_ACCEPTANCE |
+| pony-meadow/docs/COSTUME_PICKER_PLAN.md | ручной выбор костюма в игре (H3) | план | COSTUMES_SPEC, COSTUMES_SPRING_SUMMER_SPEC, HALLOWEEN_COSTUMES_SPEC, ART_ACCEPTANCE |
 | pony-meadow/docs/AUTUMN_VARIETY_SPEC.md | спека осени — разнообразие и индивидуальность (Хэллоуин) | спека | HOLIDAYS_SPEC, ART_ACCEPTANCE, ARCHITECTURE |
 | pony-meadow/docs/SPRING_SUMMER_VARIETY_SPEC.md | спека весны и лета — разнообразие и индивидуальность (Валентин, День города) | спека | HOLIDAYS_SPEC, AUTUMN_VARIETY_SPEC, ART_ACCEPTANCE, ARCHITECTURE |
 | pony-meadow/docs/HALLOWEEN_COSTUMES_SPEC.md | спека костюмов Хэллоуина (8 образов: общие NPC + по 2 варианта играбельным; art-preview → мир) | спека (H1 — витрина, H2 — мир, c7456f8) | COSTUMES_SPEC, HOLIDAYS_SPEC, AUTUMN_VARIETY_SPEC, ART_ACCEPTANCE |

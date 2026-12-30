@@ -67,6 +67,13 @@
 - H2 (мир, `c7456f8`): общие NPC 8×2 по gender/holidaySeed, играбельные 8 утверждённых (Twilight 1, Pinkie 1, Rainbow 1, Fluttershy 1, Rarity 2, Applejack 1, Cadence 2, Spike 2); показ `holidayOn && осень && !DressUp`; при смене сезона/выключении снимается; зимние не тронуты. Бандл 2555.6 КБ, 52 модуля (с H2); без H2 — 2492.5 КБ, 51 модуль. check-globals 0, check-emoji 13.
 - Что осталось: ручной выбор костюма в игре, крылья вампиров как отвороты в арт-превью (в мир не переносить без отдельного решения), неутверждённые варианты в `HalloweenCostumes.js` как задел.
 
+## Весна/лето: разнообразие и костюмы
+
+- Весна/лето: разнообразие — спека SPRING_SUMMER_VARIETY_SPEC; костюмы — COSTUMES_SPRING_SUMMER_SPEC; ручной выбор — COSTUME_PICKER_PLAN; реализация на Powerful по этапам.
+- SPRING_SUMMER_VARIETY_SPEC: V1–V5 (весна) и S1–S5 (лето), зоны, глубина, лимиты, критерии приёмки.
+- COSTUMES_SPRING_SUMMER_SPEC: 8 образов на сезон, общие NPC 2–3 варианта по gender/seed, играбельные по 2 варианта, уроки H2 (wingRecolor не передаётся).
+- COSTUME_PICKER_PLAN: H3-1/H3-2/H3-3, UI карточки, состояние, валидация, авто-приоритет.
+
 ## Выполнено (вес/техдолг)
 
 - Сжатие JPEG-фонов профессий: качество 65, ширина 640 px, progressive JPEG, без EXIF; оригиналы в `assets/scene_originals/`; коммит dab8546.
@@ -101,8 +108,7 @@
 - Этап 2b-1 замка (CASTLE_DECOR_2B_PLAN).
 - Распил по REFACTOR_PLAN.
 - Горячие пути рендера.
-- Весна/лето разнообразие (SPRING_SUMMER_VARIETY_SPEC).
-- Костюмы весна/лето.
+- Весна/лето: разнообразие (SPRING_SUMMER_VARIETY_SPEC), костюмы (COSTUMES_SPRING_SUMMER_SPEC), ручной выбор (COSTUME_PICKER_PLAN).
 - Мини-игра Искорки.
 - Погода/сезоны, лужа, море, салюты.
 - Пресеты интерьеров.
