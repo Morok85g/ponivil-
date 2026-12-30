@@ -11402,6 +11402,735 @@ drawAutumnPumpkin(ctx, r * 0.72, -r * 0.52, r * 0.32, '#ff9f33', 0.4);
 ctx.restore();
 drawHolidayBow(ctx, x, y + r * 1.0, Math.max(0.75, r / 9.5), ...AUTUMN_BOW);
 }
+ 
+function drawAutumnMouse(ctx, x, y, r, col = '#c9b6a4') {
+ctx.save();
+ctx.translate(x, y);
+ctx.lineJoin = 'round';
+ctx.lineCap = 'round';
+
+ctx.strokeStyle = '#d99a8a';
+ctx.lineWidth = Math.max(1, r * 0.22);
+ctx.beginPath();
+ctx.moveTo(r * 0.8, r * 0.55);
+ctx.quadraticCurveTo(r * 1.9, r * 0.7, r * 1.7, r * 1.4);
+ctx.stroke();
+
+for (const sx of [-1, 1]) {
+ctx.fillStyle = col;
+ctx.strokeStyle = 'rgba(70, 46, 40, 0.6)';
+ctx.lineWidth = Math.max(0.6, r * 0.1);
+ctx.beginPath();
+ctx.arc(sx * r * 0.62, -r * 0.8, r * 0.56, 0, Math.PI * 2);
+ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#ffb8c8';
+ctx.beginPath();
+ctx.arc(sx * r * 0.62, -r * 0.78, r * 0.3, 0, Math.PI * 2);
+ctx.fill();
+}
+
+ctx.fillStyle = col;
+ctx.strokeStyle = 'rgba(70, 46, 40, 0.6)';
+ctx.lineWidth = Math.max(0.7, r * 0.11);
+ctx.beginPath();
+ctx.ellipse(0, 0, r * 0.92, r * 1.0, 0, 0, Math.PI * 2);
+ctx.fill(); ctx.stroke();
+
+ctx.fillStyle = '#ffc4d2';
+for (const sx of [-1, 1]) {
+ctx.beginPath();
+ctx.ellipse(sx * r * 0.36, r * 0.94, r * 0.26, r * 0.16, 0, 0, Math.PI * 2);
+ctx.fill();
+}
+
+for (const sx of [-1, 1]) {
+ctx.fillStyle = '#3a2a36';
+ctx.beginPath();
+ctx.arc(sx * r * 0.34, -r * 0.12, r * 0.2, 0, Math.PI * 2);
+ctx.fill();
+ctx.fillStyle = '#ffffff';
+ctx.beginPath();
+ctx.arc(sx * r * 0.34 - r * 0.06, -r * 0.18, r * 0.07, 0, Math.PI * 2);
+ctx.fill();
+}
+
+ctx.fillStyle = '#ff8fa8';
+ctx.beginPath();
+ctx.arc(0, r * 0.16, r * 0.13, 0, Math.PI * 2);
+ctx.fill();
+ctx.strokeStyle = 'rgba(70, 46, 40, 0.85)';
+ctx.lineWidth = Math.max(0.7, r * 0.1);
+ctx.beginPath();
+ctx.arc(0, r * 0.2, r * 0.3, 0.15 * Math.PI, 0.85 * Math.PI);
+ctx.stroke();
+
+for (const sx of [-1, 1]) {
+ctx.beginPath();
+ctx.moveTo(sx * r * 0.3, r * 0.22); ctx.lineTo(sx * r * 1.0, r * 0.1);
+ctx.moveTo(sx * r * 0.3, r * 0.3); ctx.lineTo(sx * r * 0.98, r * 0.42);
+ctx.stroke();
+}
+ctx.restore();
+}
+ 
+function drawAutumnSpider(ctx, x, y, r, time = 0, phase = 0) {
+ctx.save();
+ctx.translate(x, y);
+ctx.lineJoin = 'round';
+ctx.lineCap = 'round';
+ctx.strokeStyle = '#3d3358';
+ctx.lineWidth = Math.max(1, r * 0.2);
+const wig = Math.sin(time * 2.2 + phase) * 0.18;
+for (const sx of [-1, 1]) {
+for (let i = 0; i < 4; i++) {
+const a = -0.5 + i * 0.42 + wig * (i % 2 ? 1 : -1);
+ctx.beginPath();
+ctx.moveTo(sx * r * 0.5, 0);
+ctx.quadraticCurveTo(sx * r * (1.2 + 0.1 * i), Math.sin(a) * r * 0.8 - r * 0.2, sx * r * (1.7 + 0.06 * i), Math.sin(a) * r * 1.2 + r * 0.15);
+ctx.stroke();
+}
+}
+ctx.fillStyle = '#5d4f86';
+ctx.strokeStyle = '#3d3358';
+ctx.lineWidth = Math.max(0.8, r * 0.12);
+ctx.beginPath();
+ctx.arc(0, 0, r, 0, Math.PI * 2);
+ctx.fill(); ctx.stroke();
+for (const sx of [-1, 1]) {
+ctx.fillStyle = '#ffffff';
+ctx.beginPath(); ctx.arc(sx * r * 0.34, -r * 0.12, r * 0.3, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#2a2144';
+ctx.beginPath(); ctx.arc(sx * r * 0.36, -r * 0.08, r * 0.15, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#ffffff';
+ctx.beginPath(); ctx.arc(sx * r * 0.36 - r * 0.05, -r * 0.14, r * 0.05, 0, Math.PI * 2); ctx.fill();
+}
+ctx.strokeStyle = '#ffd9a8';
+ctx.lineWidth = Math.max(0.7, r * 0.12);
+ctx.beginPath();
+ctx.arc(0, r * 0.22, r * 0.26, 0.15 * Math.PI, 0.85 * Math.PI);
+ctx.stroke();
+ctx.restore();
+}
+ 
+function drawAutumnBigWeb(ctx, x, y, r, a0, a1, time = 0, spiderK = 0.62, phase = 0) {
+drawAutumnWeb(ctx, x, y, r, a0, a1, 0.68);
+const a = a0 + (a1 - a0) * spiderK;
+const px = x + Math.cos(a) * r * 0.8;
+const py = y + Math.sin(a) * r * 0.8;
+const sw = Math.sin(time * 1.6 + phase) * r * 0.06;
+const drop = r * 0.42;
+ctx.save();
+ctx.strokeStyle = 'rgba(236, 232, 255, 0.85)';
+ctx.lineWidth = Math.max(0.7, r * 0.03);
+ctx.beginPath();
+ctx.moveTo(px, py);
+ctx.quadraticCurveTo(px + sw * 0.4, py + drop * 0.5, px + sw, py + drop);
+ctx.stroke();
+ctx.restore();
+drawAutumnSpider(ctx, px + sw, py + drop + r * 0.12, Math.max(4, r * 0.16), time, phase);
+}
+ 
+function drawAutumnMouseGarland(ctx, x1, y1, x2, y2, sag, n, time, seedPh = 0) {
+const mx = (x1 + x2) * 0.5;
+const my = (y1 + y2) * 0.5 + sag;
+ctx.save();
+ctx.strokeStyle = 'rgba(92, 58, 34, 0.7)';
+ctx.lineWidth = 1.4;
+ctx.beginPath();
+ctx.moveTo(x1, y1);
+ctx.quadraticCurveTo(mx, my, x2, y2);
+ctx.stroke();
+const count = Math.max(1, Math.min(6, n | 0));
+for (let i = 0; i < count; i++) {
+const t = (i + 0.5) / count;
+const u = 1 - t;
+const px = u * u * x1 + 2 * u * t * mx + t * t * x2 + Math.sin(time * 1.4 + seedPh + i * 1.3) * 1.5;
+const py = u * u * y1 + 2 * u * t * my + t * t * y2;
+drawAutumnMouse(ctx, px, py - 4.0, 4.4, i % 2 ? '#d9c3ae' : '#c7b2cf');
+}
+ctx.restore();
+}
+ 
+function drawAutumnGhost(ctx, x, y, r, time = 0, phase = 0) {
+ctx.save();
+const bob = Math.sin(time * 1.6 + phase) * r * 0.09;
+const tilt = Math.sin(time * 1.2 + phase * 1.7) * 0.06;
+ctx.translate(x, y + bob);
+ctx.rotate(tilt);
+ctx.lineJoin = 'round';
+ctx.lineCap = 'round';
+drawAutumnGlow(ctx, 0, -r * 0.1, r * 2.4, 0.16);
+
+ctx.fillStyle = '#f6f5ff';
+ctx.strokeStyle = 'rgba(150, 146, 190, 0.75)';
+ctx.lineWidth = Math.max(1, r * 0.09);
+for (const sx of [-1, 1]) {
+ctx.beginPath();
+ctx.ellipse(sx * r * 1.02, r * 0.18, r * 0.3, r * 0.22, sx * 0.5 + Math.sin(time * 2 + phase) * 0.12, 0, Math.PI * 2);
+ctx.fill(); ctx.stroke();
+}
+
+ctx.fillStyle = '#ffffff';
+ctx.strokeStyle = 'rgba(150, 146, 190, 0.8)';
+ctx.lineWidth = Math.max(1.1, r * 0.1);
+ctx.beginPath();
+ctx.moveTo(-r, r * 0.2);
+ctx.arc(0, 0, r, Math.PI, 0, false);
+ctx.lineTo(r, r * 0.95);
+ctx.quadraticCurveTo(r * 0.8, r * 1.42, r * 0.42, r * 1.0);
+ctx.quadraticCurveTo(r * 0.2, r * 0.72, 0, r * 1.06);
+ctx.quadraticCurveTo(-r * 0.2, r * 1.4, -r * 0.44, r * 1.0);
+ctx.quadraticCurveTo(-r * 0.8, r * 0.72, -r, r * 0.95);
+ctx.closePath();
+ctx.fill(); ctx.stroke();
+
+for (const sx of [-1, 1]) {
+ctx.fillStyle = '#3a3358';
+ctx.beginPath(); ctx.ellipse(sx * r * 0.36, -r * 0.12, r * 0.16, r * 0.22, 0, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#ffffff';
+ctx.beginPath(); ctx.arc(sx * r * 0.36 - r * 0.06, -r * 0.2, r * 0.06, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = 'rgba(255, 150, 170, 0.45)';
+ctx.beginPath(); ctx.ellipse(sx * r * 0.62, r * 0.18, r * 0.16, r * 0.1, 0, 0, Math.PI * 2); ctx.fill();
+}
+ctx.strokeStyle = '#3a3358';
+ctx.lineWidth = Math.max(0.9, r * 0.1);
+ctx.beginPath();
+ctx.arc(0, r * 0.14, r * 0.26, 0.18 * Math.PI, 0.82 * Math.PI);
+ctx.stroke();
+ctx.restore();
+}
+ 
+function autumnRoofTopTrace(ctx, roofType, hw, wallH, roofH) {
+if (roofType === 'thatch') {
+ctx.moveTo(-hw - 18, -wallH + 6);
+ctx.bezierCurveTo(-hw - 6, -wallH - roofH * 0.72, -hw * 0.3, -wallH - roofH, 0, -wallH - roofH * 1.04);
+ctx.bezierCurveTo(hw * 0.3, -wallH - roofH, hw + 6, -wallH - roofH * 0.72, hw + 18, -wallH + 6);
+} else if (roofType === 'dome') {
+ctx.moveTo(-hw - 16, -wallH + 4);
+ctx.quadraticCurveTo(-hw - 14, -wallH - roofH, 0, -wallH - roofH * 1.08);
+ctx.quadraticCurveTo(hw + 14, -wallH - roofH, hw + 16, -wallH + 4);
+} else if (roofType === 'tower') {
+ctx.moveTo(-hw - 14, -wallH + 4);
+ctx.lineTo(0, -wallH - roofH * 1.45);
+ctx.lineTo(hw + 14, -wallH + 4);
+} else {
+ctx.moveTo(-hw - 20, -wallH + 6);
+ctx.lineTo(0, -wallH - roofH);
+ctx.lineTo(hw + 20, -wallH + 6);
+}
+}
+ 
+function drawAutumnGhostOverRoof(ctx, hx, hy, s, house, lx, ly, r, time, phase) {
+const hw = house.w * 0.5;
+const wallH = house.twoStory ? house.h * 1.42 : house.h;
+ctx.save();
+ctx.translate(hx, hy);
+ctx.scale(s, s);
+ctx.beginPath();
+autumnRoofTopTrace(ctx, house.roofType, hw, wallH, house.roofH);
+ctx.lineTo(hw + 80, -wallH - house.roofH * 2.4 - 80);
+ctx.lineTo(-hw - 80, -wallH - house.roofH * 2.4 - 80);
+ctx.closePath();
+ctx.clip();
+drawAutumnGhost(ctx, lx, ly, r, time, phase);
+ctx.restore();
+}
+ 
+function drawAutumnGhostBehindCorner(ctx, wallL, wallR, wallTop, wallBottom, gx, gy, r, time, phase) {
+ctx.save();
+ctx.beginPath();
+ctx.rect(wallL - 400, wallTop - 400, wallR - wallL + 800, wallBottom - wallTop + 400);
+ctx.rect(wallL, wallTop, wallR - wallL, wallBottom - wallTop);
+ctx.clip('evenodd');
+drawAutumnGhost(ctx, gx, gy, r, time, phase);
+ctx.restore();
+}
+ 
+function drawAutumnGhostAtWallCorner(ctx, hx, hy, s, hw, wallH, side, ly, r, time, phase) {
+ctx.save();
+ctx.translate(hx, hy);
+ctx.scale(s, s);
+drawAutumnGhostBehindCorner(ctx, -hw, hw, -wallH, 0, side * (hw + 2), ly, r, time, phase);
+ctx.restore();
+}
+const AUTUMN_BONE = '#f6f1e2';
+const AUTUMN_BONE_SH = '#d8cfb6';
+const AUTUMN_BONE_LINE = 'rgba(92, 78, 56, 0.85)';
+ 
+function autumnBoneLine(ctx, x1, y1, x2, y2, w) {
+ctx.lineCap = 'round';
+ctx.strokeStyle = AUTUMN_BONE_LINE;
+ctx.lineWidth = w + 1.6;
+ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+ctx.strokeStyle = AUTUMN_BONE;
+ctx.lineWidth = w;
+ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+}
+
+
+function drawAutumnSkeleton(ctx, x, y, s, time, opt = {}) {
+const pose = opt.pose || 'stand';
+const sit = pose === 'sit';
+const hat = !!opt.hat;
+const scarf = !!opt.scarf;
+const hold = opt.hold || null;
+const flip = opt.flip || 1;
+const phase = opt.phase || 0;
+ctx.save();
+ctx.translate(x, y);
+ctx.scale(s * flip, s);
+ctx.lineJoin = 'round';
+
+ctx.fillStyle = 'rgba(50, 26, 54, 0.24)';
+ctx.beginPath();
+ctx.ellipse(0, 2, sit ? 27 : 19, 5.2, 0, 0, Math.PI * 2);
+ctx.fill();
+const hipY = sit ? -17 : -31;
+const shoY = sit ? -47 : -61;
+const headY = (sit ? -64 : -78) + Math.sin(time * 1.8 + phase) * 0.6;
+const wave = Math.sin(time * 2.6 + phase) * 0.5;
+if (sit) {
+
+ctx.fillStyle = '#8a5a32'; ctx.strokeStyle = '#553318'; ctx.lineWidth = 2;
+ctx.beginPath(); ctx.roundRect(-26, -14, 52, 15, 5); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#b07a46';
+ctx.beginPath(); ctx.ellipse(-25, -6.5, 5, 7.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+autumnBoneLine(ctx, -3, -15, 15, -9, 4.2);
+autumnBoneLine(ctx, 15, -9, 21, -1, 3.6);
+autumnBoneLine(ctx, 4, -15, 26, -12, 4.2);
+autumnBoneLine(ctx, 26, -12, 33, -4, 3.6);
+ctx.fillStyle = AUTUMN_BONE; ctx.strokeStyle = AUTUMN_BONE_LINE; ctx.lineWidth = 1.4;
+ctx.beginPath(); ctx.ellipse(23, -1, 5.2, 2.6, -0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.beginPath(); ctx.ellipse(35, -4, 5.2, 2.6, -0.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+} else {
+autumnBoneLine(ctx, -5, hipY, -8, -5, 4.4);
+autumnBoneLine(ctx, -8, -5, -8, -2, 3.8);
+autumnBoneLine(ctx, 5, hipY, 8, -5, 4.4);
+autumnBoneLine(ctx, 8, -5, 8, -2, 3.8);
+ctx.fillStyle = AUTUMN_BONE; ctx.strokeStyle = AUTUMN_BONE_LINE; ctx.lineWidth = 1.4;
+ctx.beginPath(); ctx.ellipse(-11, -2, 6, 2.8, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.beginPath(); ctx.ellipse(11, -2, 6, 2.8, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+}
+
+autumnBoneLine(ctx, 0, hipY, 0, shoY + 8, 4.6);
+ctx.fillStyle = AUTUMN_BONE; ctx.strokeStyle = AUTUMN_BONE_LINE; ctx.lineWidth = 1.6;
+ctx.beginPath(); ctx.roundRect(-10, hipY - 4, 20, 9, 4); ctx.fill(); ctx.stroke();
+const ribY = (shoY + 8 + hipY - 4) * 0.5;
+ctx.beginPath(); ctx.ellipse(0, ribY, 12.5, 12.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.strokeStyle = AUTUMN_BONE_SH; ctx.lineWidth = 1.8;
+for (const ry of [-5, 0, 5]) {
+ctx.beginPath(); ctx.moveTo(-8, ribY + ry); ctx.lineTo(8, ribY + ry); ctx.stroke();
+}
+
+const armL = shoY + (sit ? 14 : 16);
+autumnBoneLine(ctx, -11, shoY + 2, -19, armL, 4.0);
+autumnBoneLine(ctx, -19, armL, -21, shoY + (sit ? 24 : 28), 3.6);
+if (pose === 'wave' && !sit) {
+autumnBoneLine(ctx, 11, shoY + 2, 21, shoY - 6, 4.0);
+autumnBoneLine(ctx, 21, shoY - 6, 25 + wave * 3, shoY - 22, 3.6);
+ctx.fillStyle = AUTUMN_BONE; ctx.strokeStyle = AUTUMN_BONE_LINE; ctx.lineWidth = 1.4;
+ctx.beginPath(); ctx.arc(26 + wave * 3.4, shoY - 25, 3.8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+} else {
+autumnBoneLine(ctx, 11, shoY + 2, 19, shoY + (sit ? 12 : 15), 4.0);
+autumnBoneLine(ctx, 19, shoY + (sit ? 12 : 15), 21, shoY + (sit ? 22 : 26), 3.6);
+}
+
+ctx.fillStyle = AUTUMN_BONE; ctx.strokeStyle = AUTUMN_BONE_LINE; ctx.lineWidth = 1.8;
+ctx.beginPath(); ctx.ellipse(0, headY, 11.5, 10.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.beginPath(); ctx.roundRect(-6, headY + 6, 12, 6, 3); ctx.fill(); ctx.stroke();
+for (const sx of [-1, 1]) {
+ctx.fillStyle = '#3a2f44';
+ctx.beginPath(); ctx.arc(sx * 4.2, headY - 1.5, 2.8, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#ffffff';
+ctx.beginPath(); ctx.arc(sx * 4.2 - 0.9, headY - 2.4, 0.9, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = 'rgba(255, 140, 150, 0.35)';
+ctx.beginPath(); ctx.ellipse(sx * 7.8, headY + 2.5, 2.4, 1.5, 0, 0, Math.PI * 2); ctx.fill();
+}
+ctx.strokeStyle = '#3a2f44'; ctx.lineWidth = 1.5;
+ctx.beginPath(); ctx.arc(0, headY + 3.4, 4.2, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+for (const txx of [-2, 0, 2]) {
+ctx.beginPath(); ctx.moveTo(txx, headY + 6); ctx.lineTo(txx, headY + 8.4); ctx.stroke();
+}
+
+if (scarf) {
+ctx.fillStyle = '#e2583f'; ctx.strokeStyle = '#8f3324'; ctx.lineWidth = 1.4;
+ctx.beginPath(); ctx.roundRect(-10, shoY - 4, 20, 6.5, 3); ctx.fill(); ctx.stroke();
+ctx.beginPath(); ctx.roundRect(4, shoY, 6.5, 13, 3); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#ffd23f';
+ctx.fillRect(4, shoY + 9, 6.5, 2.4);
+}
+
+if (hat) {
+const hy0 = headY - 7;
+ctx.fillStyle = '#6f4bab'; ctx.strokeStyle = '#3f2a66'; ctx.lineWidth = 1.6;
+ctx.beginPath(); ctx.moveTo(-10, hy0); ctx.lineTo(2, hy0 - 20); ctx.lineTo(10, hy0); ctx.closePath(); ctx.fill(); ctx.stroke();
+ctx.beginPath(); ctx.ellipse(0, hy0, 13.5, 3.6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#ffd23f';
+ctx.beginPath(); ctx.roundRect(-10.5, hy0 - 2.5, 21, 3.2, 1.5); ctx.fill();
+ctx.fillStyle = '#ff7eb8'; ctx.strokeStyle = '#a2366a'; ctx.lineWidth = 1.1;
+ctx.beginPath(); ctx.ellipse(11.5, hy0 - 3, 4.6, 3.2, -0.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.beginPath(); ctx.ellipse(16.5, hy0 - 4.5, 4.2, 3.0, 0.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#ffd23f';
+ctx.beginPath(); ctx.arc(14, hy0 - 3.8, 1.6, 0, Math.PI * 2); ctx.fill();
+}
+
+const hx = -21, hy = shoY + (sit ? 24 : 28);
+if (hold === 'pumpkin') {
+drawAutumnPumpkin(ctx, hx - 4, hy + 2, 6.4, '#ff9f33', 0.45);
+} else if (hold === 'flower') {
+ctx.strokeStyle = '#4e9a3a'; ctx.lineWidth = 1.8;
+ctx.beginPath(); ctx.moveTo(hx, hy); ctx.quadraticCurveTo(hx - 3, hy - 9, hx - 2, hy - 17); ctx.stroke();
+ctx.fillStyle = '#ff7eb8';
+for (let i = 0; i < 5; i++) {
+const a = (i * Math.PI * 2) / 5 - Math.PI / 2;
+ctx.beginPath(); ctx.arc(hx - 2 + Math.cos(a) * 3.6, hy - 20 + Math.sin(a) * 3.6, 2.7, 0, Math.PI * 2); ctx.fill();
+}
+ctx.fillStyle = '#ffe066';
+ctx.beginPath(); ctx.arc(hx - 2, hy - 20, 2.4, 0, Math.PI * 2); ctx.fill();
+}
+ctx.restore();
+}
+const AUTUMN_ZOMBIE_SKIN = '#9bd68f';
+const AUTUMN_ZOMBIE_LINE = 'rgba(48, 86, 52, 0.85)';
+
+
+function drawAutumnZombie(ctx, x, y, s, time, opt = {}) {
+const sit = !!opt.sit;
+const hold = opt.hold || null;
+const shirt = opt.shirt || '#8a6fc9';
+const phase = opt.phase || 0;
+ctx.save();
+ctx.translate(x, y);
+ctx.scale(s, s);
+ctx.lineJoin = 'round';
+ctx.lineCap = 'round';
+ctx.fillStyle = 'rgba(50, 26, 54, 0.24)';
+ctx.beginPath(); ctx.ellipse(0, 2, 22, 5.2, 0, 0, Math.PI * 2); ctx.fill();
+const sway = Math.sin(time * 1.5 + phase) * 0.8;
+const bodyY = sit ? -30 : -50;
+
+if (sit) {
+ctx.fillStyle = '#4f4a86';
+ctx.beginPath(); ctx.roundRect(-11, -9, 22, 8, 4); ctx.fill();
+ctx.fillStyle = AUTUMN_ZOMBIE_SKIN; ctx.strokeStyle = AUTUMN_ZOMBIE_LINE; ctx.lineWidth = 1.6;
+for (const sx of [-1, 1]) {
+ctx.beginPath(); ctx.ellipse(sx * 10, -3.5, 8.5, 4.0, sx * 0.1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+}
+} else {
+ctx.fillStyle = '#4f4a86'; ctx.strokeStyle = 'rgba(38, 32, 70, 0.85)'; ctx.lineWidth = 1.6;
+ctx.beginPath(); ctx.roundRect(-11, -26, 10, 24, 3); ctx.fill(); ctx.stroke();
+ctx.beginPath(); ctx.roundRect(1, -26, 10, 24, 3); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#3c3558';
+ctx.beginPath(); ctx.ellipse(-7, -2, 8, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+ctx.beginPath(); ctx.ellipse(7, -2, 8, 3.6, 0, 0, Math.PI * 2); ctx.fill();
+}
+
+ctx.fillStyle = shirt; ctx.strokeStyle = 'rgba(50, 36, 80, 0.8)'; ctx.lineWidth = 1.8;
+ctx.beginPath(); ctx.roundRect(-13, bodyY, 26, sit ? 24 : 27, 7); ctx.fill(); ctx.stroke();
+ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+ctx.beginPath(); ctx.roundRect(2, bodyY + 8, 7, 7, 1.5); ctx.fill();
+ctx.strokeStyle = 'rgba(50, 36, 80, 0.55)'; ctx.lineWidth = 1;
+ctx.beginPath(); ctx.moveTo(2, bodyY + 8); ctx.lineTo(9, bodyY + 15); ctx.moveTo(9, bodyY + 8); ctx.lineTo(2, bodyY + 15); ctx.stroke();
+
+const armY = bodyY + 6;
+for (const sx of [-1, 1]) {
+const tx = sx * 19;
+const ty = armY + (sx > 0 && hold ? 4 : 10) + (sx < 0 ? 1 : -1) * sway * 0.6;
+ctx.strokeStyle = AUTUMN_ZOMBIE_LINE; ctx.lineWidth = 8.5;
+ctx.beginPath(); ctx.moveTo(sx * 11, armY); ctx.lineTo(tx, ty); ctx.stroke();
+ctx.strokeStyle = AUTUMN_ZOMBIE_SKIN; ctx.lineWidth = 6;
+ctx.beginPath(); ctx.moveTo(sx * 11, armY); ctx.lineTo(tx, ty); ctx.stroke();
+}
+
+const headY = bodyY - 12;
+ctx.fillStyle = AUTUMN_ZOMBIE_SKIN; ctx.strokeStyle = AUTUMN_ZOMBIE_LINE; ctx.lineWidth = 1.9;
+ctx.beginPath(); ctx.arc(0, headY, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+ctx.fillStyle = '#6f9a2a';
+ctx.beginPath(); ctx.ellipse(3, headY - 14.5, 5.5, 2.6, -0.5, 0, Math.PI * 2); ctx.fill();
+ctx.strokeStyle = '#4e7020'; ctx.lineWidth = 1.2;
+ctx.beginPath(); ctx.moveTo(-1, headY - 12); ctx.quadraticCurveTo(2, headY - 17, 6, headY - 15); ctx.stroke();
+
+for (const sx of [-1, 1]) {
+ctx.fillStyle = '#ffffff';
+ctx.beginPath(); ctx.ellipse(sx * 4.8, headY - 2.4, 3.6, 4.2, 0, 0, Math.PI * 2); ctx.fill();
+ctx.strokeStyle = AUTUMN_ZOMBIE_LINE; ctx.lineWidth = 1.2; ctx.stroke();
+ctx.fillStyle = '#2f3d40';
+ctx.beginPath(); ctx.arc(sx * 4.8 + 0.5, headY - 1.8, 1.9, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#ffffff';
+ctx.beginPath(); ctx.arc(sx * 4.8 - 0.3, headY - 3.0, 0.8, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = 'rgba(255, 150, 160, 0.4)';
+ctx.beginPath(); ctx.ellipse(sx * 8.6, headY + 3.4, 2.8, 1.7, 0, 0, Math.PI * 2); ctx.fill();
+}
+
+ctx.strokeStyle = '#2f4a34'; ctx.lineWidth = 1.6;
+ctx.beginPath(); ctx.arc(0, headY + 3.2, 4.6, 0.12 * Math.PI, 0.88 * Math.PI); ctx.stroke();
+ctx.save();
+ctx.translate(-5, headY - 9.5); ctx.rotate(-0.25);
+ctx.fillStyle = '#ffe6a8'; ctx.strokeStyle = 'rgba(140, 110, 50, 0.7)'; ctx.lineWidth = 1;
+ctx.beginPath(); ctx.roundRect(-4.5, -1.8, 9, 3.6, 1.4); ctx.fill(); ctx.stroke();
+ctx.restore();
+
+if (hold === 'pumpkin') {
+drawAutumnPumpkin(ctx, 22, armY + 11, 7.2, '#ff9f33', 0.45);
+} else if (hold === 'flower') {
+ctx.strokeStyle = '#4e9a3a'; ctx.lineWidth = 1.8;
+ctx.beginPath(); ctx.moveTo(20, armY + 4); ctx.quadraticCurveTo(24, armY - 6, 22, armY - 14); ctx.stroke();
+ctx.fillStyle = '#ff7eb8';
+for (let i = 0; i < 5; i++) {
+const a = (i * Math.PI * 2) / 5 - Math.PI / 2;
+ctx.beginPath(); ctx.arc(22 + Math.cos(a) * 3.8, armY - 17.5 + Math.sin(a) * 3.8, 2.8, 0, Math.PI * 2); ctx.fill();
+}
+ctx.fillStyle = '#ffe066';
+ctx.beginPath(); ctx.arc(22, armY - 17.5, 2.5, 0, Math.PI * 2); ctx.fill();
+}
+ctx.restore();
+}
+ 
+function drawAutumnScarecrow(ctx, x, y, s, time, phase = 0) {
+ctx.save();
+ctx.translate(x, y);
+ctx.scale(s, s);
+ctx.lineJoin = 'round';
+ctx.lineCap = 'round';
+const sway = Math.sin(time * 1.3 + phase) * 1.2;
+ctx.fillStyle = 'rgba(50, 26, 54, 0.24)';
+ctx.beginPath(); ctx.ellipse(0, 2, 24, 5.5, 0, 0, Math.PI * 2); ctx.fill();
+
+ctx.strokeStyle = '#6b4423'; ctx.lineWidth = 5;
+ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -74); ctx.stroke();
+ctx.lineWidth = 4.4;
+ctx.beginPath(); ctx.moveTo(-27, -54); ctx.lineTo(27, -54); ctx.stroke();
+
+ctx.strokeStyle = '#e2b34c'; ctx.lineWidth = 1.6;
+for (const sx of [-1, 1]) {
+for (let i = -2; i <= 2; i++) {
+ctx.beginPath();
+ctx.moveTo(sx * 26, -54);
+ctx.lineTo(sx * (37 + Math.abs(i) * 0.5), -54 + i * 3.4 + Math.sin(time * 1.7 + i + sx) * 0.8);
+ctx.stroke();
+}
+}
+
+ctx.fillStyle = '#e2703a'; ctx.strokeStyle = '#8f3f1c'; ctx.lineWidth = 2;
+ctx.beginPath();
+ctx.moveTo(-15, -58); ctx.lineTo(15, -58); ctx.lineTo(20, -26 + sway * 0.3); ctx.lineTo(-20, -26 + sway * 0.3); ctx.closePath();
+ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#4d8fc4';
+ctx.beginPath(); ctx.roundRect(-11, -48, 9, 9, 1.5); ctx.fill();
+ctx.fillStyle = '#f2d16a';
+ctx.beginPath(); ctx.roundRect(4, -40, 8, 8, 1.5); ctx.fill();
+ctx.strokeStyle = 'rgba(70, 40, 20, 0.5)'; ctx.lineWidth = 1;
+ctx.beginPath(); ctx.moveTo(-2, -32); ctx.lineTo(-2, -26); ctx.moveTo(2, -32); ctx.lineTo(2, -26); ctx.stroke();
+
+const headY = -70;
+ctx.fillStyle = '#f4dca8'; ctx.strokeStyle = '#9a7538'; ctx.lineWidth = 2;
+ctx.beginPath(); ctx.ellipse(0, headY, 11.5, 11, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+for (const sx of [-1, 1]) {
+ctx.fillStyle = '#3a2a24';
+ctx.beginPath(); ctx.arc(sx * 4.2, headY - 1.5, 2.0, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#ffffff';
+ctx.beginPath(); ctx.arc(sx * 4.2 - 0.6, headY - 2.2, 0.65, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = 'rgba(255, 140, 140, 0.35)';
+ctx.beginPath(); ctx.ellipse(sx * 7.6, headY + 2.6, 2.4, 1.5, 0, 0, Math.PI * 2); ctx.fill();
+}
+ctx.strokeStyle = '#5a3a24'; ctx.lineWidth = 1.6;
+ctx.beginPath(); ctx.arc(0, headY + 2.6, 4.6, 0.12 * Math.PI, 0.88 * Math.PI); ctx.stroke();
+for (const txx of [-2.4, 0, 2.4]) {
+ctx.beginPath(); ctx.moveTo(txx, headY + 6.8); ctx.lineTo(txx, headY + 9.6); ctx.stroke();
+}
+
+ctx.fillStyle = '#e7bd57'; ctx.strokeStyle = '#96701f'; ctx.lineWidth = 1.8;
+ctx.beginPath(); ctx.ellipse(0, headY - 8.4, 19, 4.6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.beginPath(); ctx.moveTo(-10, headY - 9); ctx.quadraticCurveTo(-8, headY - 23, 0, headY - 23); ctx.quadraticCurveTo(8, headY - 23, 10, headY - 9); ctx.closePath(); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#d9552f';
+ctx.beginPath(); ctx.roundRect(-10, headY - 13.5, 20, 3.6, 1.6); ctx.fill();
+ctx.strokeStyle = '#e2b34c'; ctx.lineWidth = 1.5;
+for (const sx of [-1, 1]) {
+ctx.beginPath(); ctx.moveTo(sx * 9, headY - 6); ctx.lineTo(sx * 13, headY - 2.5); ctx.stroke();
+}
+ctx.restore();
+}
+ 
+function drawAutumnHaystack(ctx, x, y, s, time, night) {
+ctx.save();
+ctx.translate(x, y);
+ctx.scale(s, s);
+ctx.lineJoin = 'round';
+ctx.lineCap = 'round';
+ctx.fillStyle = 'rgba(50, 26, 54, 0.26)';
+ctx.beginPath(); ctx.ellipse(0, 3, 42, 10, 0, 0, Math.PI * 2); ctx.fill();
+
+ctx.fillStyle = '#e2b34c'; ctx.strokeStyle = '#a8772a'; ctx.lineWidth = 2.4;
+ctx.beginPath();
+ctx.moveTo(-36, -4);
+ctx.bezierCurveTo(-34, -44, -20, -68, 0, -70);
+ctx.bezierCurveTo(20, -68, 34, -44, 36, -4);
+ctx.quadraticCurveTo(0, 6, -36, -4);
+ctx.closePath(); ctx.fill(); ctx.stroke();
+
+ctx.strokeStyle = 'rgba(255, 232, 150, 0.6)'; ctx.lineWidth = 2;
+for (const [dx, dy] of [[-22, -20], [-10, -34], [4, -42], [16, -28], [24, -14]]) {
+ctx.beginPath(); ctx.moveTo(dx * 0.5, -8); ctx.quadraticCurveTo(dx * 0.8, dy, dx, dy - 8); ctx.stroke();
+}
+ctx.strokeStyle = 'rgba(140, 90, 30, 0.45)'; ctx.lineWidth = 1.6;
+for (const [dx, dy] of [[-26, -12], [-14, -30], [0, -50], [12, -34], [26, -10]]) {
+ctx.beginPath(); ctx.moveTo(dx * 0.6, -6); ctx.quadraticCurveTo(dx * 0.9, dy * 0.7, dx, dy * 0.4); ctx.stroke();
+}
+
+for (const sx of [-1, 1]) {
+ctx.strokeStyle = '#6b4423'; ctx.lineWidth = 2.2;
+ctx.beginPath(); ctx.moveTo(sx * 30, -26); ctx.lineTo(sx * 38, -52); ctx.stroke();
+ctx.strokeStyle = 'rgba(70, 44, 26, 0.8)'; ctx.lineWidth = 1.3;
+ctx.beginPath(); ctx.moveTo(sx * 38, -52); ctx.lineTo(sx * 38, -44); ctx.stroke();
+drawAutumnLantern(ctx, sx * 38, -38, 4.6, time, night, 0, sx < 0 ? 0 : 1, 3.1 + sx, sx < 0 ? '#ff9a3c' : '#ffd23f');
+}
+
+drawAutumnJack(ctx, 0, -34, 6.6, night, time);
+drawAutumnPumpkin(ctx, -22, -2, 9.0, '#ff9f33', 0.45);
+drawAutumnPumpkin(ctx, 20, -1, 7.6, '#f26a12', 0.45);
+drawAutumnPumpkin(ctx, 4, 2, 6.2, '#ffb347', 0.45);
+drawAutumnPumpkin(ctx, -34, 2, 5.4, '#ff8a1f', 0.45);
+ctx.restore();
+}
+ 
+function drawAutumnPumpkinCart(ctx, x, y, s, time, night) {
+ctx.save();
+ctx.translate(x, y);
+ctx.scale(s, s);
+ctx.lineJoin = 'round';
+ctx.lineCap = 'round';
+ctx.fillStyle = 'rgba(50, 26, 54, 0.26)';
+ctx.beginPath(); ctx.ellipse(0, 2, 40, 9, 0, 0, Math.PI * 2); ctx.fill();
+
+ctx.strokeStyle = '#7a4a26'; ctx.lineWidth = 4.2;
+ctx.beginPath(); ctx.moveTo(28, -24); ctx.lineTo(46, -38); ctx.stroke();
+
+for (const sx of [-1, 1]) {
+ctx.fillStyle = '#8a5a32'; ctx.strokeStyle = '#4f2f16'; ctx.lineWidth = 2.2;
+ctx.beginPath(); ctx.arc(sx * 19, -9.5, 10.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#d9a45a';
+ctx.beginPath(); ctx.arc(sx * 19, -9.5, 3.2, 0, Math.PI * 2); ctx.fill();
+ctx.strokeStyle = 'rgba(79, 47, 22, 0.7)'; ctx.lineWidth = 1.6;
+ctx.beginPath();
+ctx.moveTo(sx * 19 - 7, -9.5); ctx.lineTo(sx * 19 + 7, -9.5);
+ctx.moveTo(sx * 19, -16.5); ctx.lineTo(sx * 19, -2.5);
+ctx.stroke();
+}
+
+ctx.fillStyle = '#c98a4a'; ctx.strokeStyle = '#6b4020'; ctx.lineWidth = 2.2;
+ctx.beginPath();
+ctx.moveTo(-33, -27); ctx.lineTo(33, -27); ctx.lineTo(28, -9); ctx.lineTo(-28, -9); ctx.closePath();
+ctx.fill(); ctx.stroke();
+ctx.strokeStyle = 'rgba(107, 64, 32, 0.6)'; ctx.lineWidth = 1.4;
+for (const bx of [-20, -7, 7, 20]) {
+ctx.beginPath(); ctx.moveTo(bx * 0.96, -27); ctx.lineTo(bx * 0.82, -9); ctx.stroke();
+}
+
+drawAutumnPumpkin(ctx, -15, -36, 10.5, '#ff9f33', 0.45);
+drawAutumnPumpkin(ctx, 10, -38, 11.5, '#f27416', 0.45);
+drawAutumnPumpkin(ctx, 26, -30, 7.0, '#ffb347', 0.45);
+drawAutumnJack(ctx, -1, -26, 8.2, night, time);
+
+for (const [ax, ay] of [[-27, -31], [-21, -29], [20, -46]]) {
+ctx.fillStyle = '#e2453f'; ctx.strokeStyle = '#8f2320'; ctx.lineWidth = 1.2;
+ctx.beginPath(); ctx.arc(ax, ay, 3.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#6f9a2a';
+ctx.beginPath(); ctx.ellipse(ax + 2, ay - 3.6, 2.4, 1.1, -0.5, 0, Math.PI * 2); ctx.fill();
+}
+
+drawAutumnMouse(ctx, 22, -24, 4.6, '#c9b6a4');
+ctx.restore();
+}
+ 
+function drawAutumnPumpkinPile(ctx, x, z, list, time, night) {
+for (const it of list) {
+const px = x + it.dx;
+const py = z + it.dz - it.r * 0.86;
+if (it.face) drawAutumnJack(ctx, px, py, it.r, night, time);
+else drawAutumnPumpkin(ctx, px, py, it.r, it.col || '#ff9f33', 0.45);
+}
+}
+ 
+function drawAutumnWitch(ctx, x, y, s, time) {
+ctx.save();
+ctx.translate(x, y);
+ctx.scale(s, s);
+ctx.lineJoin = 'round';
+ctx.lineCap = 'round';
+const bob = Math.sin(time * 1.6) * 0.7;
+ctx.fillStyle = 'rgba(50, 26, 54, 0.26)';
+ctx.beginPath(); ctx.ellipse(4, 2, 30, 7, 0, 0, Math.PI * 2); ctx.fill();
+
+ctx.strokeStyle = '#7a4a26'; ctx.lineWidth = 3.6;
+ctx.beginPath(); ctx.moveTo(-30, -10); ctx.lineTo(24, -62); ctx.stroke();
+ctx.strokeStyle = '#e2b34c'; ctx.lineWidth = 2.2;
+for (let i = -2; i <= 2; i++) {
+ctx.beginPath(); ctx.moveTo(-30, -10); ctx.lineTo(-42 - Math.abs(i) * 1.2, -2 + i * 4); ctx.stroke();
+}
+ctx.strokeStyle = '#b85c2a'; ctx.lineWidth = 3.6;
+ctx.beginPath(); ctx.moveTo(-26, -13); ctx.lineTo(-32, -9); ctx.stroke();
+
+ctx.fillStyle = '#4a4460'; ctx.strokeStyle = '#2c2740'; ctx.lineWidth = 2;
+ctx.beginPath(); ctx.ellipse(22, -7, 11, 8, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#7ed48a';
+ctx.beginPath(); ctx.ellipse(22, -13.5, 9, 3, 0, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = 'rgba(190, 255, 200, 0.9)';
+for (const [bx, by, br] of [[18, -19, 2.2], [25, -22, 1.6], [21, -25, 1.2]]) {
+ctx.beginPath(); ctx.arc(bx + Math.sin(time * 2 + by) * 0.7, by, br, 0, Math.PI * 2); ctx.fill();
+}
+
+ctx.fillStyle = '#7b4bb5'; ctx.strokeStyle = '#4a2b78'; ctx.lineWidth = 2.2;
+ctx.beginPath();
+ctx.moveTo(-12, -48 + bob); ctx.lineTo(10, -48 + bob); ctx.lineTo(21, 0); ctx.lineTo(-21, 0); ctx.closePath();
+ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#ffb347';
+ctx.beginPath(); ctx.moveTo(-8, -34 + bob); ctx.lineTo(7, -34 + bob); ctx.lineTo(12, -2); ctx.lineTo(-12, -2); ctx.closePath(); ctx.fill();
+ctx.fillStyle = '#f28a3a';
+ctx.beginPath(); ctx.roundRect(-21, -4, 42, 5, 2.5); ctx.fill();
+
+ctx.strokeStyle = '#f6d3b3'; ctx.lineWidth = 5;
+ctx.beginPath(); ctx.moveTo(10, -38 + bob); ctx.lineTo(22, -44 + Math.sin(time * 2.4) * 3); ctx.lineTo(26, -52 + Math.sin(time * 2.4) * 4); ctx.stroke();
+ctx.beginPath(); ctx.moveTo(-10, -38 + bob); ctx.lineTo(-18, -28 + bob); ctx.stroke();
+
+const headY = -60 + bob;
+ctx.fillStyle = '#f6d3b3'; ctx.strokeStyle = '#b07a56'; ctx.lineWidth = 1.8;
+ctx.beginPath(); ctx.arc(0, headY, 11.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+for (const sx of [-1, 1]) {
+ctx.fillStyle = '#e07a3a'; ctx.strokeStyle = '#9c4c1c'; ctx.lineWidth = 1.4;
+ctx.beginPath(); ctx.ellipse(sx * 11.5, headY + 6, 3.6, 8, sx * 0.25, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#ffd23f';
+ctx.beginPath(); ctx.arc(sx * 12.5, headY + 13, 2.2, 0, Math.PI * 2); ctx.fill();
+}
+
+for (const sx of [-1, 1]) {
+ctx.fillStyle = '#3a2a3a';
+ctx.beginPath(); ctx.ellipse(sx * 4.2, headY - 1.2, 1.9, 2.4, 0, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#ffffff';
+ctx.beginPath(); ctx.arc(sx * 4.2 - 0.6, headY - 2.2, 0.7, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = 'rgba(255, 130, 140, 0.4)';
+ctx.beginPath(); ctx.ellipse(sx * 7.6, headY + 3, 2.6, 1.6, 0, 0, Math.PI * 2); ctx.fill();
+}
+ctx.strokeStyle = '#8f4a3a'; ctx.lineWidth = 1.6;
+ctx.beginPath(); ctx.arc(0, headY + 3.2, 4.0, 0.15 * Math.PI, 0.85 * Math.PI); ctx.stroke();
+
+ctx.fillStyle = '#4f327f'; ctx.strokeStyle = '#2c1c4c'; ctx.lineWidth = 2;
+ctx.beginPath(); ctx.moveTo(-10, headY - 8); ctx.quadraticCurveTo(-4, headY - 28, 6, headY - 34); ctx.quadraticCurveTo(6, headY - 20, 10, headY - 8); ctx.closePath(); ctx.fill(); ctx.stroke();
+ctx.beginPath(); ctx.ellipse(0, headY - 8, 18, 4.6, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#ffb347';
+ctx.beginPath(); ctx.roundRect(-10, headY - 12.5, 20, 3.8, 1.8); ctx.fill();
+ctx.fillStyle = '#ffe066';
+ctx.beginPath();
+for (let i = 0; i < 5; i++) {
+const a = (i * Math.PI * 2) / 5 - Math.PI / 2;
+const px = Math.cos(a) * 3.6, py = headY - 15 + Math.sin(a) * 3.6;
+if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+}
+ctx.closePath(); ctx.fill();
+ctx.restore();
+}
 
 
 function drawAutumnArch(ctx, x, y, night, time) {
@@ -11472,6 +12201,12 @@ drawAutumnPumpkin(ctx, 24, 4, 5.6, '#ff8a1f', 0.45);
 drawAutumnPumpkin(ctx, 0, 6, 7, '#ff9f33', 0.45);
 
 drawAutumnBat(ctx, 0, -244, 7.5, '#4b3568', Math.sin(time * 1.9) * 0.6, 0.98);
+
+const spX = Math.sin(time * 1.5) * 3.5;
+ctx.strokeStyle = 'rgba(236, 232, 255, 0.85)';
+ctx.lineWidth = 1.1;
+ctx.beginPath(); ctx.moveTo(0, -150); ctx.quadraticCurveTo(spX * 0.4, -172, spX, -190); ctx.stroke();
+drawAutumnSpider(ctx, spX, -196, 5.2, time, 0.4);
 ctx.restore();
 }
 
@@ -11521,6 +12256,19 @@ drawAutumnBat(ctx, fx, wy - 23, 4.0, '#4b3568', Math.sin(time * 1.5 + fx * 0.09)
 }
 }
 
+const hsel = Math.abs(Math.round((o.x ?? hw * 5) * 0.37 + hw)) % 4;
+const gsx = hsel % 2 === 0 ? -1 : 1;
+drawAutumnPumpkin(ctx, gsx * (hw - 24), 3 - 8.6 * 0.86, 8.6, '#ff9f33', 0.45);
+drawAutumnPumpkin(ctx, gsx * (hw - 8), 4 - 5.6 * 0.86, 5.6, hsel === 1 ? '#f26a12' : '#ffb347', 0.45);
+if (hsel !== 3) {
+
+drawAutumnMouse(ctx, (hsel === 0 ? -1 : 1) * hw * 0.46, -wallH - (o.roofH || 90) * 0.26, 4.2, hsel === 0 ? '#c9b6a4' : '#bca8c9');
+}
+if (o.twoStory) {
+drawAutumnLantern(ctx, -hw * 0.76, -wallH * 0.54, 3.4, time, night, 0, 1, seed, '#ff9a3c');
+drawAutumnLantern(ctx, hw * 0.76, -wallH * 0.54, 3.4, time, night, 0, 2, seed, '#ffd23f');
+}
+
 drawAutumnWreath(ctx, 0, -44, 12, time, night, seed + 0.5);
 ctx.restore();
 }
@@ -11554,6 +12302,8 @@ drawAutumnPumpkin(ctx, -74, -36, 6.5, '#ff9f33', 0.45);
 drawAutumnPumpkin(ctx, 74, -36, 6.5, '#ff8a1f', 0.45);
 drawAutumnBat(ctx, -104, -104, 5.4, '#4b3568', Math.sin(time * 1.6 + 0.4) * 0.5, 0.95);
 drawAutumnBat(ctx, 104, -104, 5.4, '#4b3568', Math.sin(time * 1.6 + 1.9) * 0.5, 0.95);
+
+drawAutumnBigWeb(ctx, -98, -228, 40, -Math.PI * 0.5, 0, time, 0.62, 0.5);
 } else if (kind === 'sugarcube') {
 drawAutumnPumpkinGarland(ctx, -138, -143, 138, -143, 10, 10, time, night, 0.8, 1.45);
 drawAutumnJack(ctx, 0, -128, 7, night, time);
@@ -11616,6 +12366,8 @@ drawAutumnLantern(ctx, 0, -286, 5.4, time, night, 0, 2, 4.0, '#ffd23f');
 drawAutumnLantern(ctx, 80, -236, 5.2, time, night, 0, 3, 4.0, '#ff9a3c');
 drawAutumnPumpkin(ctx, -22, 2, 7, '#ff9f33', 0.45);
 drawAutumnPumpkin(ctx, 22, 3, 6.6, '#ff8a1f', 0.45);
+
+drawAutumnBigWeb(ctx, -132, -128, 44, -Math.PI * 0.5, 0, time, 0.6, 1.7);
 } else if (kind === 'cloudominium') {
 drawAutumnPumpkinGarland(ctx, -120, -131, 120, -131, 5, 9, time, night, 0.8, 1.35);
 drawAutumnWreath(ctx, -112, -40, 11.5, time, night, 1.9);
@@ -11630,6 +12382,44 @@ drawAutumnPumpkin(ctx, 92, -10, 5.6, '#ffb347', 0.45);
 }
 ctx.restore();
 }
+
+const AUTUMN_GHOSTS_ROOF = [
+{ hx: 9935, s: 1.0, w: 162, h: 118, roofH: 98, roofType: 'thatch', twoStory: false, lx: -28, ly: -234, r: 17, phase: 0.3 },
+{ hx: 11215, s: 1.02, w: 174, h: 116, roofH: 96, roofType: 'thatch', twoStory: false, lx: -36, ly: -226, r: 16, phase: 1.7 },
+];
+const AUTUMN_GHOSTS_CORNER = [
+{ hx: 10490, s: 1.05, w: 184, h: 120, twoStory: true, side: 1, ly: -86, r: 16, phase: 2.6 },
+];
+
+const AUTUMN_STANDING = [
+
+{ x: 6820, z: 624, w: 130, draw: (c, t, n) => drawAutumnHaystack(c, 6820, 624, 1.05, t, n) },
+{ x: 6650, z: 634, w: 70, draw: (c, t) => drawAutumnScarecrow(c, 6650, 634, 0.95, t, 0.7) },
+{ x: 6880, z: 638, w: 60, draw: (c, t) => drawAutumnZombie(c, 6880, 638, 1.0, t, { hold: 'flower', shirt: '#6fa8dc', phase: 2.4 }) },
+
+{ x: 5080, z: 574, w: 70, draw: (c, t) => drawAutumnScarecrow(c, 5080, 574, 0.9, t, 2.1) },
+{ x: 5260, z: 572, w: 110, draw: (c, t, n) => drawAutumnPumpkinCart(c, 5260, 572, 1.0, t, n) },
+{ x: 5620, z: 570, w: 60, draw: (c, t) => drawAutumnSkeleton(c, 5620, 570, 0.95, t, { pose: 'wave', scarf: true, hold: 'pumpkin', phase: 3.1 }) },
+
+{ x: 12060, z: 604, w: 60, draw: (c, t) => drawAutumnSkeleton(c, 12060, 604, 1.0, t, { pose: 'wave', hat: true, hold: 'flower', phase: 0.4 }) },
+{ x: 11895, z: 606, w: 70, draw: (c, t) => drawAutumnSkeleton(c, 11895, 606, 1.0, t, { pose: 'sit', scarf: true, hold: 'pumpkin', phase: 1.9 }) },
+{ x: 12320, z: 602, w: 70, draw: (c, t) => drawAutumnZombie(c, 12320, 602, 1.0, t, { sit: true, hold: 'pumpkin', shirt: '#8a6fc9', phase: 0.8 }) },
+{ x: 11540, z: 612, w: 80, draw: (c, t) => drawAutumnWitch(c, 11540, 612, 1.0, t) },
+{ x: 11700, z: 606, w: 70, draw: (c, t, n) => drawAutumnPumpkinPile(c, 11700, 606, [{ dx: 0, dz: 0, r: 17, face: true }, { dx: -24, dz: 4, r: 11, col: '#ff9f33' }, { dx: 20, dz: 5, r: 9.5, face: true }], t, n) },
+{ x: 12140, z: 594, w: 45, draw: (c, t, n) => drawAutumnPumpkinPile(c, 12140, 594, [{ dx: 0, dz: 0, r: 9, face: true }, { dx: -13, dz: 2, r: 6.5, col: '#ffb347' }, { dx: 11, dz: 3, r: 5.5, col: '#ff8a1f' }], t, n) },
+
+{ x: 13160, z: 606, w: 110, draw: (c, t, n) => drawAutumnPumpkinCart(c, 13160, 606, 1.0, t, n) },
+{ x: 12880, z: 606, w: 55, draw: (c, t, n) => drawAutumnPumpkinPile(c, 12880, 606, [{ dx: 0, dz: 0, r: 14, face: true }, { dx: -19, dz: 3, r: 9, col: '#f26a12' }, { dx: 17, dz: 4, r: 7.5, col: '#ffb347' }], t, n) },
+
+{ x: 3110, z: 574, w: 40, draw: (c, t, n) => drawAutumnPumpkinPile(c, 3110, 574, [{ dx: 0, dz: 0, r: 10, face: true }, { dx: -14, dz: 3, r: 7, col: '#ff9f33' }], t, n) },
+{ x: 9555, z: 574, w: 35, draw: (c, t, n) => drawAutumnPumpkinPile(c, 9555, 574, [{ dx: 0, dz: 0, r: 8.5, face: true }, { dx: 13, dz: 2, r: 6, col: '#ffb347' }], t, n) },
+{ x: 13615, z: 578, w: 35, draw: (c, t, n) => drawAutumnPumpkinPile(c, 13615, 578, [{ dx: 0, dz: 0, r: 10, face: true }, { dx: 13, dz: 2, r: 7, col: '#ff9f33' }], t, n) },
+{ x: 15895, z: 574, w: 40, draw: (c, t, n) => drawAutumnPumpkinPile(c, 15895, 574, [{ dx: 0, dz: 0, r: 12, face: true }, { dx: -15, dz: 3, r: 8, col: '#f26a12' }], t, n) },
+
+{ x: 18260, z: 570, w: 70, draw: (c, t) => drawAutumnScarecrow(c, 18260, 570, 0.95, t, 3.4) },
+{ x: 18505, z: 568, w: 60, draw: (c, t) => drawAutumnZombie(c, 18505, 568, 0.98, t, { hold: null, shirt: '#e08a5a', phase: 4.0 }) },
+{ x: 19240, z: 566, w: 60, draw: (c, t) => drawAutumnSkeleton(c, 19240, 566, 1.0, t, { pose: 'stand', hat: true, scarf: true, hold: 'flower', flip: -1, phase: 2.6 }) },
+];
 
 
 function drawHolidayAutumnWorld(ctx, night, elapsed, viewLeft, viewRight, depthItems = null) {
@@ -11658,10 +12448,36 @@ const n = Math.max(5, Math.min(10, Math.round((lx2 - lx1 - 40) / 56)));
 drawAutumnPumpkinGarland(ctx, lx1, 378, lx2, 378, 52, n, elapsed, night, lx1 * 0.013, 1.25);
 }
 
+for (let pi = 0; pi < HOLIDAY_GARLAND_PAIRS.length; pi += 2) {
+const [lx1, lx2] = HOLIDAY_GARLAND_PAIRS[pi];
+if (lx2 + 80 < viewLeft || lx1 - 80 > viewRight) continue;
+drawAutumnMouseGarland(ctx, lx1 + 8, 436, lx2 - 8, 436, 20, 4, elapsed, lx1 * 0.011);
+}
+
 
 if (AUTUMN_ARCH_X + 120 >= viewLeft && AUTUMN_ARCH_X - 120 <= viewRight) {
 if (depthItems) depthItems.push({ z: AUTUMN_ARCH_Y, draw: (c) => drawAutumnArch(c, AUTUMN_ARCH_X, AUTUMN_ARCH_Y, night, elapsed) });
 else drawAutumnArch(ctx, AUTUMN_ARCH_X, AUTUMN_ARCH_Y, night, elapsed);
+}
+
+for (const g of AUTUMN_GHOSTS_ROOF) {
+if (g.hx + 150 < viewLeft || g.hx - 150 > viewRight) continue;
+drawAutumnGhostOverRoof(ctx, g.hx, 534, g.s, g, g.lx, g.ly, g.r, elapsed, g.phase);
+}
+for (const g of AUTUMN_GHOSTS_CORNER) {
+if (g.hx + 150 < viewLeft || g.hx - 150 > viewRight) continue;
+const hw = g.w * 0.5, wallH = g.twoStory ? g.h * 1.42 : g.h;
+drawAutumnGhostAtWallCorner(ctx, g.hx, 534, g.s, hw, wallH, g.side, g.ly, g.r, elapsed, g.phase);
+}
+
+if (12060 + 80 >= viewLeft && 12060 - 80 <= viewRight) {
+drawAutumnGhostBehindCorner(ctx, 12004, 12316, 384, 542, 12000, 462, 16, elapsed, 4.0);
+}
+
+for (const it of AUTUMN_STANDING) {
+if (it.x + it.w + 60 < viewLeft || it.x - it.w - 60 > viewRight) continue;
+if (depthItems) depthItems.push({ z: it.z, draw: (c) => { c.save(); c.lineJoin = 'round'; c.lineCap = 'round'; it.draw(c, elapsed, night); c.restore(); } });
+else it.draw(ctx, elapsed, night);
 }
 ctx.restore();
 }
