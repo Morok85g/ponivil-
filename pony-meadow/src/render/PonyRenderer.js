@@ -2,6 +2,7 @@ import { findSurfaceAltBelow } from '../physics/Physics.js';
 import { renderSpikeSilhouette, renderDiscordSilhouette } from './NPCSilhouetteRenderer.js?v=motion-2';
 import { drawSoftShadow, getSceneNight } from './LightShadow.js?v=shadow-3';
 import { drawPonyCostume, drawSpikeCostume, drawDiscordGnome, resolvePonyCostume } from './PonyCostumes.js';
+import { drawHalloweenCostume, drawSpikeHalloweenCostume, resolveHalloweenCostume } from './HalloweenCostumes.js';
 
 /** Плавный разворот пони: промежуточный масштаб по X из facingBlend (не даём фигуре схлопнуться в 0). */
 function faceScale(pony) {
@@ -62,22 +63,31 @@ export class PonyRenderer {
   constructor(assetManager) {
     this.assets = assetManager;
     this._sootCanvases = new WeakMap();
-    // Праздничные костюмы в мире (задаёт main.js: setHolidayCostumes({ on, seed })).
+    // Праздничные костюмы в мире (задаёт main.js: setHolidayCostumes({ on, seed, mode/season })).
     this._holidayCostumeOn = false;
     this._holidayCostumeSeed = 0;
+    this._holidayCostumeMode = 'winter';
   }
 
-  /** Включить/выключить праздничные костюмы в мировом рендере. seed стабилен на одно включение праздника. */
+  /** Включить/выключить праздничные костюмы в мировом рендере. seed стабилен на одно включение праздника. mode/season: 'halloween' | 'winter'. */
   setHolidayCostumes(opts) {
     this._holidayCostumeOn = !!(opts && opts.on);
     const seed = opts && Number.isFinite(opts.seed) ? opts.seed : 0;
     this._holidayCostumeSeed = seed >>> 0;
+    const m = opts && (opts.mode || opts.season);
+    this._holidayCostumeMode = (m === 'halloween' || m === 'autumn') ? 'halloween' : 'winter';
   }
 
   /** Костюм для пони: приоритет — хук витрины, затем праздничный режим (null — без костюма). */
   _resolveCostume(pony) {
     if (typeof pony.costumeHook === 'function') return null;
     if (!this._holidayCostumeOn) return null;
+    if (this._holidayCostumeMode === 'halloween') {
+      const c = resolveHalloweenCostume(pony, this._holidayCostumeSeed);
+      if (!c) return null;
+      // В мир не передаём wingRecolor — вампиры без перекраски родных крыльев.
+      return { set: c.set, variant: c.variant, id: c.id };
+    }
     return resolvePonyCostume(pony, this._holidayCostumeSeed);
   }
 
@@ -87,8 +97,9 @@ export class PonyRenderer {
       return;
     }
     const costume = this._resolveCostume(pony);
-    if (!costume || costume.set === 'spikeGnome' || costume.set === 'discordGnome') return;
-    drawPonyCostume(ctx, layer, pony, elapsed, costume);
+    if (!costume || costume.set === 'spikeGnome' || costume.set === 'discordGnome' || costume.set === 'spikeHalloween') return;
+    if (this._holidayCostumeMode === 'halloween') drawHalloweenCostume(ctx, layer, pony, elapsed, costume);
+    else drawPonyCostume(ctx, layer, pony, elapsed, costume);
   }
 
   /** Костюм для Спайка/Дискорда (отдельные силуэты): та же внешняя трансформация, что у силуэта. */
@@ -96,7 +107,8 @@ export class PonyRenderer {
     const costume = this._resolveCostume(pony);
     if (!costume) return;
     const isDiscord = costume.set === 'discordGnome';
-    if (costume.set !== 'spikeGnome' && !isDiscord) return;
+    const isSpikeHalloween = costume.set === 'spikeHalloween';
+    if (costume.set !== 'spikeGnome' && !isDiscord && !isSpikeHalloween) return;
     ctx.save();
     ctx.translate(pony.x, pony.y);
     ctx.scale(faceScale(pony) * scale * (pony.squashX || 1), scale * (pony.squashY || 1));
@@ -113,6 +125,7 @@ export class PonyRenderer {
       ctx.translate(0, -64); ctx.rotate(loopRot); ctx.translate(0, 64);
     }
     if (isDiscord) drawDiscordGnome(ctx, elapsed, costume);
+    else if (isSpikeHalloween) drawSpikeHalloweenCostume(ctx, elapsed, costume);
     else drawSpikeCostume(ctx, elapsed, costume);
     ctx.restore();
   }

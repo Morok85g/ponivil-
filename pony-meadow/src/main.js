@@ -1829,11 +1829,15 @@ function bootstrap() {
 
   function onRender(elapsed) {
     if (dressUp.isOpen || beautyGame.opened || bakeryGame.opened || builderGame.opened) return;
-    // Праздничные костюмы: только в мире (улица, интерьеры, замок) при празднике и зиме; в DressUp не рисуются.
-    const holidayWinter = worldRenderer.getSeasonWeights()[3] || 0;
+    // Праздничные костюмы: только в мире (улица, интерьеры, замок) при празднике; осень → Хэллоуин, зима → зимние; в DressUp не рисуются.
+    const sw = worldRenderer.getSeasonWeights();
+    const holidayWinter = sw[3] || 0;
+    const holidayAutumn = sw[2] || 0;
+    const holidaySeasonOn = (holidayWinter > 0.5) ? 'winter' : (holidayAutumn > 0.5) ? 'halloween' : null;
     ponyRenderer.setHolidayCostumes({
-      on: actionsState.holidayOn && holidayWinter > 0.5 && !dressUp.isOpen,
+      on: actionsState.holidayOn && !!holidaySeasonOn && !dressUp.isOpen,
       seed: actionsState.holidaySeed,
+      mode: holidaySeasonOn || 'winter',
     });
     // Полная очистка кадра в identity-трансформации: старые пиксели с прошлого кадра
     // (например, после зума/панорамы) не остаются у нижнего края канваса.
