@@ -21,6 +21,10 @@ import { WorldRenderer } from './src/render/WorldRenderer.js';
 import { drawSnowmanModel, holidayHooks, drawHolidayBigTree, drawValentineArch, drawSummerArch, drawAutumnArch } from './src/render/HolidayDecor.js';
 import { drawPvGnarledTree, drawPvPineTree, drawPvTownHouse } from './src/render/PonyvilleArchitecture.js';
 import { setSceneNight } from './src/render/LightShadow.js';
+import { PonyRenderer } from './src/render/PonyRenderer.js';
+import { PONY_BY_ID } from './src/config/ponies.js';
+import { NPC_DEFINITIONS } from './src/config/npcs.js';
+import { drawPonyCostume, drawSpikeCostume, PONY_COSTUME_FIXED } from './src/render/PonyCostumes.js';
 
 // Polyfills / safety for mobile browsers (older WebView).
 if (typeof CanvasRenderingContext2D !== 'undefined') {
@@ -73,12 +77,15 @@ const TIMES = [
 ];
 
 const wr = new WorldRenderer(null);
+const ponyRenderer = new PonyRenderer(null);
+const npcById = Object.fromEntries(NPC_DEFINITIONS.map((d) => [d.id, d]));
 
 let current = 1;
 let allMode = false;
 let timeIdx = 0;
 let night = 0;
 let holiday = false;
+let costumesOnly = false;
 
 let scale = 1;
 let baseScale = 1;
@@ -143,6 +150,190 @@ let holidayMainPositions = [];
 let holidayMainRowMin = 0;
 let holidayMainRowMax = 0;
 
+// ===== Секция «ЗИМНИЕ КОСТЮМЫ (праздник)» — прототип, отдельный режим витрины =====
+// Костюмы показываются ВСЕГДА в этом режиме (не зависят от сезона/переключателя «Праздник»).
+// В art-preview хук costumeHook ставится только здешним mock-пони; в игре костюмы включает PonyRenderer.setHolidayCostumes из main.js.
+const COSTUME_SCALE = 1.45;
+const COSTUME_GAP = 34;
+const COSTUME_ROW_H = 260;
+const COSTUME_NAMES = {
+  twilight: 'Twilight', pinkie: 'Pinkie', rainbow: 'Rainbow', fluttershy: 'Fluttershy',
+  rarity: 'Rarity', applejack: 'Applejack', cadance: 'Cadence', spike: 'Spike',
+};
+function costumeDef(id) {
+  return PONY_BY_ID[id] || npcById[id];
+}
+function costumeFor(id, variant) {
+  if (id === 'spike') return { set: 'spikeGnome', variant };
+  return { set: 'individual', id, variant };
+}
+function individualItems(ids) {
+  const out = [];
+  for (const id of ids) {
+    const name = COSTUME_NAMES[id] || id;
+    out.push({ npc: id, costume: null, label: name, sub: 'без костюма' });
+    out.push({ npc: id, costume: costumeFor(id, 1), label: name, sub: PONY_COSTUME_FIXED[id] === 1 ? 'вариант 1 · выбран' : 'вариант 1' });
+    out.push({ npc: id, costume: costumeFor(id, 2), label: name, sub: PONY_COSTUME_FIXED[id] === 2 ? 'вариант 2 · выбран' : 'вариант 2' });
+  }
+  return out;
+}
+const COSTUME_ROWS_SPEC = [
+  { title: 'ЗИМНИЕ КОСТЮМЫ (праздник) · ОБЩИЕ · девочка-конфетка', items: [
+    { npc: 'apple_bloom', costume: { set: 'candy', variant: 1 }, label: 'Эппл Блум', sub: 'вариант 1' },
+    { npc: 'sweetie_belle', costume: { set: 'candy', variant: 2 }, label: 'Свитти Белль', sub: 'вариант 2' },
+    { npc: 'trixie', costume: { set: 'candy', variant: 3 }, label: 'Трикси', sub: 'вариант 3' },
+  ] },
+  { title: 'ОБЩИЕ · мальчик-гномик', items: [
+    { npc: 'big_mac', costume: { set: 'gnome', variant: 1 }, label: 'Большой Мак', sub: 'вариант 1' },
+    { npc: 'cheese_sandwich', costume: { set: 'gnome', variant: 2 }, label: 'Чизз Сэндвич', sub: 'вариант 2' },
+    { npc: 'shining_armor', costume: { set: 'gnome', variant: 3 }, label: 'Шайнинг Армор', sub: 'вариант 3' },
+  ] },
+  { title: 'ИНДИВИДУАЛЬНЫЕ · 1/2 · Twilight, Pinkie, Rainbow, Fluttershy', items: individualItems(['twilight', 'pinkie', 'rainbow', 'fluttershy']) },
+  { title: 'ИНДИВИДУАЛЬНЫЕ · 2/2 · Rarity, Applejack, Cadence, Spike', items: individualItems(['rarity', 'applejack', 'cadance', 'spike']) },
+];
+
+let costumeLayout = null;
+
+function makePonyMock(def, costume) {
+  const pose = {
+    bodyY: 0, bodyTilt: 0, headTilt: 0, headBobX: 0, headBobY: 0, sitBlend: 0, lieBlend: 0,
+    fl1: 0.04, fl2: 0.02, fr1: -0.06, fr2: 0.04, bl1: -0.34, bl2: 0.06, br1: -0.24, br2: 0.02,
+    wingAngle: 0, wingFlapScale: 1,
+  };
+  const mock = {
+    id: def.id, name: def.name, def, colors: def.colors, x: 0, y: 0,
+    facing: 1, facingBlend: 1, squashX: 1, squashY: 1, depthScale: 1,
+    pose, tailSway: 0, maneSway: 0, wingSpread: 0, wingPhase: 0, wingRuffle: 0,
+    earTwitch: 0, expression: 'neutral', mouth: 'smile', blinkDuration: 0,
+    lookX: 0.2, lookY: 0, blush: 0.2, magicGlow: 0, isSelected: false, balloon: null,
+    sootAmount: 0, loopTimer: 0, rideTilt: 0, dashTrail: null,
+    diamondOrbitTimer: 0, cadanceLoveTimer: 0, animSeed: 0.7, gaitPhase: 0, vx: 0, vz: 0, state: 'idle',
+    costumeHook: null,
+  };
+  if (costume && costume.set !== 'spikeGnome') {
+    mock.costumeHook = (c, layer, p, el) => drawPonyCostume(c, layer, p, el, costume);
+  }
+  return mock;
+}
+
+function drawCostumePony(ctx, item, elapsed) {
+  if (!item._mock) item._mock = makePonyMock(item.def, item.costume);
+  ponyRenderer.render(ctx, item._mock, elapsed, null);
+  if (item.costume && item.costume.set === 'spikeGnome') drawSpikeCostume(ctx, elapsed, item.costume);
+}
+
+function buildCostumeLayout() {
+  const rows = COSTUME_ROWS_SPEC.map((spec) => ({
+    title: spec.title,
+    items: spec.items.map((it) => ({ ...it, def: costumeDef(it.npc), bbox: null, pos: 0 })),
+  }));
+  const size = 512;
+  const cx = size / 2;
+  const cy = 430;
+  const prevNight = night;
+  night = 0;
+  setSceneNight(0);
+  for (const row of rows) {
+    for (const it of row.items) {
+      const off = document.createElement('canvas');
+      off.width = size; off.height = size;
+      const octx = off.getContext('2d');
+      octx.setTransform(1, 0, 0, 1, cx, cy);
+      octx.scale(COSTUME_SCALE, COSTUME_SCALE);
+      try { drawCostumePony(octx, it, 0.4); } catch (e) { console.error('costume measure error', it.label, e); }
+      const data = octx.getImageData(0, 0, size, size).data;
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+          if (data[(y * size + x) * 4 + 3] > 8) {
+            const wx = (x - cx) / COSTUME_SCALE;
+            const wy = (y - cy) / COSTUME_SCALE;
+            if (wx < minX) minX = wx;
+            if (wx > maxX) maxX = wx;
+            if (wy < minY) minY = wy;
+            if (wy > maxY) maxY = wy;
+          }
+        }
+      }
+      if (!isFinite(minX)) { minX = -70; maxX = 70; minY = -140; maxY = 10; }
+      it.bbox = { x0: minX - 3, x1: maxX + 3, y0: minY - 3, y1: maxY + 3 };
+    }
+    let cursor = 0;
+    for (const it of row.items) {
+      it.pos = cursor - it.bbox.x0;
+      cursor += (it.bbox.x1 - it.bbox.x0) + COSTUME_GAP;
+    }
+    row.total = cursor - COSTUME_GAP;
+  }
+  for (const row of rows) {
+    for (const it of row.items) it.pos -= row.total / 2;
+  }
+  let y = 0;
+  let minX = Infinity, maxX = -Infinity, top = Infinity;
+  rows.forEach((row) => {
+    row.groundY = y;
+    for (const it of row.items) {
+      minX = Math.min(minX, it.pos + it.bbox.x0);
+      maxX = Math.max(maxX, it.pos + it.bbox.x1);
+      top = Math.min(top, y + it.bbox.y0);
+    }
+    y += COSTUME_ROW_H;
+  });
+  costumeLayout = {
+    rows,
+    x0: minX - 40,
+    x1: maxX + 40,
+    y0: Math.min(top - 70, -262),
+    y1: y - COSTUME_ROW_H + 46,
+  };
+  night = prevNight;
+  setSceneNight(night);
+  wr.setSeason(current);
+}
+
+function renderCostumeSection(ctx, elapsed) {
+  const L = costumeLayout;
+  if (!L) return;
+  for (const row of L.rows) {
+    ctx.strokeStyle = '#555';
+    ctx.lineWidth = 2 / scale;
+    ctx.beginPath();
+    ctx.moveTo(L.x0 + 16, row.groundY);
+    ctx.lineTo(L.x1 - 16, row.groundY);
+    ctx.stroke();
+    ctx.fillStyle = '#111';
+    ctx.textAlign = 'left';
+    ctx.font = Math.min(26, 44 / scale) + 'px sans-serif';
+    ctx.fillText(row.title, L.x0 + 16, row.groundY - 238);
+  }
+  for (const row of L.rows) {
+    for (const it of row.items) {
+      ctx.save();
+      ctx.translate(it.pos, row.groundY);
+      ctx.scale(COSTUME_SCALE, COSTUME_SCALE);
+      try { drawCostumePony(ctx, it, elapsed); } catch (e) {
+        console.error('preview costume draw error', it.label, e);
+        ctx.fillStyle = '#ff3b3b';
+        ctx.fillRect(-30, -110, 60, 90);
+      }
+      ctx.restore();
+    }
+  }
+  const font1 = Math.min(20, 34 / scale);
+  const font2 = Math.min(15, 26 / scale);
+  ctx.textAlign = 'center';
+  for (const row of L.rows) {
+    for (const it of row.items) {
+      ctx.fillStyle = '#111';
+      ctx.font = 'bold ' + font1 + 'px sans-serif';
+      ctx.fillText(it.label, it.pos, row.groundY - 220);
+      ctx.fillStyle = '#2b2b2b';
+      ctx.font = font2 + 'px sans-serif';
+      ctx.fillText(it.sub, it.pos, row.groundY - 203);
+    }
+  }
+}
+
 function measureItem(item) {
   const size = 512;
   const cx = size / 2;
@@ -193,6 +384,7 @@ function measureAll() {
   computeLayout();
   measureSnow();
   measureHolidayMain();
+  buildCostumeLayout();
 }
 
 function measureSnow() {
@@ -348,6 +540,10 @@ function computeLayout() {
 }
 
 function worldBounds() {
+  if (costumesOnly && costumeLayout) {
+    const L = costumeLayout;
+    return { x0: L.x0 - MARGIN, x1: L.x1 + MARGIN, y0: L.y0 - MARGIN, y1: L.y1 + MARGIN };
+  }
   let minX = Infinity, maxX = -Infinity;
   items.forEach((it, i) => {
     const bb = itemBBox[it.label];
@@ -411,6 +607,15 @@ function render() {
   ctx.fillStyle = '#8a8a8a';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  if (costumesOnly) {
+    ctx.save();
+    ctx.translate(cssW / 2 + panX, cssH / 2 + panY);
+    ctx.scale(scale, scale);
+    renderCostumeSection(ctx, Date.now() / 1000);
+    ctx.restore();
+    return;
+  }
 
   ctx.save();
   ctx.translate(cssW / 2 + panX, cssH / 2 + panY);
@@ -718,13 +923,13 @@ function renderToolbar() {
   const btnAll = document.createElement('button');
   btnAll.textContent = 'Все сезоны';
   btnAll.className = allMode ? 'active' : '';
-  btnAll.onclick = () => { allMode = true; fitView(); render(); renderToolbar(); };
+  btnAll.onclick = () => { allMode = true; costumesOnly = false; fitView(); render(); renderToolbar(); };
   toolbar.appendChild(btnAll);
   SEASONS.forEach(s => {
     const b = document.createElement('button');
     b.textContent = s.name;
-    b.className = (!allMode && current === s.idx) ? 'active' : '';
-    b.onclick = () => { allMode = false; current = s.idx; fitView(); render(); renderToolbar(); };
+    b.className = (!allMode && !costumesOnly && current === s.idx) ? 'active' : '';
+    b.onclick = () => { allMode = false; costumesOnly = false; current = s.idx; fitView(); render(); renderToolbar(); };
     toolbar.appendChild(b);
   });
   const btnHoliday = document.createElement('button');
@@ -732,6 +937,11 @@ function renderToolbar() {
   btnHoliday.className = holiday ? 'active' : '';
   btnHoliday.onclick = () => { holiday = !holiday; render(); renderToolbar(); };
   toolbar.appendChild(btnHoliday);
+  const btnCostumes = document.createElement('button');
+  btnCostumes.textContent = 'Костюмы';
+  btnCostumes.className = costumesOnly ? 'active' : '';
+  btnCostumes.onclick = () => { costumesOnly = !costumesOnly; if (costumesOnly) allMode = false; fitView(); render(); renderToolbar(); };
+  toolbar.appendChild(btnCostumes);
 
   const zoomOut = document.createElement('button');
   zoomOut.textContent = '-';

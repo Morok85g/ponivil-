@@ -1,6 +1,7 @@
 import { findSurfaceAltBelow } from '../physics/Physics.js';
 import { renderSpikeSilhouette, renderDiscordSilhouette } from './NPCSilhouetteRenderer.js?v=motion-2';
 import { drawSoftShadow, getSceneNight } from './LightShadow.js?v=shadow-3';
+import { drawPonyCostume, drawSpikeCostume, drawDiscordGnome, resolvePonyCostume } from './PonyCostumes.js';
 
 /** Плавный разворот пони: промежуточный масштаб по X из facingBlend (не даём фигуре схлопнуться в 0). */
 function faceScale(pony) {
@@ -61,6 +62,59 @@ export class PonyRenderer {
   constructor(assetManager) {
     this.assets = assetManager;
     this._sootCanvases = new WeakMap();
+    // Праздничные костюмы в мире (задаёт main.js: setHolidayCostumes({ on, seed })).
+    this._holidayCostumeOn = false;
+    this._holidayCostumeSeed = 0;
+  }
+
+  /** Включить/выключить праздничные костюмы в мировом рендере. seed стабилен на одно включение праздника. */
+  setHolidayCostumes(opts) {
+    this._holidayCostumeOn = !!(opts && opts.on);
+    const seed = opts && Number.isFinite(opts.seed) ? opts.seed : 0;
+    this._holidayCostumeSeed = seed >>> 0;
+  }
+
+  /** Костюм для пони: приоритет — хук витрины, затем праздничный режим (null — без костюма). */
+  _resolveCostume(pony) {
+    if (typeof pony.costumeHook === 'function') return null;
+    if (!this._holidayCostumeOn) return null;
+    return resolvePonyCostume(pony, this._holidayCostumeSeed);
+  }
+
+  _applyCostume(ctx, layer, pony, elapsed) {
+    if (typeof pony.costumeHook === 'function') {
+      pony.costumeHook(ctx, layer, pony, elapsed);
+      return;
+    }
+    const costume = this._resolveCostume(pony);
+    if (!costume || costume.set === 'spikeGnome' || costume.set === 'discordGnome') return;
+    drawPonyCostume(ctx, layer, pony, elapsed, costume);
+  }
+
+  /** Костюм для Спайка/Дискорда (отдельные силуэты): та же внешняя трансформация, что у силуэта. */
+  _drawSpecialCostume(ctx, pony, elapsed, scale) {
+    const costume = this._resolveCostume(pony);
+    if (!costume) return;
+    const isDiscord = costume.set === 'discordGnome';
+    if (costume.set !== 'spikeGnome' && !isDiscord) return;
+    ctx.save();
+    ctx.translate(pony.x, pony.y);
+    ctx.scale(faceScale(pony) * scale * (pony.squashX || 1), scale * (pony.squashY || 1));
+    if (isDiscord) {
+      const float = Math.sin(elapsed * 2.1 + (pony.animSeed || 0)) * 1.1;
+      ctx.translate(0, float);
+    }
+    if (pony.rideTilt) {
+      const py = isDiscord ? 0 : -35;
+      ctx.translate(0, py); ctx.rotate(pony.rideTilt * pony.facing); ctx.translate(0, -py);
+    }
+    if (!isDiscord && pony.loopTimer > 0) {
+      const loopRot = ((0.65 - pony.loopTimer) / 0.65) * Math.PI * 2;
+      ctx.translate(0, -64); ctx.rotate(loopRot); ctx.translate(0, 64);
+    }
+    if (isDiscord) drawDiscordGnome(ctx, elapsed, costume);
+    else drawSpikeCostume(ctx, elapsed, costume);
+    ctx.restore();
   }
 
   /** Главная точка отрисовки пони в 2.5D-мире (screenY = z - alt). */
@@ -89,16 +143,24 @@ export class PonyRenderer {
     if (pony.id === 'spike' || pony.id === 'discord') {
       if(pony.diamondOrbitTimer>0)this._drawDiamondOrbit(ctx,pony,elapsed,scale,'back');
       this._drawGroundShadow(ctx, pony, elapsed, scale, platforms);
-      if (pony.id === 'spike') renderSpikeSilhouette(ctx, pony, elapsed, scale);
-      else if (pony.sootAmount > 0.02) {
+      if (pony.id === 'spike') {
+        renderSpikeSilhouette(ctx, pony, elapsed, scale);
+        this._drawSpecialCostume(ctx, pony, elapsed, scale);
+      } else if (pony.sootAmount > 0.02) {
         const cached = this._drawSootCached(ctx, pony, (buffer, padX, padY) => {
           buffer.save();
           buffer.translate(padX - pony.x, padY - pony.y);
           renderDiscordSilhouette(buffer, pony, elapsed, 1);
           buffer.restore();
         }, scale);
-        if (!cached) renderDiscordSilhouette(ctx, pony, elapsed, scale);
-      } else renderDiscordSilhouette(ctx, pony, elapsed, scale);
+        if (!cached) {
+          renderDiscordSilhouette(ctx, pony, elapsed, scale);
+          this._drawSpecialCostume(ctx, pony, elapsed, scale);
+        }
+      } else {
+        renderDiscordSilhouette(ctx, pony, elapsed, scale);
+        this._drawSpecialCostume(ctx, pony, elapsed, scale);
+      }
       if(pony.diamondOrbitTimer>0)this._drawDiamondOrbit(ctx,pony,elapsed,scale,'front');
       if (pony.isSelected && !pony.bubble) this._drawSelectedMarker(ctx, pony, elapsed, scale);
       if (pony.balloon) this._drawBalloon(ctx, pony, elapsed, scale);
@@ -458,6 +520,9 @@ export class PonyRenderer {
     this._drawCutieMark(ctx, pony.id);
     ctx.restore();
 
+    // 3e. Костюм (хук art-preview или праздничный режим мира): корпус/камзол/лиф.
+    this._applyCostume(ctx, 'body', pony, elapsed);
+
     ctx.restore();
 
     // 4. Ближние ноги (бесшовно вливаются в корпус без верхней линии обводки!).
@@ -477,6 +542,15 @@ export class PonyRenderer {
       ctx.rotate(pose.bodyTilt);
       ctx.translate(-3, -7);
       this._drawWing(ctx, pony, false);
+      ctx.restore();
+    }
+
+    // 5b. Костюм: юбка/фантик/баска поверх ближних ног и крыла (крыло остаётся поверх тела).
+    if (typeof pony.costumeHook === 'function' || this._holidayCostumeOn) {
+      ctx.save();
+      ctx.translate(pivotX, pivotY);
+      ctx.rotate(pose.bodyTilt);
+      this._applyCostume(ctx, 'skirt', pony, elapsed);
       ctx.restore();
     }
 
@@ -949,6 +1023,9 @@ export class PonyRenderer {
     // 10. Ковбойская шляпа Эпплджек.
     if (pony.id === 'trixie') this._drawMagicianHat(ctx, pony);
     else if (pony.def.hasHat) this._drawCowboyHat(ctx, pony);
+
+    // 11. Костюм: борода/шляпа/диадема поверх головы (не закрывает лицо, рог и переднюю гриву).
+    this._applyCostume(ctx, 'head', pony, elapsed);
   }
 
   _drawNPCAccents(ctx, pony) {

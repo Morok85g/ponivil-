@@ -146,7 +146,7 @@ function bootstrap() {
   let stars = 0;
 
   // Меню «Действия» (этап 0): состояние живёт только в памяти, без localStorage.
-  const actionsState = { menuOpen: false, rainbow: true, butterflies: true, season: 'summer', holidayOn: false };
+  const actionsState = { menuOpen: false, rainbow: true, butterflies: true, season: 'summer', holidayOn: false, holidaySeed: 0 };
 
   function setActionsMenu(open, silent = false) {
     if (actionsState.menuOpen === open) return;
@@ -1405,6 +1405,8 @@ function bootstrap() {
     } else if (menuAction === 'holiday') {
       // Меню остаётся открытым; флаг живёт в памяти; сейчас декор есть только зимой.
       actionsState.holidayOn = !actionsState.holidayOn;
+      // Новое включение праздника — новый seed: у NPC костюмы «перемешиваются».
+      if (actionsState.holidayOn) actionsState.holidaySeed = (Date.now() ^ Math.floor(Math.random() * 0x40000000)) >>> 0;
       worldRenderer.setHolidayOn(actionsState.holidayOn);
       sound.playTap(actionsState.holidayOn ? 700 : 420);
     } else if (menuAction === 'bubbles') {
@@ -1827,6 +1829,12 @@ function bootstrap() {
 
   function onRender(elapsed) {
     if (dressUp.isOpen || beautyGame.opened || bakeryGame.opened || builderGame.opened) return;
+    // Праздничные костюмы: только в мире (улица, интерьеры, замок) при празднике и зиме; в DressUp не рисуются.
+    const holidayWinter = worldRenderer.getSeasonWeights()[3] || 0;
+    ponyRenderer.setHolidayCostumes({
+      on: actionsState.holidayOn && holidayWinter > 0.5 && !dressUp.isOpen,
+      seed: actionsState.holidaySeed,
+    });
     // Полная очистка кадра в identity-трансформации: старые пиксели с прошлого кадра
     // (например, после зума/панорамы) не остаются у нижнего края канваса.
     viewport.beginFrame(activeLocation === 'outdoor' ? worldRenderer.getPalette().skyBottom : '#7edcf2');
