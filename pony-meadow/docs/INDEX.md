@@ -22,6 +22,7 @@
 | pony-meadow/docs/MUD_PUDDLE_PLAN.md | грязевая лужа + водопад + озерцо | план | ARCHITECTURE, CACHES, BACKLOG |
 | pony-meadow/docs/WEATHER_SEASONS_PLAN.md | погода/сезоны/ветер/меню действий | план (сезоны частично реализованы) | WEATHER_ACTIONS_ROADMAP, TREES_GRASS_SEASONS, CACHES |
 | pony-meadow/docs/WEATHER_ACTIONS_ROADMAP.md | меню действий/погода/сезоны/ветер — дорожная карта | план | WEATHER_SEASONS_PLAN |
+| pony-meadow/docs/WEATHER_STAGE1_PLAN.md | этап 1 погоды (база): данные/состояние, визуал, переключатель, связи, подшаги 1a–1e, проверки, риски; код не реализован (Powerful) | план | WEATHER_SEASONS_PLAN, WEATHER_SPEC, WEATHER_ACTIONS_ROADMAP |
 | pony-meadow/docs/TREES_GRASS_SEASONS.md | деревья/трава/сезоны/ветер — концепция и план | план (частично) | WEATHER_SEASONS_PLAN |
 | pony-meadow/docs/FIREWORKS_ROADMAP.md | салюты: типы, пул, UI, комбинации | план | GAME_VISION, CACHES |
 | pony-meadow/docs/SNOWMAN_PLAN.md | снеговик зимой + мини-игра «нарядить» | план | WEATHER_SEASONS_PLAN, GAME_VISION |
