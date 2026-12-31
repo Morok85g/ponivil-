@@ -12535,6 +12535,324 @@ drawValentineFlower(ctx, 92, -10, 4.6, '#fff0f6', '#ffd23f', 3.4);
 ctx.restore();
 }
 
+ 
+function drawSpringHeartSculpture(ctx, x, y, r, col, time, night, seedPh = 0) {
+const mode = holidayModeOf(seedPh + 0.7);
+const b = holidayBulbPulse(mode, 0, time, seedPh);
+ctx.save();
+ctx.translate(x, y);
+ctx.fillStyle = 'rgba(74, 30, 54, 0.2)';
+ctx.beginPath(); ctx.ellipse(0, 4, r * 0.95, r * 0.28, 0, 0, Math.PI * 2); ctx.fill();
+const pedW = Math.max(18, r * 0.95);
+const pedH = Math.max(20, r * 0.9);
+ctx.fillStyle = '#fff0f5';
+ctx.strokeStyle = '#c9365f';
+ctx.lineWidth = Math.max(1.4, r * 0.07);
+ctx.beginPath(); ctx.roundRect(-pedW * 0.5, -pedH, pedW, pedH, 3); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#ffd23f';
+ctx.fillRect(-pedW * 0.5, -pedH * 0.62, pedW, Math.max(2, r * 0.1));
+const hy = -(pedH + r * 0.85);
+drawValentineGlow(ctx, 0, hy, r * 3.0, Math.min(1, (0.12 + 0.5 * night) * (0.4 + 0.6 * b)));
+drawValentineHeart(ctx, 0, hy, r, col, 'rgba(140, 20, 50, 0.5)', 0.35 + 0.45 * b);
+ctx.restore();
+}
+ 
+function drawSpringFlowerArch(ctx, x, y, s, time, night, seedPh = 0) {
+ctx.save();
+ctx.translate(x, y);
+ctx.lineCap = 'round';
+ctx.fillStyle = 'rgba(74, 30, 54, 0.18)';
+ctx.beginPath(); ctx.ellipse(0, 3, 30 * s, 7 * s, 0, 0, Math.PI * 2); ctx.fill();
+ctx.strokeStyle = '#8a5a3a'; ctx.lineWidth = 5.5 * s;
+ctx.beginPath();
+ctx.moveTo(-24 * s, 0); ctx.lineTo(-24 * s, -58 * s);
+ctx.moveTo(24 * s, 0); ctx.lineTo(24 * s, -58 * s);
+ctx.ellipse(0, -58 * s, 24 * s, 52 * s, 0, Math.PI, Math.PI * 2);
+ctx.stroke();
+ctx.strokeStyle = '#5fae62'; ctx.lineWidth = 3.2 * s;
+ctx.beginPath(); ctx.ellipse(0, -58 * s, 24 * s, 52 * s, 0, Math.PI, Math.PI * 2); ctx.stroke();
+const cols = ['#ff8fb3', '#fff0f6', '#ffd23f', '#e8324f'];
+for (let i = 0; i < 9; i++) {
+const a = Math.PI + ((i + 0.5) / 9) * Math.PI;
+drawValentineFlower(ctx, Math.cos(a) * 24 * s, -58 * s + Math.sin(a) * 52 * s, 4.8 * s,
+cols[i % cols.length], '#ffd23f', i * 0.4 + Math.sin(time * 1.1 + seedPh + i) * 0.08);
+}
+for (const sx of [-24, 24]) {
+drawValentineFlower(ctx, sx * s, -32 * s, 4.2 * s, '#ff9bb8', '#ffd23f', sx + time * 0.2);
+drawValentineFlower(ctx, sx * s, -8 * s, 4.2 * s, '#fff0f6', '#ffd23f', -sx + time * 0.2);
+}
+const hb = 0.85 + 0.15 * Math.sin(time * 1.8 + seedPh);
+drawValentineGlow(ctx, 0, -114 * s, 16 * s, Math.min(1, (0.1 + 0.35 * night) * hb));
+drawValentineHeart(ctx, 0, -114 * s, 6.2 * s, '#e8324f', 'rgba(140, 20, 50, 0.5)', 0.4);
+ctx.restore();
+}
+ 
+function drawSpringBasket(ctx, x, y, s, time, night, seedPh = 0) {
+ctx.save();
+ctx.translate(x, y);
+ctx.lineJoin = 'round';
+ctx.fillStyle = 'rgba(74, 30, 54, 0.17)';
+ctx.beginPath(); ctx.ellipse(0, 2, 15 * s, 4.5 * s, 0, 0, Math.PI * 2); ctx.fill();
+ctx.strokeStyle = '#8a5a2f'; ctx.lineWidth = 2.4 * s;
+ctx.beginPath(); ctx.arc(0, -18 * s, 10 * s, Math.PI, Math.PI * 2); ctx.stroke();
+ctx.fillStyle = '#c98a4a';
+ctx.beginPath();
+ctx.moveTo(-14 * s, -18 * s); ctx.lineTo(14 * s, -18 * s); ctx.lineTo(10 * s, 0); ctx.lineTo(-10 * s, 0);
+ctx.closePath(); ctx.fill(); ctx.stroke();
+ctx.strokeStyle = 'rgba(110, 64, 28, 0.55)'; ctx.lineWidth = 1.1 * s;
+for (const fy of [-13, -8, -3]) {
+ctx.beginPath(); ctx.moveTo(-12 * s + (fy + 18) * 0.16 * s, fy * s); ctx.lineTo(12 * s - (fy + 18) * 0.16 * s, fy * s); ctx.stroke();
+}
+const cols = ['#ff8fb3', '#fff0f6', '#ffd23f', '#e8324f'];
+for (const [fx, flCol] of [[-8, cols[0]], [0, cols[1]], [8, cols[2]], [3, cols[3]]]) {
+drawValentineFlower(ctx, fx * s, (-22 - (fx === 0 ? 5 : 0)) * s, 4.8 * s, flCol, '#ffd23f', fx * 0.2 + Math.sin(time * 1.4 + seedPh + fx) * 0.08);
+}
+const hb = 0.8 + 0.2 * Math.sin(time * 2 + seedPh);
+drawValentineHeart(ctx, -10 * s, -30 * s, 3.4 * s, '#ff4d7a', 'rgba(140, 20, 50, 0.45)', 0.4 + 0.3 * hb, -0.25);
+drawValentineHeart(ctx, 10 * s, -29 * s, 3.2 * s, '#e8324f', 'rgba(140, 20, 50, 0.45)', 0.4 + 0.3 * hb, 0.25);
+ctx.restore();
+}
+ 
+function drawSpringSwing(ctx, x, y, s, time, night, seedPh = 0) {
+ctx.save();
+ctx.translate(x, y);
+ctx.lineCap = 'round';
+ctx.fillStyle = 'rgba(74, 30, 54, 0.2)';
+ctx.beginPath(); ctx.ellipse(0, 3, 38 * s, 8 * s, 0, 0, Math.PI * 2); ctx.fill();
+ctx.strokeStyle = '#9a6a3f'; ctx.lineWidth = 4.2 * s;
+ctx.beginPath();
+ctx.moveTo(-32 * s, 0); ctx.lineTo(-22 * s, -94 * s);
+ctx.moveTo(-10 * s, 0); ctx.lineTo(-20 * s, -94 * s);
+ctx.moveTo(32 * s, 0); ctx.lineTo(22 * s, -94 * s);
+ctx.moveTo(10 * s, 0); ctx.lineTo(20 * s, -94 * s);
+ctx.moveTo(-28 * s, -94 * s); ctx.lineTo(28 * s, -94 * s);
+ctx.stroke();
+ctx.strokeStyle = '#d9a45c'; ctx.lineWidth = 2.6 * s;
+ctx.beginPath(); ctx.moveTo(-13 * s, -90 * s); ctx.lineTo(-13 * s, -42 * s); ctx.moveTo(13 * s, -90 * s); ctx.lineTo(13 * s, -42 * s); ctx.stroke();
+const sway = Math.sin(time * 1.5 + seedPh) * 0.03;
+ctx.save(); ctx.translate(0, -90 * s); ctx.rotate(sway); ctx.translate(0, 90 * s);
+ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#b8862c'; ctx.lineWidth = 2 * s;
+ctx.beginPath(); ctx.roundRect(-18 * s, -44 * s, 36 * s, 6 * s, 3 * s); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#ff8fb3'; ctx.beginPath(); ctx.roundRect(-16 * s, -47 * s, 32 * s, 4 * s, 2 * s); ctx.fill();
+ctx.restore();
+drawValentineHeartGarland(ctx, -25 * s, -92 * s, 25 * s, -92 * s, 8 * s, 5, time, night, seedPh + 0.8, 0.8);
+drawValentineFlower(ctx, -28 * s, -96 * s, 4.4 * s, '#fff0f6', '#ffd23f', 0.4);
+drawValentineFlower(ctx, 28 * s, -96 * s, 4.4 * s, '#ff8fb3', '#ffd23f', 1.1);
+ctx.restore();
+}
+ 
+function drawSpringLoveTree(ctx, x, y, s, time, night, seedPh = 0) {
+ctx.save();
+ctx.translate(x, y);
+ctx.fillStyle = 'rgba(74, 30, 54, 0.18)';
+ctx.beginPath(); ctx.ellipse(0, 3, 28 * s, 7 * s, 0, 0, Math.PI * 2); ctx.fill();
+ctx.rotate(Math.sin(time * 0.9 + seedPh) * 0.012);
+ctx.fillStyle = '#8a5a3a';
+ctx.beginPath(); ctx.moveTo(-5 * s, 0); ctx.lineTo(-4 * s, -42 * s); ctx.lineTo(4 * s, -42 * s); ctx.lineTo(5 * s, 0); ctx.closePath(); ctx.fill();
+ctx.fillStyle = '#63b45f';
+for (const [cx, cy, cr] of [[0, -62, 25], [-18, -52, 17], [18, -52, 17], [-8, -78, 16], [10, -78, 16]]) {
+ctx.beginPath(); ctx.arc(cx * s, cy * s, cr * s, 0, Math.PI * 2); ctx.fill();
+}
+ctx.fillStyle = '#7fca72';
+for (const [cx, cy, cr] of [[-8, -58, 12], [10, -66, 12], [0, -82, 10]]) {
+ctx.beginPath(); ctx.arc(cx * s, cy * s, cr * s, 0, Math.PI * 2); ctx.fill();
+}
+const hearts = [[-15, -60, 4.6, '#ff4d7a'], [2, -70, 5.2, '#e8324f'], [16, -54, 4.4, '#ff8fb3'], [-4, -84, 4.0, '#ffd23f'], [8, -46, 3.8, '#ff5c8a']];
+for (let i = 0; i < hearts.length; i++) {
+const [hx, hy, hr, col] = hearts[i];
+const b = 0.85 + 0.15 * Math.sin(time * 2 + seedPh + i);
+drawValentineGlow(ctx, hx * s, hy * s, 15 * s, Math.min(1, (0.08 + 0.3 * night) * b));
+drawValentineHeart(ctx, hx * s, hy * s, hr * s, col, 'rgba(140, 20, 50, 0.45)', 0.35 + 0.35 * b, Math.sin(time * 1.2 + i) * 0.08);
+}
+for (const [fx, fy, fcol] of [[-20, -72, '#fff0f6'], [20, -68, '#ffd23f'], [-10, -48, '#fff0f6']]) {
+drawValentineFlower(ctx, fx * s, fy * s, 4.2 * s, fcol, '#ffd23f', fx * 0.2 + time * 0.1);
+}
+ctx.restore();
+}
+ 
+function drawSpringBenchFlowers(ctx, x, y, s, time, night, seedPh = 0) {
+ctx.save();
+ctx.translate(x, y);
+ctx.fillStyle = 'rgba(74, 30, 54, 0.18)';
+ctx.beginPath(); ctx.ellipse(0, 3, 32 * s, 7 * s, 0, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#a9713f'; ctx.strokeStyle = '#7a4a28'; ctx.lineWidth = 1.8 * s;
+ctx.beginPath(); ctx.roundRect(-28 * s, -24 * s, 56 * s, 7 * s, 2); ctx.fill(); ctx.stroke();
+ctx.beginPath(); ctx.roundRect(-28 * s, -46 * s, 56 * s, 7 * s, 2); ctx.fill(); ctx.stroke();
+ctx.beginPath(); ctx.roundRect(-26 * s, -39 * s, 52 * s, 5 * s, 2); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#8a5a32';
+ctx.fillRect(-25 * s, -17 * s, 5 * s, 17 * s);
+ctx.fillRect(20 * s, -17 * s, 5 * s, 17 * s);
+drawValentineHeartGarland(ctx, -24 * s, -48 * s, 24 * s, -48 * s, 6 * s, 5, time, night, seedPh + 0.6, 0.7);
+drawValentineFlower(ctx, -27 * s, -42 * s, 4.4 * s, '#fff0f6', '#ffd23f', 0.4);
+drawValentineFlower(ctx, 27 * s, -42 * s, 4.4 * s, '#ff8fb3', '#ffd23f', 1.2);
+ctx.restore();
+}
+ 
+function drawSpringFlagMast(ctx, x, y, s, time, night, seedPh = 0) {
+ctx.save();
+ctx.translate(x, y);
+ctx.lineCap = 'round';
+ctx.fillStyle = 'rgba(74, 30, 54, 0.16)';
+ctx.beginPath(); ctx.ellipse(0, 2, 12 * s, 4 * s, 0, 0, Math.PI * 2); ctx.fill();
+ctx.strokeStyle = '#c9365f'; ctx.lineWidth = 2.6 * s;
+ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -78 * s); ctx.stroke();
+ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(0, -80 * s, 3.2 * s, 0, Math.PI * 2); ctx.fill();
+const wave = Math.sin(time * 2.2 + seedPh) * 0.16;
+ctx.save(); ctx.translate(0, -70 * s); ctx.rotate(wave);
+ctx.fillStyle = '#ff5c8a';
+ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(26 * s, 7 * s); ctx.lineTo(0, 14 * s); ctx.closePath(); ctx.fill();
+ctx.fillStyle = '#fff0f6';
+ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(26 * s, 7 * s); ctx.lineTo(0, 4 * s); ctx.closePath(); ctx.fill();
+ctx.restore();
+drawValentineGlow(ctx, 0, -56 * s, 15 * s, Math.min(1, (0.08 + 0.3 * night) * (0.6 + 0.4 * Math.sin(time * 2 + seedPh))));
+drawValentineHeart(ctx, 0, -56 * s, 5.2 * s, '#e8324f', 'rgba(140, 20, 50, 0.45)', 0.45);
+ctx.restore();
+}
+ 
+function drawSpringPetalFountain(ctx, x, y, r, time, night, seedPh = 0) {
+ctx.save();
+ctx.translate(x, y);
+ctx.fillStyle = 'rgba(74, 30, 54, 0.2)';
+ctx.beginPath(); ctx.ellipse(0, 4, r * 1.35, r * 0.42, 0, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#f2e8f5'; ctx.strokeStyle = '#b98cc9'; ctx.lineWidth = Math.max(1.6, r * 0.1);
+ctx.beginPath(); ctx.ellipse(0, -4, r * 1.25, r * 0.46, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#9fe6f2';
+ctx.beginPath(); ctx.ellipse(0, -6, r * 1.02, r * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#e8d7ee'; ctx.strokeStyle = '#b98cc9';
+ctx.beginPath(); ctx.roundRect(-r * 0.22, -r * 1.5, r * 0.44, r * 1.45, 3); ctx.fill(); ctx.stroke();
+ctx.beginPath(); ctx.ellipse(0, -r * 1.5, r * 0.62, r * 0.22, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#9fe6f2'; ctx.beginPath(); ctx.ellipse(0, -r * 1.52, r * 0.48, r * 0.15, 0, 0, Math.PI * 2); ctx.fill();
+const petals = [[-8, -5, 4.2, '#ff9bb8'], [3, -8, 3.8, '#fff0f6'], [9, -3, 3.6, '#ff4d7a'], [-2, -3, 3.2, '#ffd23f']];
+for (let i = 0; i < petals.length; i++) {
+const [px, py, pr, col] = petals[i];
+const px2 = px + Math.sin(time * 1.1 + seedPh + i) * 2.2;
+const py2 = py + Math.cos(time * 0.9 + seedPh + i) * 1.0;
+ctx.save(); ctx.translate(px2 * r / 20, py2 * r / 20); ctx.rotate(Math.sin(time * 0.8 + i + seedPh) * 0.4);
+ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(0, 0, pr * 1.15, pr * 0.55, 0, 0, Math.PI * 2); ctx.fill();
+ctx.restore();
+}
+drawValentineFlower(ctx, 0, -r * 1.54, r * 0.32, '#ff9bb8', '#ffd23f', Math.sin(time * 0.9 + seedPh) * 0.2);
+ctx.restore();
+}
+ 
+function drawSpringNest(ctx, x, y, s, time, night, seedPh = 0) {
+ctx.save();
+ctx.translate(x, y);
+ctx.rotate(Math.sin(time * 0.8 + seedPh) * 0.035);
+ctx.fillStyle = 'rgba(74, 30, 54, 0.14)';
+ctx.beginPath(); ctx.ellipse(0, 4 * s, 15 * s, 4 * s, 0, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#b07a45'; ctx.strokeStyle = '#7d512c'; ctx.lineWidth = 1.6 * s;
+ctx.beginPath(); ctx.ellipse(0, 0, 15 * s, 7 * s, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.strokeStyle = 'rgba(110, 68, 34, 0.55)'; ctx.lineWidth = 1.1 * s;
+for (const dx of [-9, -2, 6]) {
+ctx.beginPath(); ctx.moveTo(dx * s, -3 * s); ctx.quadraticCurveTo((dx + 2) * s, 2 * s, (dx + 5) * s, -1 * s); ctx.stroke();
+}
+ctx.fillStyle = '#fff6e8'; ctx.strokeStyle = '#b98c5a'; ctx.lineWidth = 1.2 * s;
+ctx.beginPath(); ctx.arc(3 * s, -8 * s, 6 * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#2b2b2b'; ctx.beginPath(); ctx.arc(5.2 * s, -9.5 * s, 1.0 * s, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#ffb347'; ctx.beginPath(); ctx.moveTo(8.5 * s, -7.5 * s); ctx.lineTo(12 * s, -6 * s); ctx.lineTo(8.5 * s, -5 * s); ctx.closePath(); ctx.fill();
+ctx.fillStyle = '#f7d7a8'; ctx.strokeStyle = '#b98c5a';
+ctx.beginPath(); ctx.ellipse(0, -7 * s, 5.5 * s, 3.2 * s * (0.7 + 0.3 * Math.abs(Math.sin(time * 3 + seedPh))), -0.35, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.restore();
+}
+ 
+function drawSpringBirdhouse(ctx, x, y, s, time, phase = 0) {
+ctx.save();
+ctx.translate(x, y);
+ctx.rotate(Math.sin(time * 0.9 + phase) * 0.04);
+ctx.fillStyle = '#fff0dc'; ctx.strokeStyle = '#9a6a3f'; ctx.lineWidth = 1.6 * s;
+ctx.beginPath(); ctx.roundRect(-8 * s, -8 * s, 16 * s, 16 * s, 2 * s); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#e8324f';
+ctx.beginPath(); ctx.moveTo(-11 * s, -8 * s); ctx.lineTo(0, -18 * s); ctx.lineTo(11 * s, -8 * s); ctx.closePath(); ctx.fill();
+ctx.strokeStyle = '#9e1f2c'; ctx.stroke();
+ctx.fillStyle = '#4a3226'; ctx.beginPath(); ctx.arc(0, -2 * s, 3.6 * s, 0, Math.PI * 2); ctx.fill();
+ctx.strokeStyle = '#8a5a3a'; ctx.lineWidth = 1.4 * s;
+ctx.beginPath(); ctx.moveTo(0, 6 * s); ctx.lineTo(0, 9 * s); ctx.moveTo(-2 * s, 9 * s); ctx.lineTo(2 * s, 9 * s); ctx.stroke();
+ctx.restore();
+}
+ 
+function drawSpringButterfly(ctx, x, y, s, time, phase = 0, col = '#ff8fb3') {
+ctx.save();
+ctx.translate(x, y);
+ctx.rotate(Math.sin(time * 1.1 + phase) * 0.18);
+const flap = 0.35 + 0.65 * Math.abs(Math.sin(time * 4.2 + phase));
+ctx.fillStyle = col;
+for (const side of [-1, 1]) {
+ctx.save(); ctx.scale(side * flap, 1);
+ctx.beginPath(); ctx.ellipse(6 * s, -4 * s, 6.5 * s, 4.6 * s, -0.45, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#fff0f6'; ctx.beginPath(); ctx.ellipse(5 * s, 3 * s, 4.2 * s, 3.2 * s, 0.3, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = col; ctx.restore();
+}
+ctx.fillStyle = '#5a3a5a'; ctx.beginPath(); ctx.ellipse(0, 0, 2.2 * s, 6 * s, 0, 0, Math.PI * 2); ctx.fill();
+ctx.strokeStyle = '#5a3a5a'; ctx.lineWidth = 1.0 * s; ctx.lineCap = 'round';
+ctx.beginPath(); ctx.moveTo(-1 * s, -5 * s); ctx.quadraticCurveTo(-4 * s, -10 * s, -6 * s, -9 * s); ctx.moveTo(1 * s, -5 * s); ctx.quadraticCurveTo(4 * s, -10 * s, 6 * s, -9 * s); ctx.stroke();
+ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-1.1 * s, -4.2 * s, 0.9 * s, 0, Math.PI * 2); ctx.arc(1.1 * s, -4.2 * s, 0.9 * s, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#2b2b2b'; ctx.beginPath(); ctx.arc(-1.1 * s, -4.2 * s, 0.42 * s, 0, Math.PI * 2); ctx.arc(1.1 * s, -4.2 * s, 0.42 * s, 0, Math.PI * 2); ctx.fill();
+ctx.restore();
+}
+function drawSpringFlatPetals(ctx, elapsed, viewLeft, viewRight) {
+const pcols = ['#ffb3cb', '#fff0f6', '#ff7fa8', '#ffe08a'];
+for (let z = 6; z <= 14; z++) {
+for (let k = 0; k < 3; k++) {
+const fx = z * 1280 + 180 + k * 360 + ((z * 37 + k * 53) % 90);
+if (fx + 30 < viewLeft || fx - 30 > viewRight) continue;
+const fy = 60 + ((z * 53 + k * 97) % 140) + 28;
+ctx.save();
+ctx.translate(fx + Math.sin(elapsed * 0.8 + z * 0.6 + k * 1.1) * 8, fy + Math.sin(elapsed * 1.1 + z + k) * 4);
+ctx.rotate(Math.sin(elapsed * 1.3 + z * 0.4 + k * 1.7) * 0.7);
+ctx.fillStyle = pcols[(z + k) % pcols.length];
+ctx.beginPath(); ctx.ellipse(0, 0, 3.0 + (k % 2) * 0.6, 1.5, 0, 0, Math.PI * 2); ctx.fill();
+ctx.restore();
+}
+}
+}
+
+
+const SPRING_STANDING = [
+
+{ x: 12310, z: 606, w: 44, draw: (c, t, n) => drawSpringHeartSculpture(c, 12310, 606, 32, '#e8324f', t, n, 0.4) },
+{ x: 12100, z: 610, w: 30, draw: (c, t, n) => drawSpringHeartSculpture(c, 12100, 610, 22, '#ff4d7a', t, n, 1.3) },
+{ x: 8900, z: 604, w: 26, draw: (c, t, n) => drawSpringHeartSculpture(c, 8900, 604, 18, '#ff5c8a', t, n, 2.2) },
+{ x: 13070, z: 604, w: 26, draw: (c, t, n) => drawSpringHeartSculpture(c, 13070, 604, 18, '#ffd23f', t, n, 3.1) },
+
+{ x: 10580, z: 590, w: 40, draw: (c, t, n) => drawSpringFlowerArch(c, 10580, 590, 0.95, t, n, 0.2) },
+{ x: 11280, z: 590, w: 40, draw: (c, t, n) => drawSpringFlowerArch(c, 11280, 590, 0.9, t, n, 1.1) },
+{ x: 15390, z: 592, w: 40, draw: (c, t, n) => drawSpringFlowerArch(c, 15390, 592, 1.0, t, n, 2.0) },
+{ x: 17620, z: 590, w: 40, draw: (c, t, n) => drawSpringFlowerArch(c, 17620, 590, 0.9, t, n, 2.9) },
+
+{ x: 3300, z: 588, w: 24, draw: (c, t, n) => drawSpringBasket(c, 3300, 588, 1.0, t, n, 0.3) },
+{ x: 4640, z: 594, w: 24, draw: (c, t, n) => drawSpringBasket(c, 4640, 594, 0.95, t, n, 1.0) },
+{ x: 5920, z: 590, w: 24, draw: (c, t, n) => drawSpringBasket(c, 5920, 590, 1.0, t, n, 1.7) },
+{ x: 7600, z: 592, w: 24, draw: (c, t, n) => drawSpringBasket(c, 7600, 592, 0.95, t, n, 2.4) },
+{ x: 8700, z: 590, w: 24, draw: (c, t, n) => drawSpringBasket(c, 8700, 590, 1.0, t, n, 3.1) },
+{ x: 13350, z: 594, w: 24, draw: (c, t, n) => drawSpringBasket(c, 13350, 594, 0.95, t, n, 3.8) },
+{ x: 16450, z: 590, w: 24, draw: (c, t, n) => drawSpringBasket(c, 16450, 590, 1.0, t, n, 4.5) },
+{ x: 17580, z: 590, w: 24, draw: (c, t, n) => drawSpringBasket(c, 17580, 590, 0.9, t, n, 5.2) },
+
+{ x: 4885, z: 602, w: 52, draw: (c, t, n) => drawSpringSwing(c, 4885, 602, 0.95, t, n, 0.5) },
+{ x: 13210, z: 608, w: 52, draw: (c, t, n) => drawSpringSwing(c, 13210, 608, 0.95, t, n, 1.7) },
+{ x: 17450, z: 604, w: 52, draw: (c, t, n) => drawSpringSwing(c, 17450, 604, 0.95, t, n, 2.9) },
+
+{ x: 7480, z: 612, w: 48, draw: (c, t, n) => drawSpringLoveTree(c, 7480, 612, 1.0, t, n, 0.7) },
+{ x: 16850, z: 612, w: 48, draw: (c, t, n) => drawSpringLoveTree(c, 16850, 612, 1.0, t, n, 2.1) },
+{ x: 6870, z: 604, w: 38, draw: (c, t, n) => drawSpringBenchFlowers(c, 6870, 604, 0.95, t, n, 1.2) },
+{ x: 10820, z: 604, w: 38, draw: (c, t, n) => drawSpringBenchFlowers(c, 10820, 604, 1.0, t, n, 2.4) },
+{ x: 17220, z: 604, w: 38, draw: (c, t, n) => drawSpringBenchFlowers(c, 17220, 604, 1.0, t, n, 3.6) },
+{ x: 9050, z: 624, w: 34, draw: (c, t, n) => drawSpringFlagMast(c, 9050, 624, 0.95, t, n, 0.8) },
+{ x: 12075, z: 628, w: 34, draw: (c, t, n) => drawSpringFlagMast(c, 12075, 628, 1.0, t, n, 1.9) },
+{ x: 13180, z: 626, w: 34, draw: (c, t, n) => drawSpringFlagMast(c, 13180, 626, 1.0, t, n, 3.0) },
+{ x: 11980, z: 620, w: 36, draw: (c, t, n) => drawSpringPetalFountain(c, 11980, 620, 19, t, n, 0.6) },
+{ x: 7160, z: 606, w: 34, draw: (c, t, n) => drawSpringPetalFountain(c, 7160, 606, 18, t, n, 1.8) },
+{ x: 16680, z: 604, w: 34, draw: (c, t, n) => drawSpringPetalFountain(c, 16680, 604, 18, t, n, 3.0) },
+];
+
+const SPRING_NESTS = [[9825, 350, 1.0, 0.2], [13010, 350, 0.95, 1.9], [16600, 350, 0.95, 3.3]];
+const SPRING_BIRDHOUSES = [[11020, 348, 1.0, 0.7], [13720, 348, 0.95, 2.2], [12360, 348, 0.95, 4.1]];
+const SPRING_BUTTERFLIES = [
+[3400, 220, 1.0, 0.2, '#ff8fb3'], [6100, 250, 0.9, 1.4, '#ffd23f'], [9300, 210, 1.05, 2.3, '#ff5c8a'],
+[12150, 190, 0.95, 0.8, '#fff0f6'], [15200, 230, 1.0, 3.1, '#ff8fb3'], [17850, 220, 0.9, 4.2, '#ffd23f'],
+];
+
 
 function drawHolidaySpringWorld(ctx, night, elapsed, viewLeft, viewRight, depthItems = null) {
 ctx.save();
@@ -12565,6 +12883,29 @@ drawValentineHeartGarland(ctx, lx1, 378, lx2, 378, 52, n, elapsed, night, lx1 * 
 if (VALENTINE_ARCH_X + 120 >= viewLeft && VALENTINE_ARCH_X - 120 <= viewRight) {
 if (depthItems) depthItems.push({ z: VALENTINE_ARCH_Y, draw: (c) => drawValentineArch(c, VALENTINE_ARCH_X, VALENTINE_ARCH_Y, night, elapsed) });
 else drawValentineArch(ctx, VALENTINE_ARCH_X, VALENTINE_ARCH_Y, night, elapsed);
+}
+
+drawSpringFlatPetals(ctx, elapsed, viewLeft, viewRight);
+
+for (const [nx, ny, ns, np] of SPRING_NESTS) {
+if (nx + 30 < viewLeft || nx - 30 > viewRight) continue;
+drawSpringNest(ctx, nx, ny, ns, elapsed, night, np);
+}
+for (const [bx, by, bs, bp] of SPRING_BIRDHOUSES) {
+if (bx + 30 < viewLeft || bx - 30 > viewRight) continue;
+drawSpringBirdhouse(ctx, bx, by, bs, elapsed, bp);
+}
+for (const [bx, by, bs, bp, bc] of SPRING_BUTTERFLIES) {
+const x = bx + Math.sin(elapsed * 0.7 + bp) * 42;
+if (x + 40 < viewLeft || x - 40 > viewRight) continue;
+const y = by + Math.sin(elapsed * 1.3 + bp * 1.7) * 14;
+drawSpringButterfly(ctx, x, y, bs, elapsed, bp, bc);
+}
+
+for (const it of SPRING_STANDING) {
+if (it.x + it.w + 60 < viewLeft || it.x - it.w - 60 > viewRight) continue;
+if (depthItems) depthItems.push({ z: it.z, draw: (c) => { c.save(); c.lineJoin = 'round'; c.lineCap = 'round'; it.draw(c, elapsed, night); c.restore(); } });
+else it.draw(ctx, elapsed, night);
 }
 ctx.restore();
 }
@@ -14458,6 +14799,473 @@ drawSummerBalloonCluster(ctx, 92, -4, 2, time, night, 3.9, 0.8);
 ctx.restore();
 }
 
+ 
+function drawSummerUmbrellaSet(ctx, x, y, s, time, night, seedPh = 0) {
+ctx.save();
+ctx.translate(x, y);
+ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+ctx.fillStyle = 'rgba(60, 40, 20, 0.16)';
+ctx.beginPath(); ctx.ellipse(0, 3 * s, 38 * s, 8 * s, 0, 0, Math.PI * 2); ctx.fill();
+ctx.strokeStyle = '#8a5a3a'; ctx.lineWidth = 3 * s;
+ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -30 * s); ctx.stroke();
+ctx.fillStyle = '#fff0d6'; ctx.strokeStyle = '#b98c5a'; ctx.lineWidth = 1.8 * s;
+ctx.beginPath(); ctx.ellipse(0, -30 * s, 26 * s, 7 * s, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.strokeStyle = '#c98a4a'; ctx.lineWidth = 2.8 * s;
+ctx.beginPath(); ctx.moveTo(0, -30 * s); ctx.lineTo(0, -80 * s); ctx.stroke();
+ctx.save();
+ctx.beginPath(); ctx.ellipse(0, -78 * s, 40 * s, 27 * s, 0, Math.PI, Math.PI * 2); ctx.closePath(); ctx.clip();
+const cols = ['#e8323f', '#fff6e8', '#2f7fe0', '#fff6e8', '#ffd23f', '#fff6e8'];
+for (let i = 0; i < 6; i++) {
+ctx.fillStyle = cols[i];
+ctx.fillRect(-42 * s + i * 14 * s, -108 * s, 14.5 * s, 50 * s);
+}
+ctx.restore();
+ctx.strokeStyle = '#b04a4a'; ctx.lineWidth = 2 * s;
+ctx.beginPath(); ctx.ellipse(0, -78 * s, 40 * s, 27 * s, 0, Math.PI, Math.PI * 2); ctx.stroke();
+ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#b8862c'; ctx.lineWidth = 1.2 * s;
+ctx.beginPath(); ctx.arc(0, -107 * s, 3 * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+const wave = Math.sin(time * 2 + seedPh) * 0.14;
+for (const side of [-1, 1]) {
+ctx.save();
+ctx.translate(side * 38 * s, -79 * s);
+ctx.rotate(wave * side);
+ctx.fillStyle = side < 0 ? '#ffd23f' : '#2f7fe0';
+ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(side * 12 * s, 4 * s); ctx.lineTo(0, 8 * s); ctx.closePath(); ctx.fill();
+ctx.restore();
+}
+ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#b8862c'; ctx.lineWidth = 1.2 * s;
+ctx.beginPath(); ctx.ellipse(0, -33 * s, 9 * s, 3 * s, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.restore();
+}
+ 
+function drawSummerIceCreamBig(ctx, x, y, s, time, night, seedPh = 0) {
+ctx.save();
+ctx.translate(x, y);
+ctx.fillStyle = 'rgba(60, 40, 20, 0.16)';
+ctx.beginPath(); ctx.ellipse(0, 3 * s, 22 * s, 6 * s, 0, 0, Math.PI * 2); ctx.fill();
+const h = 46 * s;
+ctx.fillStyle = '#e6b36a'; ctx.strokeStyle = '#b47c3a'; ctx.lineWidth = 2 * s;
+ctx.beginPath(); ctx.moveTo(-16 * s, 0); ctx.lineTo(16 * s, 0); ctx.lineTo(0, -h); ctx.closePath(); ctx.fill(); ctx.stroke();
+ctx.strokeStyle = 'rgba(140, 90, 40, 0.5)'; ctx.lineWidth = 1 * s;
+for (const dy of [-10, -20, -30]) {
+const w = 16 * (1 - (-dy) / 50);
+ctx.beginPath(); ctx.moveTo(-w * s, dy * s); ctx.lineTo(w * s, dy * s); ctx.stroke();
+}
+const bob = Math.sin(time * 1.2 + seedPh) * 0.8 * s;
+ctx.fillStyle = '#ff9bb8'; ctx.strokeStyle = '#d9678a'; ctx.lineWidth = 1.6 * s;
+ctx.beginPath(); ctx.arc(-9 * s, -h - 8 * s + bob, 11 * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#fff0b8'; ctx.strokeStyle = '#d9b25a';
+ctx.beginPath(); ctx.arc(9 * s, -h - 8 * s - bob, 11 * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#b8e6c8'; ctx.strokeStyle = '#6fae86';
+ctx.beginPath(); ctx.arc(0, -h - 19 * s, 11 * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#2b2b2b';
+ctx.beginPath(); ctx.arc(-4 * s, -h - 21 * s, 1.4 * s, 0, Math.PI * 2); ctx.arc(4 * s, -h - 21 * s, 1.4 * s, 0, Math.PI * 2); ctx.fill();
+ctx.strokeStyle = '#2b2b2b'; ctx.lineWidth = 1.2 * s;
+ctx.beginPath(); ctx.arc(0, -h - 18 * s, 4 * s, 0.25, Math.PI - 0.25); ctx.stroke();
+ctx.fillStyle = '#e8323f'; ctx.beginPath(); ctx.arc(0, -h - 31 * s, 3.4 * s, 0, Math.PI * 2); ctx.fill();
+ctx.strokeStyle = '#5a8a3a'; ctx.beginPath(); ctx.moveTo(0, -h - 34 * s); ctx.lineTo(3 * s, -h - 39 * s); ctx.stroke();
+ctx.restore();
+}
+ 
+function drawSummerSmallIceCream(ctx, x, y, s, time, phase = 0, col = '#ff9bb8') {
+ctx.save();
+ctx.translate(x, y + Math.sin(time * 1.5 + phase) * 1.6 * s);
+ctx.rotate(Math.sin(time * 1.1 + phase) * 0.06);
+ctx.fillStyle = '#e6b36a'; ctx.strokeStyle = '#b47c3a'; ctx.lineWidth = 1.2 * s;
+ctx.beginPath(); ctx.moveTo(-4.5 * s, 0); ctx.lineTo(4.5 * s, 0); ctx.lineTo(0, 12 * s); ctx.closePath(); ctx.fill(); ctx.stroke();
+ctx.fillStyle = col; ctx.strokeStyle = 'rgba(140, 60, 90, 0.5)';
+ctx.beginPath(); ctx.arc(0, -2 * s, 6 * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#2b2b2b'; ctx.beginPath(); ctx.arc(-1.8 * s, -3 * s, 0.7 * s, 0, Math.PI * 2); ctx.arc(1.8 * s, -3 * s, 0.7 * s, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#e8323f'; ctx.beginPath(); ctx.arc(0, -9 * s, 1.8 * s, 0, Math.PI * 2); ctx.fill();
+ctx.restore();
+}
+ 
+function drawSummerFlagMast(ctx, x, y, s, time, night, seedPh = 0) {
+ctx.save();
+ctx.translate(x, y);
+ctx.lineCap = 'round';
+ctx.fillStyle = 'rgba(60, 40, 20, 0.16)';
+ctx.beginPath(); ctx.ellipse(0, 2, 12 * s, 4 * s, 0, 0, Math.PI * 2); ctx.fill();
+ctx.strokeStyle = '#2f7fe0'; ctx.lineWidth = 2.8 * s;
+ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -80 * s); ctx.stroke();
+ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(0, -82 * s, 3.2 * s, 0, Math.PI * 2); ctx.fill();
+const wave = Math.sin(time * 2.2 + seedPh) * 0.16;
+for (const [fy, fcol] of [[-74, '#e8323f'], [-60, '#ffd23f']]) {
+ctx.save(); ctx.translate(0, fy * s); ctx.rotate(wave);
+ctx.fillStyle = fcol;
+ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(27 * s, 7 * s); ctx.lineTo(0, 14 * s); ctx.closePath(); ctx.fill();
+ctx.restore();
+}
+ctx.restore();
+}
+ 
+function drawSummerBallFountain(ctx, x, y, r, time, night, seedPh = 0) {
+ctx.save();
+ctx.translate(x, y);
+ctx.fillStyle = 'rgba(60, 40, 20, 0.18)';
+ctx.beginPath(); ctx.ellipse(0, 4, r * 1.35, r * 0.42, 0, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#e9e4d2'; ctx.strokeStyle = '#9a8f78'; ctx.lineWidth = Math.max(1.6, r * 0.1);
+ctx.beginPath(); ctx.ellipse(0, -4, r * 1.25, r * 0.46, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#8fe3f2';
+ctx.beginPath(); ctx.ellipse(0, -6, r * 1.02, r * 0.34, 0, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#e9e4d2'; ctx.strokeStyle = '#9a8f78';
+ctx.beginPath(); ctx.roundRect(-r * 0.2, -r * 1.1, r * 0.4, r * 1.05, 3); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#8fe3f2'; ctx.beginPath(); ctx.ellipse(0, -r * 1.12, r * 0.52, r * 0.18, 0, 0, Math.PI * 2); ctx.fill();
+ctx.strokeStyle = '#9a8f78'; ctx.stroke();
+const bcols = ['#e8323f', '#ffd23f', '#2f7fe0', '#3fb85a', '#ff6fae'];
+const balls = [[-r * 0.62, -r * 0.45, 0.28], [-r * 0.18, -r * 0.28, 0.3], [r * 0.3, -r * 0.34, 0.27], [r * 0.72, -r * 0.48, 0.24]];
+for (let i = 0; i < balls.length; i++) {
+const [bx, by, br] = balls[i];
+const bob = Math.sin(time * 1.3 + seedPh + i * 1.3) * r * 0.05;
+ctx.fillStyle = bcols[i % bcols.length];
+ctx.beginPath(); ctx.arc(bx, by + bob, r * br, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = 'rgba(255,255,255,0.5)';
+ctx.beginPath(); ctx.arc(bx - r * br * 0.32, by + bob - r * br * 0.32, r * br * 0.3, 0, Math.PI * 2); ctx.fill();
+}
+ctx.restore();
+}
+ 
+function drawSummerFlowerBike(ctx, x, y, s, time, night, seedPh = 0) {
+ctx.save();
+ctx.translate(x, y);
+ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+ctx.fillStyle = 'rgba(60, 40, 20, 0.16)';
+ctx.beginPath(); ctx.ellipse(0, 3 * s, 32 * s, 7 * s, 0, 0, Math.PI * 2); ctx.fill();
+ctx.strokeStyle = '#3d3d4a'; ctx.lineWidth = 3 * s;
+ctx.beginPath(); ctx.arc(-18 * s, -9 * s, 9 * s, 0, Math.PI * 2); ctx.arc(18 * s, -9 * s, 9 * s, 0, Math.PI * 2); ctx.stroke();
+ctx.strokeStyle = '#8a8a9a'; ctx.lineWidth = 1 * s;
+for (const dx of [-18, 18]) {
+ctx.beginPath(); ctx.moveTo(dx * s, -18 * s); ctx.lineTo(dx * s, 0); ctx.moveTo((dx - 9) * s, -9 * s); ctx.lineTo((dx + 9) * s, -9 * s); ctx.stroke();
+}
+ctx.strokeStyle = '#2f9c7a'; ctx.lineWidth = 2.8 * s;
+ctx.beginPath();
+ctx.moveTo(-18 * s, -9 * s); ctx.lineTo(-4 * s, -28 * s); ctx.lineTo(12 * s, -28 * s); ctx.lineTo(18 * s, -9 * s);
+ctx.moveTo(-4 * s, -28 * s); ctx.lineTo(0, -9 * s); ctx.lineTo(12 * s, -28 * s);
+ctx.moveTo(12 * s, -28 * s); ctx.lineTo(14 * s, -36 * s); ctx.lineTo(20 * s, -36 * s);
+ctx.moveTo(-4 * s, -28 * s); ctx.lineTo(-7 * s, -34 * s); ctx.lineTo(2 * s, -34 * s);
+ctx.stroke();
+ctx.fillStyle = '#c98a4a'; ctx.strokeStyle = '#8a5a2f'; ctx.lineWidth = 1.6 * s;
+ctx.beginPath(); ctx.roundRect(13 * s, -38 * s, 15 * s, 13 * s, 2 * s); ctx.fill(); ctx.stroke();
+const fcols = ['#ff6fae', '#ffd23f', '#fff6e8', '#e8323f'];
+for (let i = 0; i < 4; i++) {
+drawValentineFlower(ctx, (15 + (i % 2) * 7) * s, (-40 - (i > 1 ? 4 : 0)) * s, 4.2 * s, fcols[i], '#ffd23f', i * 0.5 + Math.sin(time * 1.3 + seedPh + i) * 0.08);
+}
+ctx.restore();
+}
+ 
+function drawSummerFlowerCart(ctx, x, y, s, time, night, seedPh = 0) {
+ctx.save();
+ctx.translate(x, y);
+ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+ctx.fillStyle = 'rgba(60, 40, 20, 0.16)';
+ctx.beginPath(); ctx.ellipse(0, 3 * s, 34 * s, 7 * s, 0, 0, Math.PI * 2); ctx.fill();
+ctx.strokeStyle = '#3d3d4a'; ctx.lineWidth = 3 * s;
+ctx.beginPath(); ctx.arc(-14 * s, -8 * s, 8 * s, 0, Math.PI * 2); ctx.arc(14 * s, -8 * s, 8 * s, 0, Math.PI * 2); ctx.stroke();
+ctx.fillStyle = '#c98a4a'; ctx.strokeStyle = '#8a5a2f'; ctx.lineWidth = 2 * s;
+ctx.beginPath(); ctx.roundRect(-24 * s, -22 * s, 48 * s, 11 * s, 2 * s); ctx.fill(); ctx.stroke();
+ctx.beginPath(); ctx.roundRect(-20 * s, -40 * s, 40 * s, 18 * s, 2 * s); ctx.fill(); ctx.stroke();
+ctx.strokeStyle = 'rgba(110, 64, 28, 0.5)'; ctx.lineWidth = 1 * s;
+ctx.beginPath(); ctx.moveTo(-20 * s, -31 * s); ctx.lineTo(20 * s, -31 * s); ctx.moveTo(0, -40 * s); ctx.lineTo(0, -22 * s); ctx.stroke();
+ctx.strokeStyle = '#8a5a2f'; ctx.lineWidth = 2.2 * s;
+ctx.beginPath(); ctx.moveTo(24 * s, -22 * s); ctx.lineTo(34 * s, -38 * s); ctx.stroke();
+const fcols = ['#ff6fae', '#ffd23f', '#fff6e8', '#e8323f', '#8a6fe0'];
+for (let i = 0; i < 5; i++) {
+const fx = -15 + i * 7.5;
+drawValentineFlower(ctx, fx * s, (-42 - (i % 2) * 5) * s, 4.6 * s, fcols[i], '#ffd23f', i * 0.5 + Math.sin(time * 1.3 + seedPh + i) * 0.08);
+}
+ctx.restore();
+}
+ 
+function drawSummerMarketStall(ctx, x, y, s, time, night, seedPh = 0) {
+ctx.save();
+ctx.translate(x, y);
+ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+ctx.fillStyle = 'rgba(60, 40, 20, 0.17)';
+ctx.beginPath(); ctx.ellipse(0, 3 * s, 40 * s, 9 * s, 0, 0, Math.PI * 2); ctx.fill();
+ctx.strokeStyle = '#8a5a3a'; ctx.lineWidth = 3 * s;
+ctx.beginPath(); ctx.moveTo(-32 * s, 0); ctx.lineTo(-32 * s, -64 * s); ctx.moveTo(32 * s, 0); ctx.lineTo(32 * s, -64 * s); ctx.stroke();
+ctx.fillStyle = '#fff6e8'; ctx.strokeStyle = '#9a6a3f'; ctx.lineWidth = 2 * s;
+ctx.beginPath(); ctx.roundRect(-34 * s, -34 * s, 68 * s, 34 * s, 2 * s); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#ffb3cb'; ctx.fillRect(-32 * s, -22 * s, 64 * s, 6 * s);
+ctx.fillStyle = '#8fd6e8'; ctx.fillRect(-32 * s, -12 * s, 64 * s, 6 * s);
+const acols = ['#e8323f', '#ffd23f', '#2f7fe0', '#3fb85a', '#ff6fae'];
+for (let i = 0; i < 5; i++) {
+ctx.fillStyle = acols[i];
+ctx.fillRect(-36 * s + i * 14.4 * s, -66 * s, 14.6 * s, 15 * s);
+ctx.beginPath(); ctx.arc(-28.8 * s + i * 14.4 * s, -51 * s, 7.3 * s, 0, Math.PI); ctx.fill();
+}
+ctx.strokeStyle = '#9a6a3f'; ctx.lineWidth = 1.8 * s;
+ctx.beginPath(); ctx.moveTo(-36 * s, -66 * s); ctx.lineTo(36 * s, -66 * s); ctx.stroke();
+for (let i = 0; i < 5; i++) {
+const gx = -22 + i * 11;
+ctx.fillStyle = ['#e8323f', '#ffd23f', '#3fb85a', '#ff6fae', '#ff9a3c'][i];
+ctx.beginPath(); ctx.arc(gx * s, -37 * s, 4.6 * s, 0, Math.PI * 2); ctx.fill();
+}
+const wave = Math.sin(time * 2 + seedPh) * 0.12;
+ctx.save(); ctx.translate(0, -68 * s); ctx.rotate(wave);
+ctx.fillStyle = '#ffd23f';
+ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -14 * s); ctx.lineTo(15 * s, -9 * s); ctx.closePath(); ctx.fill();
+ctx.restore();
+ctx.restore();
+}
+ 
+function drawSummerLemonadeStand(ctx, x, y, s, time, night, seedPh = 0) {
+ctx.save();
+ctx.translate(x, y);
+ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+ctx.fillStyle = 'rgba(60, 40, 20, 0.16)';
+ctx.beginPath(); ctx.ellipse(0, 3 * s, 32 * s, 7 * s, 0, 0, Math.PI * 2); ctx.fill();
+ctx.strokeStyle = '#b98c5a'; ctx.lineWidth = 2.6 * s;
+ctx.beginPath(); ctx.moveTo(-24 * s, 0); ctx.lineTo(-24 * s, -58 * s); ctx.moveTo(24 * s, 0); ctx.lineTo(24 * s, -58 * s); ctx.stroke();
+ctx.fillStyle = '#fff6e8'; ctx.strokeStyle = '#b98c5a'; ctx.lineWidth = 2 * s;
+ctx.beginPath(); ctx.roundRect(-28 * s, -28 * s, 56 * s, 28 * s, 2 * s); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#ffd23f'; ctx.fillRect(-26 * s, -20 * s, 52 * s, 5 * s);
+for (let i = 0; i < 4; i++) {
+ctx.fillStyle = i % 2 ? '#fff6e8' : '#ffd23f';
+ctx.fillRect(-28 * s + i * 14 * s, -62 * s, 14 * s, 12 * s);
+ctx.beginPath(); ctx.arc(-21 * s + i * 14 * s, -50 * s, 7 * s, 0, Math.PI); ctx.fill();
+}
+ctx.strokeStyle = '#b98c5a'; ctx.lineWidth = 1.8 * s;
+ctx.beginPath(); ctx.moveTo(-28 * s, -62 * s); ctx.lineTo(28 * s, -62 * s); ctx.stroke();
+ctx.fillStyle = '#ff9a3c'; ctx.strokeStyle = '#b86a2a'; ctx.lineWidth = 1.6 * s;
+ctx.beginPath(); ctx.roundRect(-15 * s, -46 * s, 14 * s, 18 * s, 3 * s); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#fff0a8'; ctx.fillRect(-9 * s, -49 * s, 2.4 * s, 8 * s);
+ctx.fillStyle = '#e8323f'; ctx.beginPath(); ctx.roundRect(3 * s, -38 * s, 6 * s, 10 * s, 1.5 * s); ctx.fill();
+ctx.beginPath(); ctx.roundRect(11 * s, -36 * s, 6 * s, 8 * s, 1.5 * s); ctx.fill();
+ctx.strokeStyle = '#b98c5a'; ctx.lineWidth = 1.4 * s;
+ctx.beginPath(); ctx.moveTo(0, -62 * s); ctx.lineTo(0, -72 * s); ctx.stroke();
+ctx.fillStyle = '#fff6e8'; ctx.strokeStyle = '#b98c5a';
+ctx.beginPath(); ctx.roundRect(-12 * s, -86 * s, 24 * s, 14 * s, 3 * s); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(0, -79 * s, 4.4 * s, 0, Math.PI * 2); ctx.fill();
+ctx.strokeStyle = '#fff6e8'; ctx.lineWidth = 1.2 * s;
+for (let i = 0; i < 4; i++) {
+const a = (i * Math.PI) / 2 + Math.PI / 4;
+ctx.beginPath(); ctx.moveTo(0, -79 * s); ctx.lineTo(Math.cos(a) * 4.4 * s, -79 * s + Math.sin(a) * 4.4 * s); ctx.stroke();
+}
+ctx.restore();
+}
+ 
+function drawSummerHammock(ctx, x, y, s, time, night, seedPh = 0) {
+ctx.save();
+ctx.translate(x, y);
+ctx.lineCap = 'round';
+ctx.fillStyle = 'rgba(60, 40, 20, 0.16)';
+ctx.beginPath(); ctx.ellipse(0, 3 * s, 38 * s, 8 * s, 0, 0, Math.PI * 2); ctx.fill();
+ctx.strokeStyle = '#9a6a3f'; ctx.lineWidth = 4.2 * s;
+ctx.beginPath(); ctx.moveTo(-34 * s, 0); ctx.lineTo(-34 * s, -42 * s); ctx.moveTo(34 * s, 0); ctx.lineTo(34 * s, -42 * s); ctx.stroke();
+const sway = Math.sin(time * 1.1 + seedPh) * 2.2 * s;
+ctx.fillStyle = '#ffe28a'; ctx.strokeStyle = '#c99a3a'; ctx.lineWidth = 2 * s;
+ctx.beginPath();
+ctx.moveTo(-31 * s, -36 * s);
+ctx.quadraticCurveTo(0, -4 * s + sway, 31 * s, -36 * s);
+ctx.quadraticCurveTo(0, -20 * s + sway, -31 * s, -36 * s);
+ctx.closePath(); ctx.fill(); ctx.stroke();
+ctx.strokeStyle = '#ff6fae'; ctx.lineWidth = 2.2 * s;
+for (const dx of [-18, -6, 6, 18]) {
+ctx.beginPath(); ctx.moveTo(dx * s, (-36 + (1 - Math.abs(dx) / 34) * 8) * s + sway * 0.4); ctx.lineTo(dx * s, (-22 - (1 - Math.abs(dx) / 34) * 2) * s + sway); ctx.stroke();
+}
+ctx.fillStyle = '#fff6e8'; ctx.strokeStyle = '#c99a3a'; ctx.lineWidth = 1.4 * s;
+ctx.beginPath(); ctx.ellipse(-22 * s, -29 * s, 6 * s, 3.4 * s, -0.4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.restore();
+}
+ 
+function drawSummerFlowerBed(ctx, x, y, s, time, night, seedPh = 0) {
+ctx.save();
+ctx.translate(x, y);
+ctx.fillStyle = 'rgba(60, 40, 20, 0.16)';
+ctx.beginPath(); ctx.ellipse(0, 3 * s, 30 * s, 7 * s, 0, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#8a5a3a'; ctx.strokeStyle = '#6f4428'; ctx.lineWidth = 1.8 * s;
+ctx.beginPath(); ctx.ellipse(0, -2 * s, 28 * s, 8 * s, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#6b4a2f';
+ctx.beginPath(); ctx.ellipse(0, -4 * s, 23 * s, 5.5 * s, 0, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#4f9a52';
+for (const dx of [-18, -9, 0, 9, 18]) {
+ctx.beginPath(); ctx.ellipse(dx * s, -6 * s, 5 * s, 2.6 * s, dx < 0 ? -0.4 : 0.4, 0, Math.PI * 2); ctx.fill();
+}
+const cols = ['#ff6fae', '#ffd23f', '#fff6e8', '#e8323f', '#8a6fe0'];
+for (let i = 0; i < 5; i++) {
+const fx = -18 + i * 9;
+const fy = -8 - (i % 2) * 5;
+drawValentineFlower(ctx, fx * s, fy * s, 5.2 * s, cols[i], '#ffd23f', i * 0.5 + Math.sin(time * 1.2 + seedPh + i) * 0.08);
+}
+ctx.restore();
+}
+ 
+function drawSummerInflatable(ctx, x, y, r, time, night, kind = 'ring', seedPh = 0) {
+ctx.save();
+ctx.translate(x, y);
+ctx.fillStyle = 'rgba(60, 40, 20, 0.16)';
+ctx.beginPath(); ctx.ellipse(0, 3, r * 1.05, r * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+const bob = Math.sin(time * 1.2 + seedPh) * 1.6;
+ctx.translate(0, bob);
+if (kind === 'ball') {
+ctx.fillStyle = '#fff6e8'; ctx.strokeStyle = '#c98a4a'; ctx.lineWidth = Math.max(1.4, r * 0.08);
+ctx.beginPath(); ctx.arc(0, -r, r, 0, Math.PI * 2); ctx.fill();
+ctx.save(); ctx.beginPath(); ctx.arc(0, -r, r - 0.5, 0, Math.PI * 2); ctx.clip();
+const bcols = ['#e8323f', '#ffd23f', '#2f7fe0', '#3fb85a', '#ff6fae'];
+for (let i = 0; i < 5; i++) {
+ctx.fillStyle = bcols[i];
+ctx.beginPath(); ctx.ellipse(0, -r, r * 0.98, r * 0.5, (i * Math.PI * 2) / 5, 0, Math.PI * 2); ctx.fill();
+}
+ctx.restore();
+ctx.strokeStyle = '#c98a4a'; ctx.beginPath(); ctx.arc(0, -r, r, 0, Math.PI * 2); ctx.stroke();
+ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath(); ctx.ellipse(-r * 0.35, -r * 1.35, r * 0.24, r * 0.15, -0.5, 0, Math.PI * 2); ctx.fill();
+} else {
+ctx.fillStyle = '#ff7f9f'; ctx.strokeStyle = '#c94a6a'; ctx.lineWidth = Math.max(1.4, r * 0.08);
+ctx.beginPath(); ctx.arc(0, -r * 0.72, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#fff6e8'; ctx.beginPath(); ctx.arc(0, -r * 0.72, r * 0.5, 0, Math.PI * 2); ctx.fill();
+ctx.strokeStyle = '#fff6e8'; ctx.lineWidth = Math.max(1.6, r * 0.16);
+for (let i = 0; i < 4; i++) {
+const a0 = i * (Math.PI / 2) + 0.22, a1 = a0 + 0.62;
+ctx.beginPath(); ctx.arc(0, -r * 0.72, r * 0.84, a0, a1); ctx.stroke();
+}
+ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.beginPath(); ctx.ellipse(-r * 0.38, -r * 1.2, r * 0.22, r * 0.12, -0.5, 0, Math.PI * 2); ctx.fill();
+}
+ctx.restore();
+}
+ 
+function drawSummerTowel(ctx, x, y, s, time, night, seedPh = 0) {
+ctx.save();
+ctx.translate(x, y);
+ctx.fillStyle = 'rgba(60, 40, 20, 0.14)';
+ctx.beginPath(); ctx.ellipse(0, 2 * s, 30 * s, 6 * s, 0, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#8fe3f2'; ctx.strokeStyle = '#5aa9b8'; ctx.lineWidth = 1.6 * s;
+ctx.beginPath();
+ctx.moveTo(-24 * s, -2 * s); ctx.lineTo(20 * s, -4 * s); ctx.lineTo(26 * s, 3 * s); ctx.lineTo(-18 * s, 5 * s); ctx.closePath(); ctx.fill(); ctx.stroke();
+ctx.strokeStyle = '#fff6e8'; ctx.lineWidth = 3.2 * s;
+for (const t of [0.3, 0.55, 0.8]) {
+ctx.beginPath();
+ctx.moveTo((-24 + 44 * t) * s, (-2 - 2 * t) * s);
+ctx.lineTo((-18 + 44 * t) * s, (5 + -2 * t) * s);
+ctx.stroke();
+}
+ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 1.4 * s;
+for (const t of [0.12, 0.9]) {
+ctx.beginPath(); ctx.moveTo((-24 + 44 * t) * s, (-2 - 2 * t) * s); ctx.lineTo((-18 + 44 * t) * s, (5 - 2 * t) * s); ctx.stroke();
+}
+ctx.restore();
+}
+ 
+function drawSummerKite(ctx, x, y, s, time, phase = 0, col = '#ff6fae') {
+ctx.save();
+ctx.translate(x, y);
+const sway = Math.sin(time * 1.3 + phase);
+ctx.rotate(sway * 0.18);
+ctx.strokeStyle = 'rgba(90, 70, 60, 0.55)'; ctx.lineWidth = 1 * s;
+ctx.beginPath(); ctx.moveTo(0, 8 * s); ctx.quadraticCurveTo(sway * 8 * s, 34 * s, sway * 4 * s, 64 * s); ctx.stroke();
+ctx.fillStyle = col; ctx.strokeStyle = 'rgba(120, 50, 80, 0.55)'; ctx.lineWidth = 1.4 * s;
+ctx.beginPath(); ctx.moveTo(0, -13 * s); ctx.lineTo(11 * s, 0); ctx.lineTo(0, 13 * s); ctx.lineTo(-11 * s, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1 * s;
+ctx.beginPath(); ctx.moveTo(0, -13 * s); ctx.lineTo(0, 13 * s); ctx.moveTo(-11 * s, 0); ctx.lineTo(11 * s, 0); ctx.stroke();
+ctx.fillStyle = '#ffd23f';
+for (let i = 0; i < 3; i++) {
+const ty = (18 + i * 13) * s;
+const tx = sway * (5 + i * 2) * s;
+ctx.beginPath(); ctx.moveTo(tx, ty - 3 * s); ctx.lineTo(tx + 4 * s, ty); ctx.lineTo(tx, ty + 3 * s); ctx.lineTo(tx - 4 * s, ty); ctx.closePath(); ctx.fill();
+}
+ctx.restore();
+}
+ 
+function drawSummerGull(ctx, x, y, s, time, phase = 0) {
+ctx.save();
+ctx.translate(x, y);
+ctx.rotate(Math.sin(time * 0.9 + phase) * 0.1);
+const flap = 0.45 + 0.55 * Math.abs(Math.sin(time * 3.4 + phase));
+ctx.fillStyle = '#ffffff'; ctx.strokeStyle = 'rgba(120, 140, 160, 0.6)'; ctx.lineWidth = 1.2 * s;
+for (const side of [-1, 1]) {
+ctx.save(); ctx.scale(side * flap, 1);
+ctx.beginPath(); ctx.moveTo(2 * s, 0); ctx.quadraticCurveTo(14 * s, -10 * s, 24 * s, -2 * s); ctx.quadraticCurveTo(14 * s, 1 * s, 4 * s, 5 * s); ctx.closePath(); ctx.fill(); ctx.stroke();
+ctx.restore();
+}
+ctx.fillStyle = '#ffffff';
+ctx.beginPath(); ctx.ellipse(0, 2 * s, 9 * s, 5 * s, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.beginPath(); ctx.arc(7 * s, -3 * s, 4.2 * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#2b2b2b'; ctx.beginPath(); ctx.arc(8.6 * s, -4 * s, 0.9 * s, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#ffb347'; ctx.beginPath(); ctx.moveTo(10.6 * s, -3 * s); ctx.lineTo(15 * s, -1.8 * s); ctx.lineTo(10.6 * s, -0.6 * s); ctx.closePath(); ctx.fill();
+ctx.restore();
+}
+ 
+function drawSummerFish(ctx, x, y, s, time, phase = 0, col = '#ff9a3c') {
+ctx.save();
+ctx.translate(x + Math.sin(time * 0.8 + phase) * 6 * s, y + Math.sin(time * 1.6 + phase) * 2.5 * s);
+ctx.scale(s, s);
+ctx.fillStyle = col; ctx.strokeStyle = 'rgba(150, 80, 30, 0.55)'; ctx.lineWidth = 1.2;
+ctx.beginPath(); ctx.ellipse(0, 0, 9, 5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(15, -5); ctx.lineTo(15, 5); ctx.closePath(); ctx.fill(); ctx.stroke();
+ctx.beginPath(); ctx.moveTo(-2, -4); ctx.lineTo(2, -8); ctx.lineTo(5, -3); ctx.closePath(); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-4, -1, 2.2, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#2b2b2b'; ctx.beginPath(); ctx.arc(-4.4, -1, 1.0, 0, Math.PI * 2); ctx.fill();
+ctx.restore();
+}
+ 
+function drawSummerMusicNote(ctx, x, y, s, time, phase = 0) {
+ctx.save();
+ctx.translate(x, y + Math.sin(time * 1.4 + phase) * 2 * s);
+ctx.rotate(Math.sin(time * 1.1 + phase) * 0.12);
+ctx.fillStyle = '#2f4a8f'; ctx.strokeStyle = '#2f4a8f'; ctx.lineWidth = 1.8 * s;
+ctx.beginPath(); ctx.ellipse(-4 * s, 4 * s, 4.2 * s, 3.0 * s, -0.35, 0, Math.PI * 2); ctx.fill();
+ctx.beginPath(); ctx.moveTo(0, 3 * s); ctx.lineTo(0, -10 * s); ctx.stroke();
+ctx.beginPath(); ctx.moveTo(0, -10 * s); ctx.quadraticCurveTo(8 * s, -9 * s, 7 * s, -2 * s); ctx.stroke();
+ctx.fillStyle = '#ff6fae'; ctx.beginPath(); ctx.arc(7 * s, -2 * s, 2.2 * s, 0, Math.PI * 2); ctx.fill();
+ctx.restore();
+}
+
+
+const SUMMER_STANDING = [
+
+{ x: 12920, z: 610, w: 50, draw: (c, t, n) => drawSummerUmbrellaSet(c, 12920, 610, 1.0, t, n, 0.3) },
+{ x: 14080, z: 612, w: 50, draw: (c, t, n) => drawSummerUmbrellaSet(c, 14080, 612, 0.95, t, n, 1.1) },
+{ x: 7110, z: 606, w: 50, draw: (c, t, n) => drawSummerUmbrellaSet(c, 7110, 606, 0.95, t, n, 1.9) },
+{ x: 12020, z: 616, w: 50, draw: (c, t, n) => drawSummerUmbrellaSet(c, 12020, 616, 1.0, t, n, 2.7) },
+{ x: 17420, z: 612, w: 50, draw: (c, t, n) => drawSummerUmbrellaSet(c, 17420, 612, 0.95, t, n, 3.5) },
+
+{ x: 13200, z: 608, w: 34, draw: (c, t, n) => drawSummerIceCreamBig(c, 13200, 608, 1.0, t, n, 0.4) },
+{ x: 7530, z: 604, w: 34, draw: (c, t, n) => drawSummerIceCreamBig(c, 7530, 604, 0.95, t, n, 1.6) },
+{ x: 16950, z: 608, w: 34, draw: (c, t, n) => drawSummerIceCreamBig(c, 16950, 608, 1.0, t, n, 2.8) },
+
+{ x: 9050, z: 624, w: 34, draw: (c, t, n) => drawSummerFlagMast(c, 9050, 624, 0.95, t, n, 0.8) },
+{ x: 12120, z: 626, w: 34, draw: (c, t, n) => drawSummerFlagMast(c, 12120, 626, 1.0, t, n, 1.9) },
+{ x: 13030, z: 626, w: 34, draw: (c, t, n) => drawSummerFlagMast(c, 13030, 626, 1.0, t, n, 3.0) },
+{ x: 13950, z: 622, w: 34, draw: (c, t, n) => drawSummerFlagMast(c, 13950, 622, 0.95, t, n, 4.1) },
+
+{ x: 11950, z: 620, w: 36, draw: (c, t, n) => drawSummerBallFountain(c, 11950, 620, 19, t, n, 0.6) },
+{ x: 7320, z: 606, w: 34, draw: (c, t, n) => drawSummerBallFountain(c, 7320, 606, 18, t, n, 1.8) },
+{ x: 16720, z: 604, w: 34, draw: (c, t, n) => drawSummerBallFountain(c, 16720, 604, 18, t, n, 3.0) },
+
+{ x: 10280, z: 598, w: 36, draw: (c, t, n) => drawSummerFlowerBike(c, 10280, 598, 1.0, t, n, 0.5) },
+{ x: 10960, z: 598, w: 36, draw: (c, t, n) => drawSummerFlowerBike(c, 10960, 598, 1.0, t, n, 1.7) },
+{ x: 14950, z: 598, w: 40, draw: (c, t, n) => drawSummerFlowerCart(c, 14950, 598, 1.0, t, n, 2.9) },
+{ x: 18650, z: 598, w: 40, draw: (c, t, n) => drawSummerFlowerCart(c, 18650, 598, 0.95, t, n, 3.8) },
+
+{ x: 13300, z: 604, w: 44, draw: (c, t, n) => drawSummerMarketStall(c, 13300, 604, 1.0, t, n, 0.4) },
+{ x: 13860, z: 604, w: 44, draw: (c, t, n) => drawSummerMarketStall(c, 13860, 604, 0.95, t, n, 1.5) },
+{ x: 6440, z: 606, w: 44, draw: (c, t, n) => drawSummerMarketStall(c, 6440, 606, 0.95, t, n, 2.6) },
+{ x: 13100, z: 604, w: 36, draw: (c, t, n) => drawSummerLemonadeStand(c, 13100, 604, 1.0, t, n, 0.8) },
+{ x: 17820, z: 604, w: 36, draw: (c, t, n) => drawSummerLemonadeStand(c, 17820, 604, 0.95, t, n, 2.0) },
+{ x: 7460, z: 604, w: 42, draw: (c, t, n) => drawSummerHammock(c, 7460, 604, 1.0, t, n, 0.7) },
+{ x: 17150, z: 608, w: 42, draw: (c, t, n) => drawSummerHammock(c, 17150, 608, 1.0, t, n, 1.9) },
+{ x: 18780, z: 604, w: 42, draw: (c, t, n) => drawSummerHammock(c, 18780, 604, 0.95, t, n, 3.1) },
+{ x: 6090, z: 590, w: 36, draw: (c, t, n) => drawSummerFlowerBed(c, 6090, 590, 1.0, t, n, 0.4) },
+{ x: 9450, z: 590, w: 36, draw: (c, t, n) => drawSummerFlowerBed(c, 9450, 590, 1.0, t, n, 1.2) },
+{ x: 10360, z: 590, w: 36, draw: (c, t, n) => drawSummerFlowerBed(c, 10360, 590, 0.95, t, n, 2.0) },
+{ x: 14160, z: 592, w: 36, draw: (c, t, n) => drawSummerFlowerBed(c, 14160, 592, 1.0, t, n, 2.8) },
+{ x: 16480, z: 590, w: 36, draw: (c, t, n) => drawSummerFlowerBed(c, 16480, 590, 1.0, t, n, 3.6) },
+{ x: 17650, z: 590, w: 36, draw: (c, t, n) => drawSummerFlowerBed(c, 17650, 590, 0.95, t, n, 4.4) },
+{ x: 12600, z: 606, w: 24, draw: (c, t, n) => drawSummerInflatable(c, 12600, 606, 14, t, n, 'ring', 0.5) },
+{ x: 15600, z: 594, w: 24, draw: (c, t, n) => drawSummerInflatable(c, 15600, 594, 14, t, n, 'ball', 1.7) },
+{ x: 18180, z: 592, w: 24, draw: (c, t, n) => drawSummerInflatable(c, 18180, 592, 14, t, n, 'ring', 2.9) },
+{ x: 14780, z: 592, w: 32, draw: (c, t, n) => drawSummerTowel(c, 14780, 592, 1.0, t, n, 0.6) },
+{ x: 18300, z: 590, w: 32, draw: (c, t, n) => drawSummerTowel(c, 18300, 590, 1.0, t, n, 1.8) },
+{ x: 6170, z: 590, w: 32, draw: (c, t, n) => drawSummerTowel(c, 6170, 590, 0.95, t, n, 3.0) },
+];
+
+const SUMMER_SMALL_ICECREAMS = [[10640, 354, 0.9, 0.2, '#ff9bb8'], [11960, 354, 0.85, 1.5, '#ffd23f'], [12720, 354, 0.9, 2.7, '#b8e6c8'], [14010, 354, 0.9, 3.9, '#ffb3cb'], [16640, 354, 0.85, 5.0, '#ff9a3c']];
+const SUMMER_MUSIC_NOTES = [[10110, 350, 1.0, 0.4], [11360, 350, 0.95, 1.8], [13320, 350, 0.95, 3.0], [15020, 350, 1.0, 4.3]];
+const SUMMER_BALLOON_SPOTS = [[9825, 326, 3, 0.3], [10310, 326, 3, 1.1], [11020, 326, 3, 1.9], [12360, 326, 3, 2.7], [13010, 326, 3, 3.5], [13720, 326, 3, 4.3], [16600, 326, 3, 5.1]];
+const SUMMER_KITES = [[3600, 210, 1.0, 0.2, '#ff6fae'], [7700, 190, 0.95, 1.3, '#ffd23f'], [13350, 205, 0.95, 2.4, '#2f7fe0'], [17200, 195, 1.0, 3.6, '#3fb85a']];
+const SUMMER_GULLS = [[3400, 245, 0.9, 3.7], [7900, 250, 1.0, 0.3], [14420, 220, 0.95, 1.4], [16520, 235, 0.95, 2.6]];
+const SUMMER_FISHES = [[14350, 494, 0.95, 0.2, '#ff9a3c'], [14600, 488, 0.9, 1.5, '#ffd23f'], [7900, 470, 0.9, 2.8, '#ff6fae']];
+
 
 function drawHolidaySummerWorld(ctx, night, elapsed, viewLeft, viewRight, depthItems = null) {
 ctx.save();
@@ -14491,6 +15299,48 @@ drawSummerFlagGarland(ctx, lx1, 378, lx2, 378, 52, n, elapsed, night, lx1 * 0.01
 if (SUMMER_ARCH_X + 120 >= viewLeft && SUMMER_ARCH_X - 120 <= viewRight) {
 if (depthItems) depthItems.push({ z: SUMMER_ARCH_Y, draw: (c) => drawSummerArch(c, SUMMER_ARCH_X, SUMMER_ARCH_Y, night, elapsed) });
 else drawSummerArch(ctx, SUMMER_ARCH_X, SUMMER_ARCH_Y, night, elapsed);
+}
+
+for (const [ix, iy, is, ip, icol] of SUMMER_SMALL_ICECREAMS) {
+if (ix + 30 < viewLeft || ix - 30 > viewRight) continue;
+drawSummerSmallIceCream(ctx, ix, iy, is, elapsed, ip, icol);
+}
+for (const [nx, ny, ns, np] of SUMMER_MUSIC_NOTES) {
+if (nx + 30 < viewLeft || nx - 30 > viewRight) continue;
+drawSummerMusicNote(ctx, nx, ny, ns, elapsed, np);
+}
+for (const [bx, by, bn, bp] of SUMMER_BALLOON_SPOTS) {
+if (bx + 50 < viewLeft || bx - 50 > viewRight) continue;
+drawSummerBalloonCluster(ctx, bx, by, bn, elapsed, night, bp, 0.9);
+}
+
+for (const [kx, ky, ks, kp, kc] of SUMMER_KITES) {
+const x = kx + Math.sin(elapsed * 0.6 + kp) * 28;
+if (x + 50 < viewLeft || x - 50 > viewRight) continue;
+const y = ky + Math.sin(elapsed * 1.1 + kp * 1.6) * 10;
+drawSummerKite(ctx, x, y, ks, elapsed, kp, kc);
+}
+for (const [gx, gy, gs, gp] of SUMMER_GULLS) {
+const x = gx + Math.sin(elapsed * 0.5 + gp) * 34;
+if (x + 50 < viewLeft || x - 50 > viewRight) continue;
+const y = gy + Math.sin(elapsed * 1.2 + gp * 1.5) * 12;
+drawSummerGull(ctx, x, y, gs, elapsed, gp);
+}
+for (const [fx, fy, fs, fp, fc] of SUMMER_FISHES) {
+if (fx + 40 < viewLeft || fx - 40 > viewRight) continue;
+drawSummerFish(ctx, fx, fy, fs, elapsed, fp, fc);
+}
+
+for (let pi = 0; pi < HOLIDAY_GARLAND_PAIRS.length; pi += 2) {
+const [lx1, lx2] = HOLIDAY_GARLAND_PAIRS[pi];
+if (lx2 + 80 < viewLeft || lx1 - 80 > viewRight) continue;
+drawSummerFlagGarland(ctx, lx1 + 8, 432, lx2 - 8, 432, 20, 8, elapsed, night, lx1 * 0.011, 0.9);
+}
+
+for (const it of SUMMER_STANDING) {
+if (it.x + it.w + 60 < viewLeft || it.x - it.w - 60 > viewRight) continue;
+if (depthItems) depthItems.push({ z: it.z, draw: (c) => { c.save(); c.lineJoin = 'round'; c.lineCap = 'round'; it.draw(c, elapsed, night); c.restore(); } });
+else it.draw(ctx, elapsed, night);
 }
 ctx.restore();
 }
