@@ -27,6 +27,7 @@ import { PONY_BY_ID } from './src/config/ponies.js';
 import { NPC_DEFINITIONS } from './src/config/npcs.js';
 import { drawPonyCostume, drawSpikeCostume, PONY_COSTUME_FIXED } from './src/render/PonyCostumes.js';
 import { drawHalloweenCostume, drawSpikeHalloweenCostume, HALLOWEEN_SHOWCASE, halloweenCostumeWingRecolor } from './src/render/HalloweenCostumes.js';
+import { drawSpringSummerCostume, drawSpikeSpringSummerCostume, SPRING_SUMMER_SHOWCASE } from './src/render/SpringSummerCostumes.js';
 
 // Polyfills / safety for mobile browsers (older WebView).
 if (typeof CanvasRenderingContext2D !== 'undefined') {
@@ -106,6 +107,10 @@ let costumesOnly = false;
 let halloweenOnly = false;
 let halloweenPage = 0;
 let halloweenBg = 'neutral';
+let ssOnly = false;
+let ssSeason = 'spring';
+let ssPage = 0;
+let ssBg = 'neutral';
 
 let scale = 1;
 let baseScale = 1;
@@ -258,8 +263,73 @@ const HALLOWEEN_PAGES = [
   { name: 'Игровые 2/2', rows: ['rarity', 'applejack', 'cadance', 'spike'].map(halloweenIndivRow) },
 ];
 
+// ===== Секция «ВЕСНА / ЛЕТО» — прототип (docs/COSTUMES_SPRING_SUMMER_SPEC.md, этап 1) =====
+// Костюмы показываются ВСЕГДА в этом режиме; в игре их подключит PonyRenderer на этапе 2.
+let ssRowH = 190;
+const SS_NAMES = HALLOWEEN_NAMES;
+const SS_NPC_SAMPLES = {
+  spring: {
+    fairy: ['apple_bloom', 'sweetie_belle', 'trixie'],
+    gardener: ['big_mac', 'cheese_sandwich', 'sweetie_belle'],
+    butterfly: ['sweetie_belle', 'big_mac', 'trixie'],
+    bunny: ['big_mac', 'sweetie_belle', 'shining_armor'],
+    bee: ['sweetie_belle', 'big_mac', 'trixie'],
+    raincoat: ['apple_bloom', 'trixie', 'shining_armor'],
+    kitten: ['cheese_sandwich', 'sweetie_belle', 'big_mac'],
+    gnome: ['big_mac', 'apple_bloom', 'cheese_sandwich'],
+  },
+  summer: {
+    ring: ['big_mac', 'cheese_sandwich', 'sweetie_belle'],
+    sunhat: ['apple_bloom', 'sweetie_belle', 'big_mac'],
+    icecream: ['big_mac', 'sweetie_belle', 'cheese_sandwich'],
+    fruit: ['cheese_sandwich', 'apple_bloom', 'shining_armor'],
+    fisher: ['big_mac', 'sweetie_belle', 'cheese_sandwich'],
+    surfer: ['cheese_sandwich', 'apple_bloom', 'big_mac'],
+    starfish: ['big_mac', 'sweetie_belle', 'apple_bloom'],
+    pirate: ['big_mac', 'trixie', 'cheese_sandwich'],
+  },
+};
+function ssSeasonTitle(sea) { return sea === 'summer' ? 'ЛЕТО' : 'ВЕСНА'; }
+function ssCommonRow(sea, arch) {
+  const sc = SPRING_SUMMER_SHOWCASE[sea];
+  const pair = (SS_NPC_SAMPLES[sea] && SS_NPC_SAMPLES[sea][arch]) || ['apple_bloom', 'big_mac', 'trixie'];
+  const vs = sc.variants[arch] || [];
+  return {
+    title: ssSeasonTitle(sea) + ' · ОБЩИЙ · ' + (sc.labels[arch] || arch),
+    items: vs.map((m, i) => {
+      const npc = pair[i] || pair[0];
+      return {
+        npc, kind: 'springSummer', costume: { season: sea, set: arch, variant: m.v }, label: SS_NAMES[npc] || npc,
+        sub: 'вар. ' + m.v + ' · ' + m.label + (m.g === 'f' ? ' (ж)' : m.g === 'm' ? ' (м)' : ''),
+      };
+    }),
+  };
+}
+function ssIndivRow(sea, id) {
+  const name = SS_NAMES[id] || id;
+  const sc = SPRING_SUMMER_SHOWCASE[sea];
+  const labels = sc.individual[id] || ['', ''];
+  const items = [];
+  for (const v of [1, 2]) {
+    const costume = id === 'spike' ? { season: sea, set: 'spikeSpringSummer', variant: v } : { season: sea, set: 'individual', id, variant: v };
+    items.push({ npc: id, kind: 'springSummer', costume, label: name, sub: 'вар. ' + v + ' · ' + labels[v - 1] });
+  }
+  return { title: ssSeasonTitle(sea) + ' · ' + name.toUpperCase(), items };
+}
+const SS_PAGES = [
+  { season: 'spring', name: 'Общие 1/2', rows: ['fairy', 'gardener', 'butterfly', 'bunny'].map((a) => ssCommonRow('spring', a)) },
+  { season: 'spring', name: 'Общие 2/2', rows: ['bee', 'raincoat', 'kitten', 'gnome'].map((a) => ssCommonRow('spring', a)) },
+  { season: 'spring', name: 'Игровые 1/2', rows: ['twilight', 'pinkie', 'rainbow', 'fluttershy'].map((id) => ssIndivRow('spring', id)) },
+  { season: 'spring', name: 'Игровые 2/2', rows: ['rarity', 'applejack', 'cadance', 'spike'].map((id) => ssIndivRow('spring', id)) },
+  { season: 'summer', name: 'Общие 1/2', rows: ['ring', 'sunhat', 'icecream', 'fruit'].map((a) => ssCommonRow('summer', a)) },
+  { season: 'summer', name: 'Общие 2/2', rows: ['fisher', 'surfer', 'starfish', 'pirate'].map((a) => ssCommonRow('summer', a)) },
+  { season: 'summer', name: 'Игровые 1/2', rows: ['twilight', 'pinkie', 'rainbow', 'fluttershy'].map((id) => ssIndivRow('summer', id)) },
+  { season: 'summer', name: 'Игровые 2/2', rows: ['rarity', 'applejack', 'cadance', 'spike'].map((id) => ssIndivRow('summer', id)) },
+];
+
 let costumeLayout = null;
 let halloweenLayout = null;
+let ssLayout = null;
 
 function makePonyMock(def, costume, halloween = false) {
   const pose = {
@@ -277,12 +347,15 @@ function makePonyMock(def, costume, halloween = false) {
     diamondOrbitTimer: 0, cadanceLoveTimer: 0, animSeed: 0.7, gaitPhase: 0, vx: 0, vz: 0, state: 'idle',
     costumeHook: null,
   };
-  if (costume && costume.set !== 'spikeGnome' && costume.set !== 'spikeHalloween') {
-    mock.costumeHook = halloween
+  const kind = halloween === true ? 'halloween' : halloween;
+  if (costume && costume.set !== 'spikeGnome' && costume.set !== 'spikeHalloween' && costume.set !== 'spikeSpringSummer') {
+    mock.costumeHook = kind === 'halloween'
       ? (c, layer, p, el) => drawHalloweenCostume(c, layer, p, el, costume)
-      : (c, layer, p, el) => drawPonyCostume(c, layer, p, el, costume);
+      : kind === 'springSummer'
+        ? (c, layer, p, el) => drawSpringSummerCostume(c, layer, p, el, costume)
+        : (c, layer, p, el) => drawPonyCostume(c, layer, p, el, costume);
   }
-  if (halloween && costume) {
+  if (kind === 'halloween' && costume) {
     const wc = halloweenCostumeWingRecolor(costume);
     if (wc) mock._hwWingColors = wc;
   }
@@ -290,10 +363,11 @@ function makePonyMock(def, costume, halloween = false) {
 }
 
 function drawCostumePony(ctx, item, elapsed) {
-  if (!item._mock) item._mock = makePonyMock(item.def, item.costume, item.kind === 'halloween');
+  if (!item._mock) item._mock = makePonyMock(item.def, item.costume, item.kind === 'halloween' ? 'halloween' : item.kind);
   ponyRenderer.render(ctx, item._mock, elapsed, null);
   if (item.costume && item.costume.set === 'spikeGnome') drawSpikeCostume(ctx, elapsed, item.costume);
   if (item.costume && item.costume.set === 'spikeHalloween') drawSpikeHalloweenCostume(ctx, elapsed, item.costume);
+  if (item.costume && item.costume.set === 'spikeSpringSummer') drawSpikeSpringSummerCostume(ctx, elapsed, item.costume);
 }
 
 function measureCostumeRows(rows, rowH, gap = COSTUME_GAP) {
@@ -368,6 +442,23 @@ function buildCostumeLayout() {
   }));
   costumeLayout = measureCostumeRows(rows, COSTUME_ROW_H);
   layoutHalloween();
+  layoutSpringSummer();
+}
+
+function ssRowSpecs() {
+  return SS_PAGES.map((pg) => pg.rows.map((spec) => ({
+    title: spec.title,
+    items: spec.items.map((it) => ({ ...it, def: costumeDef(it.npc), bbox: null, pos: 0 })),
+  })));
+}
+function layoutSpringSummer() {
+  // Первый проход — измерить высоту костюмов, чтобы строка и подписи не перекрывались.
+  const probes = ssRowSpecs().map((sp) => measureCostumeRows(sp, 600, 100));
+  let maxH = 0;
+  for (const probe of probes) for (const row of probe.rows) for (const it of row.items) maxH = Math.max(maxH, it.bbox.y1 - it.bbox.y0);
+  ssRowH = Math.ceil(maxH + 128);
+  const specs = ssRowSpecs();
+  ssLayout = SS_PAGES.map((pg, i) => measureCostumeRows(specs[i], ssRowH, 110));
 }
 
 function layoutHalloween() {
@@ -381,7 +472,26 @@ function layoutHalloween() {
   ));
 }
 
-function renderCostumeSection(ctx, elapsed, L = costumeLayout, rowH = COSTUME_ROW_H, textCol = '#111', subCol = '#2b2b2b', lineCol = '#555') {
+function ssWrap(text, max) {
+  const words = String(text).split(' ');
+  const lines = [''];
+  for (const w of words) {
+    const cur = lines[lines.length - 1];
+    if (!cur) lines[lines.length - 1] = w;
+    else if ((cur + ' ' + w).length <= max) lines[lines.length - 1] = cur + ' ' + w;
+    else if (lines.length < 2) lines.push(w);
+    else lines[1] += ' ' + w;
+  }
+  return lines;
+}
+
+function ssRowTop(row) {
+  let top = row.groundY;
+  for (const it of row.items) if (it.bbox) top = Math.min(top, row.groundY + it.bbox.y0);
+  return top;
+}
+
+function renderCostumeSection(ctx, elapsed, L = costumeLayout, rowH = COSTUME_ROW_H, textCol = '#111', subCol = '#2b2b2b', lineCol = '#555', topLabels = false) {
   if (!L) return;
   for (const row of L.rows) {
     ctx.strokeStyle = lineCol;
@@ -392,8 +502,8 @@ function renderCostumeSection(ctx, elapsed, L = costumeLayout, rowH = COSTUME_RO
     ctx.stroke();
     ctx.fillStyle = textCol;
     ctx.textAlign = 'left';
-    ctx.font = Math.min(26, 44 / scale) + 'px sans-serif';
-    ctx.fillText(row.title, L.x0 + 16, row.groundY - (rowH - 22));
+    ctx.font = (topLabels ? Math.min(24, 40 / scale) : Math.min(26, 44 / scale)) + 'px sans-serif';
+    ctx.fillText(row.title, L.x0 + 16, topLabels ? ssRowTop(row) - 80 : row.groundY - (rowH - 22));
   }
   for (const row of L.rows) {
     for (const it of row.items) {
@@ -408,17 +518,24 @@ function renderCostumeSection(ctx, elapsed, L = costumeLayout, rowH = COSTUME_RO
       ctx.restore();
     }
   }
-  const font1 = Math.min(20, 34 / scale);
-  const font2 = Math.min(15, 26 / scale);
+  const font1 = topLabels ? Math.min(17, 30 / scale) : Math.min(20, 34 / scale);
+  const font2 = topLabels ? Math.min(14, 24 / scale) : Math.min(15, 26 / scale);
   ctx.textAlign = 'center';
   for (const row of L.rows) {
     for (const it of row.items) {
+      const topY = topLabels ? ssRowTop(row) : 0;
       ctx.fillStyle = textCol;
       ctx.font = 'bold ' + font1 + 'px sans-serif';
-      ctx.fillText(it.label, it.pos, row.groundY - (rowH - 40));
+      ctx.fillText(it.label, it.pos, topLabels ? topY - 54 : row.groundY - (rowH - 40));
       ctx.fillStyle = subCol;
       ctx.font = font2 + 'px sans-serif';
-      ctx.fillText(it.sub, it.pos, row.groundY - (rowH - 57));
+      if (topLabels) {
+        const lines = ssWrap(it.sub, 15);
+        ctx.fillText(lines[0] || '', it.pos, topY - 33);
+        if (lines[1]) ctx.fillText(lines[1], it.pos, topY - 18);
+      } else {
+        ctx.fillText(it.sub, it.pos, row.groundY - (rowH - 57));
+      }
     }
   }
 }
@@ -456,6 +573,29 @@ function halloweenTextColors() {
   return light
     ? { text: '#f2f2f2', sub: '#d6d6d6', line: 'rgba(255,255,255,0.45)' }
     : { text: '#111111', sub: '#1f2a1f', line: 'rgba(20,40,20,0.45)' };
+}
+
+function drawSsBackdrop(cssW, cssH) {
+  const grass = ssBg === 'grass';
+  const nightK = night > 0.6 ? 2 : night > 0.2 ? 1 : 0;
+  const col = grass
+    ? ['#6cbf4a', '#4d8f3a', '#1f3d28'][nightK]
+    : ['#9a9a9a', '#767680', '#2b2f3a'][nightK];
+  ctx.fillStyle = col;
+  ctx.fillRect(0, 0, cssW, cssH);
+  if (!grass) return;
+  const n = Math.round((cssW * cssH) / 1500);
+  ctx.lineWidth = 1;
+  for (let i = 0; i < n; i++) {
+    const x = hwHash(i * 1.7 + 3) * cssW;
+    const y = hwHash(i * 3.1 + 11) * cssH;
+    const h = 3 + hwHash(i * 5.3) * 5;
+    ctx.strokeStyle = nightK === 2 ? 'rgba(140,200,150,0.16)' : (i % 3 ? 'rgba(30,90,30,0.22)' : 'rgba(240,255,180,0.22)');
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (hwHash(i * 7.1) - 0.5) * 3, y - h);
+    ctx.stroke();
+  }
 }
 
 function measureItem(item) {
@@ -664,6 +804,10 @@ function computeLayout() {
 }
 
 function worldBounds() {
+  if (ssOnly && ssLayout) {
+    const L = ssLayout[Math.min(ssPage, ssLayout.length - 1)];
+    return { x0: L.x0 - MARGIN, x1: L.x1 + MARGIN, y0: L.y0 - MARGIN, y1: L.y1 + MARGIN };
+  }
   if (halloweenOnly && halloweenLayout) {
     const L = halloweenLayout[Math.min(halloweenPage, halloweenLayout.length - 1)];
     return { x0: L.x0 - MARGIN, x1: L.x1 + MARGIN, y0: L.y0 - MARGIN, y1: L.y1 + MARGIN };
@@ -744,6 +888,18 @@ function render() {
     ctx.translate(cssW / 2 + panX, cssH / 2 + panY);
     ctx.scale(scale, scale);
     renderCostumeSection(ctx, Date.now() / 1000, L, HALLOWEEN_ROW_H, tc.text, tc.sub, tc.line);
+    ctx.restore();
+    return;
+  }
+
+  if (ssOnly && ssLayout) {
+    drawSsBackdrop(cssW, cssH);
+    const L = ssLayout[Math.min(ssPage, ssLayout.length - 1)];
+    const tc = halloweenTextColors();
+    ctx.save();
+    ctx.translate(cssW / 2 + panX, cssH / 2 + panY);
+    ctx.scale(scale, scale);
+    renderCostumeSection(ctx, Date.now() / 1000, L, ssRowH, tc.text, tc.sub, tc.line, true);
     ctx.restore();
     return;
   }
@@ -1063,13 +1219,13 @@ function renderToolbar() {
   const btnAll = document.createElement('button');
   btnAll.textContent = 'Все сезоны';
   btnAll.className = allMode ? 'active' : '';
-  btnAll.onclick = () => { allMode = true; costumesOnly = false; halloweenOnly = false; fitView(); render(); renderToolbar(); };
+  btnAll.onclick = () => { allMode = true; costumesOnly = false; halloweenOnly = false; ssOnly = false; fitView(); render(); renderToolbar(); };
   toolbar.appendChild(btnAll);
   SEASONS.forEach(s => {
     const b = document.createElement('button');
     b.textContent = s.name;
-    b.className = (!allMode && !costumesOnly && !halloweenOnly && current === s.idx) ? 'active' : '';
-    b.onclick = () => { allMode = false; costumesOnly = false; halloweenOnly = false; current = s.idx; fitView(); render(); renderToolbar(); };
+    b.className = (!allMode && !costumesOnly && !halloweenOnly && !ssOnly && current === s.idx) ? 'active' : '';
+    b.onclick = () => { allMode = false; costumesOnly = false; halloweenOnly = false; ssOnly = false; current = s.idx; fitView(); render(); renderToolbar(); };
     toolbar.appendChild(b);
   });
   const btnHoliday = document.createElement('button');
@@ -1082,14 +1238,42 @@ function renderToolbar() {
   btnCostumes.textContent = 'Костюмы';
   btnCostumes.className = costumesOnly ? 'active' : '';
   btnCostumes.setAttribute('aria-pressed', costumesOnly ? 'true' : 'false');
-  btnCostumes.onclick = () => { costumesOnly = !costumesOnly; halloweenOnly = false; if (costumesOnly) allMode = false; fitView(); render(); renderToolbar(); };
+  btnCostumes.onclick = () => { costumesOnly = !costumesOnly; halloweenOnly = false; ssOnly = false; if (costumesOnly) allMode = false; fitView(); render(); renderToolbar(); };
   toolbar.appendChild(btnCostumes);
   const btnHalloween = document.createElement('button');
   btnHalloween.textContent = 'Хэллоуин';
   btnHalloween.className = halloweenOnly ? 'active' : '';
   btnHalloween.setAttribute('aria-pressed', halloweenOnly ? 'true' : 'false');
-  btnHalloween.onclick = () => { halloweenOnly = !halloweenOnly; if (halloweenOnly) { allMode = false; costumesOnly = false; } fitView(); render(); renderToolbar(); };
+  btnHalloween.onclick = () => { halloweenOnly = !halloweenOnly; if (halloweenOnly) { allMode = false; costumesOnly = false; ssOnly = false; } fitView(); render(); renderToolbar(); };
   toolbar.appendChild(btnHalloween);
+  const btnSpring = document.createElement('button');
+  btnSpring.textContent = 'Весна';
+  btnSpring.className = (ssOnly && ssSeason === 'spring') ? 'active' : '';
+  btnSpring.setAttribute('aria-pressed', (ssOnly && ssSeason === 'spring') ? 'true' : 'false');
+  btnSpring.onclick = () => { ssOnly = true; ssSeason = 'spring'; ssPage = 0; allMode = false; costumesOnly = false; halloweenOnly = false; fitView(); render(); renderToolbar(); };
+  toolbar.appendChild(btnSpring);
+  const btnSummer = document.createElement('button');
+  btnSummer.textContent = 'Лето';
+  btnSummer.className = (ssOnly && ssSeason === 'summer') ? 'active' : '';
+  btnSummer.setAttribute('aria-pressed', (ssOnly && ssSeason === 'summer') ? 'true' : 'false');
+  btnSummer.onclick = () => { ssOnly = true; ssSeason = 'summer'; ssPage = 4; allMode = false; costumesOnly = false; halloweenOnly = false; fitView(); render(); renderToolbar(); };
+  toolbar.appendChild(btnSummer);
+  if (ssOnly) {
+    SS_PAGES.forEach((pg, idx) => {
+      if (pg.season !== ssSeason) return;
+      const b = document.createElement('button');
+      b.textContent = pg.name;
+      b.className = ssPage === idx ? 'active' : '';
+      b.setAttribute('aria-pressed', ssPage === idx ? 'true' : 'false');
+      b.onclick = () => { ssPage = idx; fitView(); render(); renderToolbar(); };
+      toolbar.appendChild(b);
+    });
+    const btnSsBg = document.createElement('button');
+    btnSsBg.textContent = ssBg === 'grass' ? 'Фон: трава' : 'Фон: нейтральный';
+    btnSsBg.onclick = () => { ssBg = ssBg === 'grass' ? 'neutral' : 'grass'; render(); renderToolbar(); };
+    toolbar.appendChild(btnSsBg);
+  }
+
   if (halloweenOnly) {
     HALLOWEEN_PAGES.forEach((pg, idx) => {
       const b = document.createElement('button');
