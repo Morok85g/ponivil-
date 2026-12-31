@@ -1829,11 +1829,16 @@ function bootstrap() {
 
   function onRender(elapsed) {
     if (dressUp.isOpen || beautyGame.opened || bakeryGame.opened || builderGame.opened) return;
-    // Праздничные костюмы: только в мире (улица, интерьеры, замок) при празднике; осень → Хэллоуин, зима → зимние; в DressUp не рисуются.
+    // Праздничные костюмы: только в мире (улица, интерьеры, замок) при празднике; зима → зимние, осень → Хэллоуин, весна → весенние, лето → летние; в DressUp не рисуются.
     const sw = worldRenderer.getSeasonWeights();
     const holidayWinter = sw[3] || 0;
     const holidayAutumn = sw[2] || 0;
-    const holidaySeasonOn = (holidayWinter > 0.5) ? 'winter' : (holidayAutumn > 0.5) ? 'halloween' : null;
+    const holidaySpring = sw[0] || 0;
+    const holidaySummer = sw[1] || 0;
+    const holidaySeasonOn = (holidayWinter > 0.5) ? 'winter'
+      : (holidayAutumn > 0.5) ? 'halloween'
+      : (holidaySpring > 0.5) ? 'spring'
+      : (holidaySummer > 0.5) ? 'summer' : null;
     ponyRenderer.setHolidayCostumes({
       on: actionsState.holidayOn && !!holidaySeasonOn && !dressUp.isOpen,
       seed: actionsState.holidaySeed,

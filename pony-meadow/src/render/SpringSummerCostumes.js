@@ -2,9 +2,9 @@
  * Костюмы весны и лета (праздник) — этап 1: прототип для art-preview.
  * См. docs/COSTUMES_SPRING_SUMMER_SPEC.md.
  *
- * Модуль импортируется ТОЛЬКО art-preview.html: игровой бандл (PonyRenderer.js → PonyCostumes.js)
- * на этапе 1 не меняется. В мире (этап 2) PonyRenderer вызовет drawSpringSummerCostume /
- * drawSpikeSpringSummerCostume по тем же слоям, что и зимние костюмы: 'body', 'skirt', 'head'.
+ * Модуль импортируют art-preview.html и PonyRenderer.js (этап 2, ветка сезонов spring/summer).
+ * PonyRenderer вызывает drawSpringSummerCostume / drawSpikeSpringSummerCostume по тем же
+ * слоям, что и зимние костюмы: 'body', 'skirt', 'head'.
  *
  * Ноги: дальние — в слое 'body', ближние — в слое 'skirt'. Геометрия повторяет _drawSmoothLeg
  * по углам pony.pose — правки PonyRenderer не нужны. Крылья не трогаем (wingRecolor не используется).

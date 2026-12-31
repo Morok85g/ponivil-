@@ -3,6 +3,7 @@ import { renderSpikeSilhouette, renderDiscordSilhouette } from './NPCSilhouetteR
 import { drawSoftShadow, getSceneNight } from './LightShadow.js?v=shadow-3';
 import { drawPonyCostume, drawSpikeCostume, drawDiscordGnome, resolvePonyCostume } from './PonyCostumes.js';
 import { drawHalloweenCostume, drawSpikeHalloweenCostume, resolveHalloweenCostume } from './HalloweenCostumes.js';
+import { drawSpringSummerCostume, drawSpikeSpringSummerCostume, resolveSpringSummerCostume } from './SpringSummerCostumes.js';
 
 /** Плавный разворот пони: промежуточный масштаб по X из facingBlend (не даём фигуре схлопнуться в 0). */
 function faceScale(pony) {
@@ -69,13 +70,14 @@ export class PonyRenderer {
     this._holidayCostumeMode = 'winter';
   }
 
-  /** Включить/выключить праздничные костюмы в мировом рендере. seed стабилен на одно включение праздника. mode/season: 'halloween' | 'winter'. */
+  /** Включить/выключить праздничные костюмы в мировом рендере. seed стабилен на одно включение праздника. mode/season: 'halloween' | 'winter' | 'spring' | 'summer'. */
   setHolidayCostumes(opts) {
     this._holidayCostumeOn = !!(opts && opts.on);
     const seed = opts && Number.isFinite(opts.seed) ? opts.seed : 0;
     this._holidayCostumeSeed = seed >>> 0;
     const m = opts && (opts.mode || opts.season);
-    this._holidayCostumeMode = (m === 'halloween' || m === 'autumn') ? 'halloween' : 'winter';
+    this._holidayCostumeMode = (m === 'halloween' || m === 'autumn') ? 'halloween'
+      : (m === 'spring' || m === 'summer') ? m : 'winter';
   }
 
   /** Костюм для пони: приоритет — хук витрины, затем праздничный режим (null — без костюма). */
@@ -88,6 +90,12 @@ export class PonyRenderer {
       // В мир не передаём wingRecolor — вампиры без перекраски родных крыльев.
       return { set: c.set, variant: c.variant, id: c.id };
     }
+    if (this._holidayCostumeMode === 'spring' || this._holidayCostumeMode === 'summer') {
+      const c = resolveSpringSummerCostume(pony, this._holidayCostumeSeed, this._holidayCostumeMode);
+      if (!c) return null;
+      // В мир не передаём wingRecolor — родные крылья не перекрашиваются.
+      return { set: c.set, season: c.season, variant: c.variant, id: c.id };
+    }
     return resolvePonyCostume(pony, this._holidayCostumeSeed);
   }
 
@@ -97,8 +105,9 @@ export class PonyRenderer {
       return;
     }
     const costume = this._resolveCostume(pony);
-    if (!costume || costume.set === 'spikeGnome' || costume.set === 'discordGnome' || costume.set === 'spikeHalloween') return;
+    if (!costume || costume.set === 'spikeGnome' || costume.set === 'discordGnome' || costume.set === 'spikeHalloween' || costume.set === 'spikeSpringSummer') return;
     if (this._holidayCostumeMode === 'halloween') drawHalloweenCostume(ctx, layer, pony, elapsed, costume);
+    else if (this._holidayCostumeMode === 'spring' || this._holidayCostumeMode === 'summer') drawSpringSummerCostume(ctx, layer, pony, elapsed, costume);
     else drawPonyCostume(ctx, layer, pony, elapsed, costume);
   }
 
@@ -108,7 +117,8 @@ export class PonyRenderer {
     if (!costume) return;
     const isDiscord = costume.set === 'discordGnome';
     const isSpikeHalloween = costume.set === 'spikeHalloween';
-    if (costume.set !== 'spikeGnome' && !isDiscord && !isSpikeHalloween) return;
+    const isSpikeSpringSummer = costume.set === 'spikeSpringSummer';
+    if (costume.set !== 'spikeGnome' && !isDiscord && !isSpikeHalloween && !isSpikeSpringSummer) return;
     ctx.save();
     ctx.translate(pony.x, pony.y);
     ctx.scale(faceScale(pony) * scale * (pony.squashX || 1), scale * (pony.squashY || 1));
@@ -126,6 +136,7 @@ export class PonyRenderer {
     }
     if (isDiscord) drawDiscordGnome(ctx, elapsed, costume);
     else if (isSpikeHalloween) drawSpikeHalloweenCostume(ctx, elapsed, costume);
+    else if (isSpikeSpringSummer) drawSpikeSpringSummerCostume(ctx, elapsed, costume);
     else drawSpikeCostume(ctx, elapsed, costume);
     ctx.restore();
   }
