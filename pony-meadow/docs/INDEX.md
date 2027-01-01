@@ -29,6 +29,12 @@
 | pony-meadow/docs/WEATHER_STAGE5_PLAN.md | этап 5 серии: следы погоды (лужи, сугробики, снег на крышах, капли на окнах, 5a–5d) | план (Free-подготовка) | WEATHER_WIND_PLAN, WEATHER_STAGE4_PLAN, WEATHER_SEASONS_PLAN, WEATHER_SPEC, ART_ACCEPTANCE |
 | pony-meadow/docs/TREES_GRASS_SEASONS.md | деревья/трава/сезоны/ветер — концепция и план | план (частично) | WEATHER_SEASONS_PLAN |
 | pony-meadow/docs/FIREWORKS_ROADMAP.md | салюты: типы, пул, UI, комбинации | план | GAME_VISION, CACHES |
+| pony-meadow/docs/FIREWORKS_TYPES_PLAN.md | типы салютов и панель выбора (сфера, кольцо, сердце, звезда, ива, пальма, крест, радуга, мерцание, хвост лошади, листопад, вихрь, фонтан) | план (Free-подготовка) | FIREWORKS_ROADMAP, GAME_VISION, CACHES |
+| pony-meadow/docs/RAINBOW_VAMPIRE_WINGS_PLAN.md | перекраска родных крыльев Rainbow в вампирские (только Rainbow, без изменения анимации) | план (Free-подготовка) | HALLOWEEN_COSTUMES_SPEC, COSTUMES_SPEC, ART_ACCEPTANCE |
+| pony-meadow/docs/CASTLE_DECOR_2B_1_PLAN.md | замок 2b-1: отделка стен (подсветка → карточки → цвет, CastleState, кэш) | план (Free-подготовка) | CASTLE_DECOR_PLAN, CASTLE_DECOR_2B_PLAN, ARCHITECTURE, CACHES |
+| pony-meadow/docs/UNIFORM_ICONS_PLAN.md | SVG-иконки профессий вместо эмодзи (10 иконок, duGetIconSvg, CSS, доступность) | план (Free-подготовка) | BACKLOG, REFACTOR_PLAN |
+| pony-meadow/docs/MINIGAME_ISKRA_COLORS_PLAN.md | мини-игра Искорки «мастерская красок» (этап 0: палитра, RYB-смешивание, кисти, холст) | план (Free-подготовка) | GAME_VISION, MINIGAME_ISKRA_COLORS |
+| pony-meadow/docs/PERFORMANCE_HOTSPOTS_PLAN.md | оптимизация горячих путей рендера (кэш-лимиты, частицы, бабочки, O(n²), праздничный декор) | план (Free-подготовка) | ARCHITECTURE, CACHES, REFACTOR_PLAN |
 | pony-meadow/docs/SNOWMAN_PLAN.md | снеговик зимой + мини-игра «нарядить» | план | WEATHER_SEASONS_PLAN, GAME_VISION |
 | pony-meadow/docs/HOLIDAYS_PLAN.md | праздники по сезонам | план | WEATHER_SEASONS_PLAN, GAME_VISION |
 | pony-meadow/docs/GRAPHICS_UPGRADE_PLAN.md | глобальная переработка графики мира | план | ART_RULES, QUALITY_REFERENCES, GAME_VISION |
