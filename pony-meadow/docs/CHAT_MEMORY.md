@@ -52,12 +52,13 @@
 - При смене чата/аккаунта — сверить git status/HEAD и памятку.
 - docs/INDEX.md — точка входа в документацию.
 
-## Текущее состояние (31.12.2026)
+## Текущее состояние (01.01.2027)
 
-- HEAD = origin/main = `a7e5f4d`, дерево чистое.
-- Этап 2 весна/лето в мире закоммичен (`d692209`): 4 файла, бандл 2720.5 КБ, 53 модуля; check-globals 0, check-emoji 13.
-- Powerful-лимиты кончились: этап 1 погоды (код) отложен; Free-заход — только документация. План этапа 1 сохранён в `docs/WEATHER_STAGE1_PLAN.md`. План этапа 2 (реакции пони + эмоции-облачка) сохранён в `docs/WEATHER_STAGE2_PLAN.md`. HEAD = origin/main = `a7e5f4d`, дерево чистое.
-- Будущие погодные явления (гроза/метель/торнадо/ветер) зафиксированы в `docs/WEATHER_SEASONS_PLAN.md` и `docs/WEATHER_SPEC.md` (раздел «Будущие погодные явления (этапы 4+)»).
+- HEAD = origin/main (верхний коммит — обновление доков после этапа 1 погоды `9c352d3`), дерево чистое.
+- Этап 1 погоды (`9c352d3`): `src/config/weather.js`, `WorldRenderer`, `UIRenderer`, `main.js`, `SoundEngine`, бандл 2732.6 КБ, 54 модуля; меню 8 строк, дождь (пул 90, плотные тучи, тёмное небо, приглушение 0.30), снег (пул 60, без звука), звук дождя после жеста с затуханием и остановкой цикла; check-globals 0, check-emoji 13.
+- Следующий шаг — ветер-база (этап 2): план в `docs/WEATHER_WIND_PLAN.md` (подшаги 2a–2d), ждём «ок» на план; реализация на Powerful.
+- Порядок этапов серии обновлён (WEATHER_SEASONS_PLAN.md, WEATHER_SPEC.md): 2 ветер-база → 3 реакции/облачка → 4 зонтики/укрытия → 5 следы погоды → 6 гроза → 7 метель → 8 добрый торнадо → 9 авто-погода/сохранение. План реакций — `docs/WEATHER_STAGE2_PLAN.md` (теперь этап 3).
+- Будущие погодные явления (гроза/метель/торнадо) зафиксированы в `docs/WEATHER_SEASONS_PLAN.md` и `docs/WEATHER_SPEC.md` (раздел «Будущие погодные явления (этапы 5+)»).
 
 ## Что сделано
 
@@ -73,12 +74,13 @@
 ## Что сделано (доки)
 
 - Подготовлены спеки весны/лета: SPRING_SUMMER_VARIETY_SPEC (разнообразие), COSTUMES_SPRING_SUMMER_SPEC (костюмы), COSTUME_PICKER_PLAN (ручной выбор H3). Код не менялся.
-- Этап 1 погоды отложен до Powerful; план сохранён в `docs/WEATHER_STAGE1_PLAN.md`; будущие явления зафиксированы в `docs/WEATHER_SEASONS_PLAN.md` / `docs/WEATHER_SPEC.md`. Код не менялся.
-- Этап 2 погоды (реакции пони + эмоции-облачка): план сохранён в `docs/WEATHER_STAGE2_PLAN.md` (подшаги 2a–2e). Код не менялся.
+- Этап 1 погоды реализован и закоммичен (`9c352d3`): база погоды, меню «Погода» (8 строк), дождь/снег, звук дождя; план — `docs/WEATHER_STAGE1_PLAN.md`.
+- Ветер-база (этап 2): план сохранён в `docs/WEATHER_WIND_PLAN.md` (сверка, состояние, UI 9 строк, влияние, подшаги 2a–2d, проверки, риски). Код не менялся.
+- Этап 3 серии (реакции пони + эмоции-облачка): план в `docs/WEATHER_STAGE2_PLAN.md` (подшаги 2a–2e). Код не менялся.
 
 ## Что дальше (Powerful)
 
-- Иконки профессий SVG, этап 2b-1 замка, распил god-модулей, горячие пути рендера, реализация весна/лето разнообразия и костюмов по спекам, мини-игра Искорки, погода/сезоны, лужа, море, салюты, пресеты интерьеров.
+- Ветер-база (этап 2) по WEATHER_WIND_PLAN после «ок» на план; затем реакции пони + эмоции-облачка (этап 3); иконки профессий SVG, этап 2b-1 замка, распил god-модулей, горячие пути рендера, реализация весна/лето разнообразия и костюмов по спекам, мини-игра Искорки, сезоны, лужа, море, салюты, пресеты интерьеров.
 
 ## Правила и уроки (кратко)
 
@@ -89,6 +91,6 @@
 
 ## Ссылки
 - INDEX.md; ART_RULES.md; ART_ACCEPTANCE.md.
-- Планы: WEATHER_SEASONS_PLAN.md, CASTLE_DECOR_PLAN.md, BEACH_SEA_PLAN.md, MUD_PUDDLE_PLAN.md, SNOWMAN_PLAN.md, HOLIDAYS_PLAN.md, GRAPHICS_UPGRADE_PLAN.md, FIREWORKS_ROADMAP.md, MINIGAME_ISKRA_COLORS.md.
+- Планы: WEATHER_SEASONS_PLAN.md, WEATHER_WIND_PLAN.md, WEATHER_STAGE1_PLAN.md, WEATHER_STAGE2_PLAN.md, CASTLE_DECOR_PLAN.md, BEACH_SEA_PLAN.md, MUD_PUDDLE_PLAN.md, SNOWMAN_PLAN.md, HOLIDAYS_PLAN.md, GRAPHICS_UPGRADE_PLAN.md, FIREWORKS_ROADMAP.md, MINIGAME_ISKRA_COLORS.md.
 - ARCHITECTURE.md; CACHES.md.
 "
