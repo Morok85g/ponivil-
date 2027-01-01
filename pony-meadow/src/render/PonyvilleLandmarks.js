@@ -3,6 +3,7 @@ import { drawSoftShadow } from './LightShadow.js?v=shadow-3';
 import { safeWeights } from '../config/seasons.js';
 import { drawSeasonSnowBlob, drawSeasonSnowStrip, drawSeasonRoofSnowCap } from './SeasonNature.js?v=season-5';
 import { holidayHooks } from './HolidayDecor.js';
+import { windFlagAngle, windFlagSway } from './WindWorld.js';
 
 /**
  * Каноничные архитектурные достопримечательности Понивилля, Клаудоминиум Радуги Дэш
@@ -418,12 +419,12 @@ export function drawStreetLamp(ctx, x, y, night) {
   ctx.restore();
 }
 
-/** Праздничная гирлянда-флажки Понивилля! */
+/** Праздничная гирлянда-флажки Понивилля! Колышется по ветру (при ветре 0 — как раньше). */
 export function drawBunting(ctx, x1, y1, x2, y2, elapsed) {
   ctx.save();
   const cols = ['#ff69a8', '#ffd644', '#66d9ff', '#7ae582', '#b388ff'];
-  const mx = (x1 + x2) * 0.5;
-  const my = (y1 + y2) * 0.5 + 34 + Math.sin(elapsed * 2.2) * 3;
+  const mx = (x1 + x2) * 0.5 + windFlagSway(elapsed, (x1 + x2) * 0.5, 0.4) * 6;
+  const my = (y1 + y2) * 0.5 + 34 + Math.sin(elapsed * 2.2) * 3 + windFlagSway(elapsed, mx, 1.1) * 4;
   ctx.strokeStyle = 'rgba(110, 82, 68, 0.72)';
   ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(mx, my, x2, y2); ctx.stroke();
@@ -432,8 +433,13 @@ export function drawBunting(ctx, x1, y1, x2, y2, elapsed) {
     const t = i / n;
     const fx = (1 - t) * (1 - t) * x1 + 2 * (1 - t) * t * mx + t * t * x2;
     const fy = (1 - t) * (1 - t) * y1 + 2 * (1 - t) * t * my + t * t * y2;
+    const tilt = windFlagAngle(elapsed, x1 + i * 41, i * 0.7) * 0.9;
     ctx.fillStyle = cols[i % cols.length];
-    ctx.beginPath(); ctx.moveTo(fx - 9, fy); ctx.lineTo(fx + 9, fy); ctx.lineTo(fx, fy + 16); ctx.closePath(); ctx.fill();
+    ctx.save();
+    ctx.translate(fx, fy);
+    if (tilt) ctx.rotate(tilt);
+    ctx.beginPath(); ctx.moveTo(-9, 0); ctx.lineTo(9, 0); ctx.lineTo(0, 16); ctx.closePath(); ctx.fill();
+    ctx.restore();
   }
   ctx.restore();
 }

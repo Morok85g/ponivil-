@@ -1076,8 +1076,8 @@ snow: 0.10,
  
 const WEATHER_LIMITS = {
 rainMin: 60,
-rainMax: 120,
-rainCount: 90,
+rainMax: 200,
+rainCount: 170,
 rainSpeedMin: 400,
 rainSpeedMax: 700,
 rainLenMin: 8,
@@ -1085,14 +1085,14 @@ rainLenMax: 16,
 rainSlantMin: 10,
 rainSlantMax: 25,
 snowMin: 40,
-snowMax: 90,
-snowCount: 60,
+snowMax: 140,
+snowCount: 120,
 snowSpeedMin: 40,
 snowSpeedMax: 120,
 snowSizeMin: 2,
 snowSizeMax: 5,
 transitionSec: 1.0,
-poolMax: 120,
+poolMax: 200,
 };
  
 function weatherForSeason(seasonKey) {
@@ -1110,6 +1110,81 @@ const winter = seasonKey === 'winter';
 if (weather === 'rain' && winter) return 'snow';
 if (weather === 'snow' && !winter) return 'rain';
 return WEATHER_KEYS.includes(weather) ? weather : 'clear';
+}
+
+
+
+ 
+const WIND_STRENGTHS = [0, 1, 2, 3];
+const WIND_LABELS = {
+0: 'Нет',
+1: 'Слабый',
+2: 'Средний',
+3: 'Сильный',
+};
+ 
+const WIND_CHIPS = {
+0: { bg: '#eceff4', fg: '#55607a' },
+1: { bg: '#e4f6ee', fg: '#2f7f62' },
+2: { bg: '#e2f2ff', fg: '#2f5fa8' },
+3: { bg: '#e9e6ff', fg: '#4b3fa8' },
+};
+ 
+const WIND_DIRS = {
+left: -1,
+right: 1,
+};
+ 
+const WIND_LIMITS = {
+strengthMax: 3,
+transitionRate: 4.0, 
+rainTilt: 0.75, 
+fallBoost: 0.12, 
+snowPush: 120, 
+snowPhaseBoost: 0.6, 
+snowSwayShrink: 0.35, 
+swirlDrift: 4.5, 
+highDrift: 13.0, 
+bankDrift: 10.0, 
+rainDrift: 6.0, 
+grassLean: 5.5, 
+grassFreqBoost: 0.35, 
+grassAmpBoost: 0.25, 
+
+treeLean: 0.17, 
+crownWave: 0.05, 
+flagLean: 0.55, 
+flagShift: 7.0, 
+grassWindLean: 15.0, 
+grassWindAmp: 1.9, 
+leafCount: 16, 
+leafMinStrength: 2, 
+leafSpeed: 95, 
+leafFall: 16, 
+};
+ 
+function clampWindStrength(value) {
+const n = Math.round(Number(value) || 0);
+return Math.max(0, Math.min(WIND_LIMITS.strengthMax, n));
+}
+ 
+function clampWindDir(value) {
+return Number(value) < 0 ? -1 : 1;
+}
+ 
+function nextWindStrengthInCycle(current) {
+const s = clampWindStrength(current);
+return s >= WIND_LIMITS.strengthMax ? 0 : s + 1;
+}
+ 
+function toggleWindDir(dir) {
+return clampWindDir(dir) < 0 ? 1 : -1;
+}
+ 
+function windVector(strength, dir) {
+const s = clampWindStrength(strength);
+const d = clampWindDir(dir);
+return { strength: s, dir: d, amt: s / WIND_LIMITS.strengthMax, dirSm: d };
 }
 
 
@@ -1881,6 +1956,11 @@ this._weatherGain = null;
 this._weatherFilter = null;
 this._weatherSrc = null;
 this._weatherStopTimer = null;
+this._windWanted = 0;
+this._windGain = null;
+this._windFilter = null;
+this._windSrc = null;
+this._windStopTimer = null;
 this.muted = this._readMuteSetting();
 
 this._onFirstGesture = () => this.unlock();
@@ -1929,6 +2009,7 @@ this.ctx.resume().catch(() => {});
 if (this.ctx.state === 'running') {
 this._removeGestureListeners();
 this._applyWeather();
+this._applyWind();
 }
 } catch {
 
@@ -2056,6 +2137,66 @@ this._weatherSrc = null;
 this._weatherFilter = null;
 this._weatherGain = null;
 }, 1800);
+}
+}
+
+
+playWind(strength) {
+const s = Math.max(0, Math.min(3, Math.round(Number(strength) || 0)));
+this._windWanted = s;
+this._applyWind();
+}
+_applyWind() {
+const s = this._windWanted;
+if (!this._ready() || !this.noiseBuffer) return;
+if (this._windStopTimer) {
+clearTimeout(this._windStopTimer);
+this._windStopTimer = null;
+}
+if (s > 0) {
+if (!this._windGain) {
+const now = this.ctx.currentTime;
+const src = this.ctx.createBufferSource();
+src.buffer = this.noiseBuffer;
+src.loop = true;
+const filter = this.ctx.createBiquadFilter();
+filter.type = 'bandpass';
+filter.frequency.value = 480;
+filter.Q.value = 0.7;
+const gain = this.ctx.createGain();
+gain.gain.value = 0.0001;
+src.connect(filter);
+filter.connect(gain);
+gain.connect(this.master);
+src.start(now);
+this._windSrc = src;
+this._windFilter = filter;
+this._windGain = gain;
+}
+const now = this.ctx.currentTime;
+
+const vol = 0.018 + s * 0.012;
+this._windFilter.frequency.setTargetAtTime(420 + s * 150, now, 0.35);
+this._windFilter.Q.setTargetAtTime(0.65 + s * 0.1, now, 0.35);
+this._windGain.gain.setTargetAtTime(vol, now, 0.35);
+} else if (this._windGain) {
+const now = this.ctx.currentTime;
+this._windGain.gain.setTargetAtTime(0.0001, now, 0.4);
+this._windStopTimer = setTimeout(() => {
+this._windStopTimer = null;
+if (this._windWanted > 0) return;
+try {
+if (this._windSrc) this._windSrc.stop();
+if (this._windSrc) this._windSrc.disconnect();
+if (this._windFilter) this._windFilter.disconnect();
+if (this._windGain) this._windGain.disconnect();
+} catch {
+
+}
+this._windSrc = null;
+this._windFilter = null;
+this._windGain = null;
+}, 1600);
 }
 }
  
@@ -2896,7 +3037,7 @@ p.valt *= 0.45;
 p.target = null;
 return;
 }
-const maxFly = PHYSICS.flySpeed * speedMul * (t.run ? 1.26 : 1.0);
+const maxFly = PHYSICS.flySpeed * speedMul * (t.run ? 1.26 : 1.0) * (p.windSpeedMul || 1);
 const speed = Math.min(maxFly, dist3 * 4.5);
 const k = 1 - Math.exp(-PHYSICS.flyAccel * dt);
 p.vx += ((dx / dist3) * speed - p.vx) * k;
@@ -2940,7 +3081,7 @@ const wantRun = Boolean(t.run) || groundDist > PHYSICS.runDistanceThreshold;
 const wantTrot = !wantRun && (groundDist > PHYSICS.trotDistanceThreshold || (p.def.quirks.prefersTrot && groundDist > 125));
 if (wantRun) t.run = true;
 const baseSpeed = wantRun ? PHYSICS.runSpeed : wantTrot ? PHYSICS.trotSpeed : PHYSICS.walkSpeed;
-const desiredSpeed = baseSpeed * speedMul * Math.max(0.28, Math.min(1, groundDist / 44));
+const desiredSpeed = baseSpeed * speedMul * (p.windSpeedMul || 1) * Math.max(0.28, Math.min(1, groundDist / 44));
 const norm = Math.hypot(dx, dz / PHYSICS.depthSpeedRatio) || 1;
 const desiredVx = (dx / norm) * desiredSpeed;
 const desiredVz = (dz / norm) * desiredSpeed;
@@ -3044,6 +3185,28 @@ this.blush = 0;
 this.magicGlow = 0;
 
 this.bubble = null;
+
+this.reaction = {
+mode: 'none',
+amt: 0,
+speedMul: 1,
+lean: 0,
+hair: 0,
+flapBoost: 0,
+shiver: 0,
+weather: 'none',
+};
+this.windSpeedMul = 1;
+this.windLeanSm = 0;
+this.windHairSm = 0;
+this.windFlapSm = 0;
+this.windShiverSm = 0;
+this.windFxDir = 0; 
+this.windFxAmt = 0; 
+this.weatherMood = 'none';
+this._prevMood = 'none';
+this._reactBubbleRef = null;
+this._reactNextAt = 2.4;
 
 this._lastStepHalf = 0;
 this._lastFlapCycle = 0;
@@ -3166,7 +3329,46 @@ const calm = reducedMotion();
 if (this.interactionCooldown > 0) {
 this.interactionCooldown = Math.max(0, this.interactionCooldown - dt);
 }
+
+const rc = this.reaction;
+const rk = 1 - Math.exp(-7.0 * dt);
+this.windSpeedMul += (rc.speedMul - this.windSpeedMul) * rk;
+if (Math.abs(rc.speedMul - this.windSpeedMul) < 0.002) this.windSpeedMul = rc.speedMul;
+this.windLeanSm += (rc.lean - this.windLeanSm) * rk;
+this.windHairSm += (rc.hair - this.windHairSm) * rk;
+this.windFlapSm += (rc.flapBoost - this.windFlapSm) * rk;
+this.windShiverSm += (rc.shiver - this.windShiverSm) * rk;
+this.weatherMood = rc.weather;
 this.fsm.update(dt, events);
+
+if (this.weatherMood !== this._prevMood) {
+const prev = this._prevMood;
+this._prevMood = this.weatherMood;
+if ((this.weatherMood === 'clear' || this.weatherMood === 'none') && prev !== 'none' && prev !== 'clear') {
+if (this.sootTimer <= 0 && !this.interaction && this.state !== PONY_STATE.LIE && this.state !== PONY_STATE.SIT && this.state !== PONY_STATE.SILLY && this.state !== PONY_STATE.INTERACT) {
+this.expression = 'neutral';
+this.mouth = 'smile';
+}
+}
+}
+if (this.sootTimer <= 0 && !this.interaction) {
+const stW = this.state;
+if (stW !== PONY_STATE.SIT && stW !== PONY_STATE.LIE && stW !== PONY_STATE.SILLY && stW !== PONY_STATE.INTERACT) {
+if (this.weatherMood === 'rain') {
+this.expression = 'gentle';
+this.mouth = 'pout';
+} else if (this.weatherMood === 'snow') {
+this.expression = 'wide';
+this.mouth = 'pout';
+} else if (this.weatherMood === 'clear' && stW === PONY_STATE.IDLE && !this.target && this.alt < 20) {
+this.expression = 'closed_soft';
+this.mouth = 'smile';
+} else if (this.weatherMood === 'cloudy' && stW === PONY_STATE.IDLE && !this.target) {
+this.expression = 'neutral';
+this.mouth = 'smile';
+}
+}
+}
 
 const sForce = (1 - this.squashY) * 145 - this.squashVel * 14;
 this.squashVel += sForce * dt;
@@ -3242,8 +3444,9 @@ if (this.wingRuffle > 0) this.wingRuffle = Math.max(0, this.wingRuffle - dt * 2.
 const relVx = -this.vx * this.facing;
 const wind = calm ? 0 : Math.sin(elapsed * 2.0 + this.animSeed) * 0.085;
 const bounceLag = -this.valt / 1400;
-const targetTail = Math.max(-0.55, Math.min(0.75, relVx / 440 + wind + bounceLag));
-const targetMane = Math.max(-0.34, Math.min(0.45, relVx / 660 + wind * 0.72 + bounceLag * 0.6));
+const windHair = calm ? 0 : this.windHairSm;
+const targetTail = Math.max(-0.68, Math.min(0.8, relVx / 440 + wind + bounceLag + windHair));
+const targetMane = Math.max(-0.5, Math.min(0.5, relVx / 660 + wind * 0.72 + bounceLag * 0.6 + windHair * 0.8));
 this.tailVel += ((targetTail - this.tailSway) * 58 - this.tailVel * 7.8) * dt;
 this.tailSway += this.tailVel * dt;
 this.maneVel += ((targetMane - this.maneSway) * 72 - this.maneVel * 9.2) * dt;
@@ -3268,7 +3471,8 @@ wantWingsOpen ? (this.state === PONY_STATE.RUN ? 0.58 : this.interaction?.subSta
 this.wingSpread = damp(this.wingSpread, targetSpread, 11, dt);
 if (this.def.canFly && this.wingSpread > 0.2) {
 const speed3 = Math.hypot(this.vx, this.valt);
-const flapRate = this.state === PONY_STATE.FLY ? 11.5 + Math.min(this.dashTimer > 0 ? 11 : 5, speed3 / 90) : 9.2;
+const windFlapMul = Math.max(0.68, 1 + this.windFlapSm);
+const flapRate = this.state === PONY_STATE.FLY ? (11.5 + Math.min(this.dashTimer > 0 ? 11 : 5, speed3 / 90)) * windFlapMul : 9.2 * Math.max(0.8, 1 + this.windFlapSm * 0.6);
 this.wingPhase += dt * flapRate;
 const cycle = Math.floor(this.wingPhase / (Math.PI * 2));
 if (cycle !== this._lastFlapCycle) {
@@ -3501,8 +3705,8 @@ bl2 = -0.16 + sway;
 br1 = -0.38 - sway;
 br2 = -0.06 - sway;
 }
-wingAngle = flap * 0.62 - 0.18;
-wingFlapScale = 0.58 + Math.cos(this.wingPhase) * 0.30 + 0.18;
+wingAngle = flap * (0.62 + Math.max(0, this.windFlapSm) * 0.6 - Math.min(0, this.windFlapSm) * 0.35) - 0.18;
+wingFlapScale = 0.58 + Math.cos(this.wingPhase) * (0.30 + Math.max(0, this.windFlapSm) * 0.22 + Math.min(0, this.windFlapSm) * 0.15) + 0.18;
 break;
 }
 case PONY_STATE.SIT: {
@@ -3725,9 +3929,48 @@ wingAngle = -0.18;
 wingFlapScale = 0.82;
 }
 
+if (!calm) {
+const wLean = this.windLeanSm;
+const rMode = this.reaction.mode;
+const rAmt = this.reaction.amt || 0;
+if (wLean !== 0) {
+if (this.state === PONY_STATE.FLY) {
+bodyTilt += wLean * 1.15;
+headTilt -= wLean * 0.30;
+
+if (rMode === 'against') bodyY += Math.sin(this.wingPhase * 2) * 1.6 * rAmt;
+} else if (
+this.state === PONY_STATE.WALK ||
+this.state === PONY_STATE.TROT ||
+this.state === PONY_STATE.RUN ||
+this.state === PONY_STATE.JUMP
+) {
+bodyTilt += wLean * 0.95;
+headTilt -= wLean * 0.28;
+
+if (rMode === 'against' && this.grounded) {
+bodyY += Math.sin(this.gaitPhase * 2) * 2.4 * rAmt;
+headBobY += Math.sin(this.gaitPhase * 2 + 0.8) * 1.6 * rAmt;
+} else if (rMode === 'with' && this.grounded) {
+
+bodyY -= Math.abs(Math.sin(this.gaitPhase)) * 1.8 * rAmt;
+}
+} else {
+bodyTilt += wLean * 0.5;
+}
+}
+
+if (this.weatherMood === 'clear' && this.state === PONY_STATE.IDLE && !this.target && this.alt < 20) {
+bodyTilt += Math.sin(elapsed * 1.5 + this.animSeed) * 0.026;
+bodyY += Math.sin(elapsed * 2.6 + this.animSeed * 1.3) * 1.0;
+headTilt += Math.sin(elapsed * 1.9 + this.animSeed) * 0.04;
+}
+}
+
 if (this.def.canFly && this.state !== PONY_STATE.FLY) {
-wingAngle = Math.sin(this.wingPhase) * 0.36 - 0.12;
-wingFlapScale = 0.86 + Math.cos(this.wingPhase) * 0.16;
+const wfAmp = 1 + Math.max(0, this.windFlapSm) * 0.6 + Math.min(0, this.windFlapSm) * 0.4;
+wingAngle = Math.sin(this.wingPhase) * 0.36 * wfAmp - 0.12;
+wingFlapScale = 0.86 + Math.cos(this.wingPhase) * 0.16 * wfAmp;
 }
 
 const pose = this.pose;
@@ -3749,6 +3992,20 @@ pose.br1 = damp(pose.br1, br1, sp + 1, dt);
 pose.br2 = damp(pose.br2, br2, sp + 1, dt);
 pose.wingAngle = damp(pose.wingAngle, wingAngle, 16, dt);
 pose.wingFlapScale = damp(pose.wingFlapScale, wingFlapScale, 16, dt);
+
+
+const shAmt = calm ? 0 : this.windShiverSm;
+if (shAmt > 0.01 && this.state !== PONY_STATE.SILLY && this.state !== PONY_STATE.INTERACT) {
+const w = elapsed * Math.PI * 2 * 11.5;
+const s1 = Math.sin(w + this.animSeed);
+const s2 = Math.sin(w * 1.13 + this.animSeed * 2.1 + 1.3);
+pose.bodyY += s1 * 1.7 * shAmt;
+pose.headBobX += s2 * 1.1 * shAmt;
+pose.headBobY += s1 * 0.8 * shAmt;
+pose.bodyTilt += s2 * 0.022 * shAmt;
+pose.fl1 += s1 * 0.018 * shAmt;
+pose.fr1 -= s1 * 0.018 * shAmt;
+}
 }
 }
 
@@ -12261,6 +12518,21 @@ else ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
 }
 ctx.closePath();
 }
+
+const REACTION_BUBBLE_TINT = {
+strain: '#ffe2df',
+breeze: '#e3f6ff',
+wet: '#e1efff',
+cold: '#e4f5ff',
+bored: '#eef0f5',
+};
+const REACTION_BUBBLE_STROKE = {
+strain: '#d98a86',
+breeze: '#7ec3e6',
+wet: '#7aa9d8',
+cold: '#84b9e0',
+bored: '#9aa3b8',
+};
 class BubbleRenderer {
 renderForPony(ctx, pony, elapsed) {
 const b = pony.bubble;
@@ -12273,8 +12545,11 @@ const scale = Math.max(0.01, Math.min(fadeIn, fadeOut) * overshoot);
 const alpha = Math.max(0, Math.min(1, Math.min(fadeIn * 1.4, fadeOut * 1.4)));
 const ds = pony.depthScale || 1;
 const sitDrop = pony.pose.sitBlend * 8 + pony.pose.lieBlend * 30;
-const bx = pony.x + pony.facing * 20 * ds;
-const by = pony.y - (188 - sitDrop) * ds + Math.sin(elapsed * 4 + pony.animSeed) * 3.5;
+
+const lift = b.reaction ? 22 : 0;
+const side = b.reaction ? 12 : 20;
+const bx = pony.x + pony.facing * side * ds;
+const by = pony.y - (188 - sitDrop + lift) * ds + Math.sin(elapsed * 4 + pony.animSeed) * 3.5;
 ctx.save();
 ctx.globalAlpha = alpha;
 ctx.translate(bx, by);
@@ -12285,8 +12560,10 @@ ctx.beginPath();
 ctx.roundRect(-29, -24, 58, 50, 22);
 ctx.fill();
 
-ctx.fillStyle = '#ffffff';
-ctx.strokeStyle = b.icon === 'storm' || b.icon === 'grump' ? '#8c96b8' : pony.colors.coatOutline;
+const bodyFill = REACTION_BUBBLE_TINT[b.icon] || '#ffffff';
+const bodyStroke = REACTION_BUBBLE_STROKE[b.icon] || (b.icon === 'storm' || b.icon === 'grump' ? '#8c96b8' : pony.colors.coatOutline);
+ctx.fillStyle = bodyFill;
+ctx.strokeStyle = bodyStroke;
 ctx.lineWidth = 3;
 ctx.lineJoin = 'round';
 ctx.lineCap = 'round';
@@ -12304,7 +12581,7 @@ ctx.beginPath();
 ctx.arc(px, py, pr + 2.8, 0, Math.PI * 2);
 ctx.fill();
 }
-ctx.fillStyle = '#ffffff';
+ctx.fillStyle = bodyFill;
 for (const [px, py, pr] of puffs) {
 ctx.beginPath();
 ctx.arc(px, py, pr, 0, Math.PI * 2);
@@ -12672,10 +12949,163 @@ drawZ(0, -1, 5.2);
 drawZ(9, -8, 6);
 break;
 }
+case 'breeze': {
+
+const o = Math.sin(elapsed * 4.2) * 1.6;
+ctx.strokeStyle = '#5eb4e6';
+ctx.lineWidth = 2.6;
+ctx.beginPath();
+ctx.moveTo(-13 + o, -7);
+ctx.bezierCurveTo(-6 + o, -10, 0 + o, -4, 7 + o, -7);
+ctx.bezierCurveTo(12 + o, -9, 13 + o, -12, 10 + o, -13);
+ctx.moveTo(-14 - o, 0);
+ctx.bezierCurveTo(-5 - o, -3, 3 - o, 3, 11 - o, 0);
+ctx.bezierCurveTo(15 - o, -1, 15 - o, 4, 11 - o, 4);
+ctx.moveTo(-10 + o, 7);
+ctx.bezierCurveTo(-4 + o, 5, 2 + o, 9, 7 + o, 7);
+ctx.stroke();
+break;
+}
+case 'strain': {
+
+ctx.strokeStyle = '#d9534f';
+ctx.lineWidth = 2.4;
+ctx.beginPath();
+ctx.moveTo(-11, -5);
+ctx.lineTo(-4, -2);
+ctx.moveTo(11, -5);
+ctx.lineTo(4, -2);
+ctx.stroke();
+ctx.fillStyle = '#c93b37';
+ctx.beginPath();
+ctx.arc(-7.5, 0.5, 2.1, 0, Math.PI * 2);
+ctx.arc(7.5, 0.5, 2.1, 0, Math.PI * 2);
+ctx.fill();
+ctx.beginPath();
+ctx.moveTo(-7, 8);
+ctx.lineTo(7, 8);
+ctx.stroke();
+ctx.lineWidth = 1.8;
+ctx.beginPath();
+ctx.moveTo(-3.5, 5.5);
+ctx.lineTo(-3.5, 10.5);
+ctx.moveTo(3.5, 5.5);
+ctx.lineTo(3.5, 10.5);
+ctx.stroke();
+break;
+}
+case 'wet': {
+
+ctx.fillStyle = '#6fb8f2';
+ctx.strokeStyle = '#3d86c9';
+ctx.lineWidth = 2;
+ctx.beginPath();
+ctx.moveTo(0, -14);
+ctx.bezierCurveTo(7, -4, 11, 2, 11, 6);
+ctx.arc(0, 6, 11, 0, Math.PI, false);
+ctx.bezierCurveTo(-11, 2, -7, -4, 0, -14);
+ctx.closePath();
+ctx.fill();
+ctx.stroke();
+ctx.fillStyle = '#cfeaff';
+ctx.beginPath();
+ctx.ellipse(-4, 5, 2.6, 4.2, 0.25, 0, Math.PI * 2);
+ctx.fill();
+break;
+}
+case 'cold': {
+
+ctx.strokeStyle = '#62b6e8';
+ctx.lineWidth = 2.2;
+for (let i = 0; i < 3; i++) {
+const a = (i * Math.PI) / 3;
+const dx = Math.cos(a);
+const dy = Math.sin(a);
+ctx.beginPath();
+ctx.moveTo(-dx * 14, -dy * 14);
+ctx.lineTo(dx * 14, dy * 14);
+for (const s of [-1, 1]) {
+const bx = dx * 8.5 * s;
+const by = dy * 8.5 * s;
+ctx.moveTo(bx, by);
+ctx.lineTo(bx - dx * 4 - dy * 4 * s, by - dy * 4 + dx * 4 * s);
+ctx.moveTo(bx, by);
+ctx.lineTo(bx - dx * 4 + dy * 4 * s, by - dy * 4 - dx * 4 * s);
+}
+ctx.stroke();
+}
+break;
+}
+case 'bored': {
+
+ctx.fillStyle = '#8a93a8';
+for (let i = 0; i < 3; i++) {
+const pulse = 0.75 + 0.25 * Math.sin(elapsed * 3.0 + i * 1.1);
+ctx.beginPath();
+ctx.arc(-9 + i * 9, 0, 3.4 * pulse, 0, Math.PI * 2);
+ctx.fill();
+}
+break;
+}
 default:
 break;
 }
 }
+}
+
+
+
+const windScene = { amt: 0, dirSm: 1, strength: 0, active: 0 };
+ 
+function setWindScene(amt, dirSm, strength) {
+windScene.amt = Math.max(0, Math.min(1, Number(amt) || 0));
+windScene.dirSm = Number(dirSm) < 0 ? -1 : 1;
+windScene.strength = Math.max(0, Math.min(3, Math.round(Number(strength) || 0)));
+
+windScene.active = windScene.amt > 0.01 && !reducedMotion() ? 1 : 0;
+}
+function getWindScene() {
+return windScene;
+}
+
+
+function windTreeBend(x, phase = 0, scale = 1) {
+if (!windScene.active) return 0;
+const amt = windScene.amt;
+const t = animTime();
+const push = windScene.dirSm * Math.pow(amt, 1.45) * WIND_LIMITS.treeLean * scale;
+const w1 = Math.sin(t * (1.7 + windScene.strength * 0.5) + x * 0.011 + phase);
+const w2 = Math.sin(t * (3.1 + windScene.strength * 0.8) + x * 0.027 + phase * 1.7);
+const gust = 1 + (w1 * 0.45 + w2 * 0.25) * (0.35 + 0.65 * amt);
+return push * gust;
+}
+ 
+function windCrownWave(x, phase = 0, scale = 1) {
+if (!windScene.active) return 0;
+const amt = windScene.amt;
+const t = animTime();
+const ripple = Math.sin(t * (2.6 + windScene.strength * 0.7) + x * 0.02 + phase);
+return windScene.dirSm * amt * WIND_LIMITS.crownWave * scale * (0.55 + ripple * 0.45);
+}
+ 
+function windFlagAngle(time, x, phase = 0) {
+if (!windScene.active) return 0;
+const amt = windScene.amt;
+const flutter = 0.55 + 0.45 * Math.sin(time * (3.4 + windScene.strength) + x * 0.03 + phase);
+return windScene.dirSm * amt * WIND_LIMITS.flagLean * (0.4 + 0.6 * flutter);
+}
+ 
+function windFlagSway(time, x, phase = 0) {
+if (!windScene.active) return 0;
+return windFlagAngle(time, x, phase) / WIND_LIMITS.flagLean;
+}
+ 
+function windGrassLean(x, phase = 0) {
+if (!windScene.active) return 0;
+const amt = windScene.amt;
+const t = animTime();
+const gust = 0.7 + 0.3 * Math.sin(t * (1.9 + windScene.strength * 0.5) + x * 0.015 + phase * 1.3);
+return windScene.dirSm * amt * WIND_LIMITS.grassWindLean * gust;
 }
 
 
@@ -14796,8 +15226,9 @@ drawHolidayBow(ctx, x, y + r * 1.02, Math.max(0.75, r / 9.5));
 }
  
 function drawValentineHeartGarland(ctx, x1, y1, x2, y2, sag, n, time, night, seedPh = 0, bulk = 1) {
-const mx = (x1 + x2) * 0.5;
-const my = (y1 + y2) * 0.5 + sag;
+const windX = windFlagSway(time, (x1 + x2) * 0.5, seedPh) * 3;
+const mx = (x1 + x2) * 0.5 + windX;
+const my = (y1 + y2) * 0.5 + sag + windFlagSway(time, (x1 + x2) * 0.5, seedPh + 0.7) * 2;
 ctx.save();
 ctx.strokeStyle = 'rgba(150, 52, 86, 0.72)';
 ctx.lineWidth = 1.4 + 0.5 * bulk;
@@ -15208,7 +15639,7 @@ ctx.beginPath(); ctx.ellipse(0, 2, 12 * s, 4 * s, 0, 0, Math.PI * 2); ctx.fill()
 ctx.strokeStyle = '#c9365f'; ctx.lineWidth = 2.6 * s;
 ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -78 * s); ctx.stroke();
 ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(0, -80 * s, 3.2 * s, 0, Math.PI * 2); ctx.fill();
-const wave = Math.sin(time * 2.2 + seedPh) * 0.16;
+const wave = Math.sin(time * 2.2 + seedPh) * 0.16 + windFlagAngle(time, x, seedPh);
 ctx.save(); ctx.translate(0, -70 * s); ctx.rotate(wave);
 ctx.fillStyle = '#ff5c8a';
 ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(26 * s, 7 * s); ctx.lineTo(0, 14 * s); ctx.closePath(); ctx.fill();
@@ -15738,8 +16169,9 @@ ctx.restore();
 }
  
 function drawAutumnPumpkinGarland(ctx, x1, y1, x2, y2, sag, n, time, night, seedPh = 0, bulk = 1) {
-const mx = (x1 + x2) * 0.5;
-const my = (y1 + y2) * 0.5 + sag;
+const windX = windFlagSway(time, (x1 + x2) * 0.5, seedPh) * 3;
+const mx = (x1 + x2) * 0.5 + windX;
+const my = (y1 + y2) * 0.5 + sag + windFlagSway(time, (x1 + x2) * 0.5, seedPh + 0.7) * 2;
 ctx.save();
 ctx.strokeStyle = 'rgba(92, 58, 34, 0.72)';
 ctx.lineWidth = 1.4 + 0.5 * bulk;
@@ -17004,8 +17436,9 @@ ctx.restore();
 }
  
 function drawSummerFlagGarland(ctx, x1, y1, x2, y2, sag, n, time, night, seedPh = 0, bulk = 1) {
-const mx = (x1 + x2) * 0.5;
-const my = (y1 + y2) * 0.5 + sag;
+const windX = windFlagSway(time, (x1 + x2) * 0.5, seedPh) * 3;
+const mx = (x1 + x2) * 0.5 + windX;
+const my = (y1 + y2) * 0.5 + sag + windFlagSway(time, (x1 + x2) * 0.5, seedPh + 0.7) * 2;
 ctx.save();
 ctx.strokeStyle = 'rgba(84, 58, 40, 0.72)';
 ctx.lineWidth = 1.4 + 0.5 * bulk;
@@ -17024,7 +17457,7 @@ const px = u * u * x1 + 2 * u * t * mx + t * t * x2;
 const py = u * u * y1 + 2 * u * t * my + t * t * y2 + 1.2 + 0.8 * bulk;
 const fw = (9.5 + (i % 2) * 1.2) * bulk;
 const fh = (11.5 + (i % 3) * 1.4) * bulk;
-const sway = Math.sin(time * 1.7 + i * 0.9 + seedPh) * 0.1;
+const sway = Math.sin(time * 1.7 + i * 0.9 + seedPh) * 0.1 + windFlagAngle(time, px, i * 0.6 + seedPh);
 drawSummerFlag(ctx, px, py, fw, fh, SUMMER_FLAG_COLS[(i + base) % SUMMER_FLAG_COLS.length], sway);
 }
 for (let i = 0; i < Math.max(0, count - 1); i++) {
@@ -17400,7 +17833,7 @@ ctx.beginPath(); ctx.ellipse(0, 2, 12 * s, 4 * s, 0, 0, Math.PI * 2); ctx.fill()
 ctx.strokeStyle = '#2f7fe0'; ctx.lineWidth = 2.8 * s;
 ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -80 * s); ctx.stroke();
 ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(0, -82 * s, 3.2 * s, 0, Math.PI * 2); ctx.fill();
-const wave = Math.sin(time * 2.2 + seedPh) * 0.16;
+const wave = Math.sin(time * 2.2 + seedPh) * 0.16 + windFlagAngle(time, x, seedPh);
 for (const [fy, fcol] of [[-74, '#e8323f'], [-60, '#ffd23f']]) {
 ctx.save(); ctx.translate(0, fy * s); ctx.rotate(wave);
 ctx.fillStyle = fcol;
@@ -18698,7 +19131,7 @@ ctx.save();
 ctx.translate(x, y);
 ctx.scale(s, s);
 
-ctx.rotate(swayWave(1.2, x * 0.014) * 0.014 + swayWave(2.1, x * 0.021 + 0.4) * 0.005);
+ctx.rotate(swayWave(1.2, x * 0.014) * 0.014 + swayWave(2.1, x * 0.021 + 0.4) * 0.005 + windTreeBend(x, 0.3, 0.85));
 const H = (192 + (nTiers - 4) * 14) * tall;
 const apexY = -H;
 const bottomY = -(22 + rnd(4) * 8); 
@@ -18842,6 +19275,8 @@ drawSoftShadow(ctx, x, y + 2, 62 * s, 19 * s, 0.32);
 ctx.save();
 ctx.translate(x, y);
 ctx.scale(s, s);
+const gnarledWind = windTreeBend(x, 0.7, 1);
+if (gnarledWind !== 0) ctx.rotate(gnarledWind);
 
 const gnarledBark = lerpColor('#5c3c26', '#261913', night * 0.62);
 if (bare < 0.98) {
@@ -18872,7 +19307,7 @@ drawSeasonSnowBlob(ctx, -40, 1, 30, 8, night, bare * 0.88);
 drawSeasonSnowBlob(ctx, 40, 1, 28, 7, night, bare * 0.85);
 }
 
-const swing = swayWave(1.08, x * 0.012) * 0.024 + swayWave(1.95, x * 0.018 + 0.9) * 0.008;
+const swing = swayWave(1.08, x * 0.012) * 0.024 + swayWave(1.95, x * 0.018 + 0.9) * 0.008 + windCrownWave(x, 0.5, 1);
 ctx.save();
 ctx.translate(0, -140);
 ctx.rotate(swing);
@@ -19668,8 +20103,8 @@ ctx.restore();
 function drawBunting(ctx, x1, y1, x2, y2, elapsed) {
 ctx.save();
 const cols = ['#ff69a8', '#ffd644', '#66d9ff', '#7ae582', '#b388ff'];
-const mx = (x1 + x2) * 0.5;
-const my = (y1 + y2) * 0.5 + 34 + Math.sin(elapsed * 2.2) * 3;
+const mx = (x1 + x2) * 0.5 + windFlagSway(elapsed, (x1 + x2) * 0.5, 0.4) * 6;
+const my = (y1 + y2) * 0.5 + 34 + Math.sin(elapsed * 2.2) * 3 + windFlagSway(elapsed, mx, 1.1) * 4;
 ctx.strokeStyle = 'rgba(110, 82, 68, 0.72)';
 ctx.lineWidth = 2;
 ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo(mx, my, x2, y2); ctx.stroke();
@@ -19678,8 +20113,13 @@ for (let i = 1; i < n; i++) {
 const t = i / n;
 const fx = (1 - t) * (1 - t) * x1 + 2 * (1 - t) * t * mx + t * t * x2;
 const fy = (1 - t) * (1 - t) * y1 + 2 * (1 - t) * t * my + t * t * y2;
+const tilt = windFlagAngle(elapsed, x1 + i * 41, i * 0.7) * 0.9;
 ctx.fillStyle = cols[i % cols.length];
-ctx.beginPath(); ctx.moveTo(fx - 9, fy); ctx.lineTo(fx + 9, fy); ctx.lineTo(fx, fy + 16); ctx.closePath(); ctx.fill();
+ctx.save();
+ctx.translate(fx, fy);
+if (tilt) ctx.rotate(tilt);
+ctx.beginPath(); ctx.moveTo(-9, 0); ctx.lineTo(9, 0); ctx.lineTo(0, 16); ctx.closePath(); ctx.fill();
+ctx.restore();
 }
 ctx.restore();
 }
@@ -20071,6 +20511,12 @@ wr._drawCrystalCluster(ctx, 20240, 530, '#7de8ff', '#2576b5', 0, elapsed + 1.8);
 }
 }
 
+
+const WIND_LEAF_PALETTE = [
+['#ffb7dc', '#ffffff', '#ff9ed2', '#ffd3e6'],
+['#8fdc5e', '#5ec447', '#ffe066', '#a4e67a'],
+['#e0902f', '#c96a2e', '#d9a83a', '#b9542f'],
+];
 const FOREGROUND_GRASS_TUFTS = [[-12, 22], [0, 29], [11, 20]];
  
 const SKY_DIM_KEYS = [
@@ -20226,8 +20672,29 @@ this._wxType = null;
 this._wxPool = [];
 this._wxActive = 0;
 this._wxRect = { left: -400, right: 1600, top: -300, bottom: 900 };
+this._wxW = 1000; 
+this._wxH = 1000; 
 this._wxPal = null;
 this._wxPalKey = '';
+
+this._leafSeeds = [];
+for (let i = 0; i < WIND_LIMITS.leafCount; i++) {
+this._leafSeeds.push({
+ox: hash2(i, 501),
+oy: hash2(i, 502),
+size: 3.6 + hash2(i, 503) * 2.6,
+phase: hash2(i, 504) * 6.28,
+spin: (hash2(i, 505) - 0.5) * 4.2,
+speed: 0.65 + hash2(i, 506) * 0.8,
+col: i % 4,
+});
+}
+
+this.windStrength = 0;
+this.windDir = 1;
+this.windAmt = 0; 
+this.windDirSm = 1; 
+this._windDrift = 0; 
 
 this._fw = {
 next: 7 + Math.random() * 5,
@@ -20331,6 +20798,45 @@ return this._weatherDim;
 getWeatherAmt() {
 return this.weatherAmt;
 }
+ 
+setWind(strength, dir = this.windDir) {
+const v = windVector(strength, dir);
+this.windStrength = v.strength;
+this.windDir = v.dir;
+return this.getWind();
+}
+setWindStrength(strength) {
+return this.setWind(strength, this.windDir);
+}
+setWindDir(dir) {
+return this.setWind(this.windStrength, dir);
+}
+getWind() {
+return { strength: this.windStrength, dir: this.windDir };
+}
+getWindStrength() {
+return this.windStrength;
+}
+getWindDir() {
+return this.windDir;
+}
+ 
+getWindVector() {
+return { strength: this.windStrength, dir: this.windDir, amt: this.windAmt, dirSm: this.windDirSm };
+}
+ 
+_updateWind(dt) {
+const targetAmt = this.windStrength / WIND_LIMITS.strengthMax;
+const targetDir = this.windDir;
+const k = 1 - Math.exp(-dt * WIND_LIMITS.transitionRate);
+this.windAmt += (targetAmt - this.windAmt) * k;
+if (Math.abs(targetAmt - this.windAmt) < 0.002) this.windAmt = targetAmt;
+this.windDirSm += (targetDir - this.windDirSm) * k;
+if (Math.abs(targetDir - this.windDirSm) < 0.002) this.windDirSm = targetDir;
+if (this.windAmt > 0.0001) this._windDrift += this.windDirSm * this.windAmt * dt;
+
+setWindScene(this.windAmt, this.windDirSm, this.windStrength);
+}
 
 
 getWorldPalette() {
@@ -20433,14 +20939,15 @@ this._wxActive = count;
 while (this._wxPool.length < count) {
 this._wxPool.push({ x: 0, y: 0, vy: 0, len: 10, angle: 0.3, phase: 0, amp: 0, size: 3 });
 }
-const r = this._wxRect;
-const width = Math.max(200, r.right - r.left);
-const height = Math.max(200, r.bottom - r.top);
+const width = Math.max(200, this._wxW);
+const height = Math.max(200, this._wxH);
 for (let i = 0; i < count; i++) {
-this._resetWxParticle(this._wxPool[i], w, r.left, r.top, width, height, true);
+this._resetWxParticle(this._wxPool[i], w, width, height);
 }
 }
-_resetWxParticle(p, w, left, top, width, height, anywhere) {
+
+
+_resetWxParticle(p, w, width, height) {
 if (w === 'rain') {
 p.vy = 420 + Math.random() * 240; 
 p.len = 8 + Math.random() * 8; 
@@ -20454,17 +20961,25 @@ p.size = 2 + Math.random() * 3;
 p.phase = Math.random() * Math.PI * 2;
 p.amp = 14 + Math.random() * 16; 
 }
-p.x = left + Math.random() * width;
-p.y = anywhere ? top + Math.random() * height : top - 10 - Math.random() * 50;
+p.x = Math.random() * width;
+p.y = Math.random() * height;
 }
 _updateWeather(dt, viewport, camera) {
-if (viewport && camera) {
 const r = this._wxRect;
-r.left = camera.x + viewport.worldVisLeft - 60;
-r.right = camera.x + viewport.worldVisRight + 60;
-r.top = camera.y + viewport.worldVisTop - 60;
-r.bottom = camera.y + viewport.worldVisBottom + 80;
+if (viewport && camera) {
+const visW = Math.max(200, viewport.worldVisRight - viewport.worldVisLeft);
+const visH = Math.max(200, viewport.worldVisBottom - viewport.worldVisTop);
+
+const mx = visW * (0.30 + 0.10 * this.windAmt);
+r.left = camera.x + viewport.worldVisLeft - mx;
+r.right = camera.x + viewport.worldVisRight + mx;
+r.top = camera.y + viewport.worldVisTop - visH * 0.32;
+r.bottom = camera.y + viewport.worldVisBottom + visH * 0.18;
 }
+const width = Math.max(200, r.right - r.left);
+const height = Math.max(200, r.bottom - r.top);
+this._wxW = width;
+this._wxH = height;
 const nonClear = this.weather === 'clear' ? 0 : 1;
 const precip = (this.weather === 'rain' || this.weather === 'snow') ? 1 : 0;
 const rainTarget = this.weather === 'rain' ? 1 : 0;
@@ -20480,28 +20995,30 @@ this._weatherDim += (dimTarget - this._weatherDim) * k;
 if (Math.abs(dimTarget - this._weatherDim) < 0.0005) this._weatherDim = dimTarget;
 const w = this._wxType;
 if (!w || this._wxActive <= 0 || this._precipAmt <= 0.003) return;
-const r = this._wxRect;
-const width = Math.max(200, r.right - r.left);
-const height = Math.max(200, r.bottom - r.top);
 const isRain = w === 'rain';
+
+const wAmt = this.windAmt;
+const wSm = this.windDirSm;
+const windTilt = wSm * wAmt * WIND_LIMITS.rainTilt;
+const fallMul = 1 + wAmt * WIND_LIMITS.fallBoost;
+const snowPush = wSm * wAmt * WIND_LIMITS.snowPush;
+const snowPhaseRate = 1.7 + wAmt * WIND_LIMITS.snowPhaseBoost;
+const snowSwayMul = 1 - wAmt * WIND_LIMITS.snowSwayShrink;
+
+
 for (let i = 0; i < this._wxActive; i++) {
 const p = this._wxPool[i];
 if (isRain) {
-p.y += p.vy * dt;
-p.x += Math.sin(p.angle) * p.vy * dt;
-if (p.y > r.bottom + 24 || p.x > r.right + 80 || p.x < r.left - 80) {
-this._resetWxParticle(p, w, r.left, r.top, width, height, false);
-p.y = r.top - 10 - Math.random() * 40;
-if (p.x > r.right || p.x < r.left) p.x = r.left + Math.random() * width;
-}
+const ang = p.angle + windTilt;
+p.y += (wAmt > 0.0001 ? Math.cos(ang) * fallMul : 1) * p.vy * dt;
+p.x += Math.sin(ang) * p.vy * dt;
 } else {
-p.y += p.vy * dt;
-p.phase += dt * 1.7;
-p.x += Math.sin(p.phase) * p.amp * dt;
-if (p.y > r.bottom + 12) {
-this._resetWxParticle(p, w, r.left, r.top, width, height, false);
+p.y += p.vy * fallMul * dt;
+p.phase += dt * snowPhaseRate;
+p.x += (Math.sin(p.phase) * p.amp * snowSwayMul + snowPush) * dt;
 }
-}
+if (p.y >= height || p.y < 0) p.y = ((p.y % height) + height) % height;
+if (p.x >= width || p.x < 0) p.x = ((p.x % width) + width) % width;
 }
 }
  
@@ -20510,19 +21027,26 @@ const alpha = this._precipAmt;
 if (alpha <= 0.01 || !this._wxType || this._wxActive <= 0) return;
 const night = this.getNightFactor();
 const nightMul = 1 - night * 0.35;
+const ox = this._wxRect.left;
+const oy = this._wxRect.top;
 ctx.save();
 if (this._wxType === 'rain') {
 const a = 0.55 * alpha * nightMul;
+const windTilt = this.windDirSm * this.windAmt * WIND_LIMITS.rainTilt;
+const fallMul = 1 + this.windAmt * WIND_LIMITS.fallBoost;
 ctx.strokeStyle = `rgba(196, 222, 255, ${a.toFixed(3)})`;
 ctx.lineWidth = 1.4;
 ctx.lineCap = 'round';
 ctx.beginPath();
 for (let i = 0; i < this._wxActive; i++) {
 const p = this._wxPool[i];
-const dx = Math.sin(p.angle) * p.len;
-const dy = Math.cos(p.angle) * p.len;
-ctx.moveTo(p.x - dx, p.y - dy);
-ctx.lineTo(p.x, p.y);
+const ang = p.angle + windTilt;
+const dx = Math.sin(ang) * p.len;
+const dy = Math.cos(ang) * p.len * fallMul;
+const px = ox + p.x;
+const py = oy + p.y;
+ctx.moveTo(px - dx, py - dy);
+ctx.lineTo(px, py);
 }
 ctx.stroke();
 } else {
@@ -20531,8 +21055,10 @@ ctx.fillStyle = `rgba(255, 255, 255, ${a.toFixed(3)})`;
 ctx.beginPath();
 for (let i = 0; i < this._wxActive; i++) {
 const p = this._wxPool[i];
-ctx.moveTo(p.x + p.size, p.y);
-ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+const px = ox + p.x;
+const py = oy + p.y;
+ctx.moveTo(px + p.size, py);
+ctx.arc(px, py, p.size, 0, Math.PI * 2);
 }
 ctx.fill();
 }
@@ -20571,6 +21097,7 @@ this.wellGlow = Math.max(0, this.wellGlow - dt * 1.1);
 }
 
 setSceneNight(this.getNightFactor());
+this._updateWind(dt);
 this._updateWeather(dt, viewport, camera);
 this._updateFireworks(dt);
 }
@@ -21076,11 +21603,12 @@ this._drawDistantCloudBanks(ctx, b, camX, pal, elapsed, viewport.zoom);
 
 
 const cloudElapsed = reducedMotion() ? 0 : elapsed;
+const windDrift = reducedMotion() ? 0 : this._windDrift;
 const cloudSizeMul = 1 + this._rainAmt * 0.28;
 for (const cl of SWIRL_CLOUDS) {
 if (cl.y < b.top - 100) continue;
 const span = 2700;
-const cx = ((((cl.x + cloudElapsed * cl.speed - camX * 0.14 + 680) % span) + span) % span) - 680;
+const cx = ((((cl.x + cloudElapsed * cl.speed + windDrift * cl.speed * WIND_LIMITS.swirlDrift - camX * 0.14 + 680) % span) + span) % span) - 680;
 this._drawSwirlCloud(ctx, cx, this._adjustFarY(cl.y, viewport.zoom), cl.s * fs * cloudSizeMul, pal.cloudFill, pal.cloudShade, night);
 }
 
@@ -21164,6 +21692,8 @@ if (door.x + 120 < viewLeft || door.x - 120 > viewRight) continue;
 const pulse = 9.2 + Math.sin(elapsed * 4.2 + door.x * 0.01) * 2.6;
 drawDoorSparkle(ctx, door.x + door.width * 0.24, door.y + 8, pulse, door.accent || '#fff08a');
 }
+
+this._drawWindLeaves(ctx, viewLeft, viewRight, night, elapsed);
 ctx.restore();
 }
 _drawPlatform(ctx, plat, py, pal, night, elapsed) {
@@ -21787,7 +22317,7 @@ _drawHighClouds(ctx, b, camX, pal, elapsed = 0, zoom = 1) {
 const fs = this._farVerticalScale(zoom);
 const px = camX * 0.055;
 const span = 2600;
-const drift = reducedMotion() ? 0 : (elapsed * 1.5) % span;
+const drift = reducedMotion() ? 0 : (((elapsed * 1.5 + this._windDrift * WIND_LIMITS.highDrift) % span) + span) % span;
 ctx.save();
 ctx.fillStyle = pal.cloudFill;
 ctx.globalAlpha = 0.3 + this.weatherAmt * 0.32;
@@ -21813,7 +22343,7 @@ _drawDistantCloudBanks(ctx, b, camX, pal, elapsed = 0, zoom = 1) {
 const fs = this._farVerticalScale(zoom);
 const px = camX * 0.06;
 const period = 2100;
-const drift = reducedMotion() ? 0 : (elapsed * 1.1) % period;
+const drift = reducedMotion() ? 0 : (((elapsed * 1.1 + this._windDrift * WIND_LIMITS.bankDrift) % period) + period) % period;
 const banks = [
 { x: 120, y: this._adjustFarY(420, zoom), w: 330, h: 34 },
 { x: 760, y: this._adjustFarY(446, zoom), w: 400, h: 40 },
@@ -21857,7 +22387,7 @@ if (amt <= 0.01) return;
 const fs = this._farVerticalScale(zoom);
 const px = camX * 0.19;
 const span = 2300;
-const drift = reducedMotion() ? 0 : (elapsed * 4.5) % span;
+const drift = reducedMotion() ? 0 : (((elapsed * 4.5 + this._windDrift * WIND_LIMITS.rainDrift) % span) + span) % span;
 const fill = darkenColor(pal.cloudFill, 0.8);
 const shade = darkenColor(pal.cloudShade, 0.76);
 const clouds = [
@@ -22388,6 +22918,38 @@ ctx.globalAlpha = 1;
 }
 
 
+_drawWindLeaves(ctx, viewLeft, viewRight, night, elapsed) {
+if (reducedMotion()) return;
+if (this.windStrength < WIND_LIMITS.leafMinStrength || this.windAmt < 0.5) return;
+const w = this.getSeasonWeights();
+if (w[3] > 0.45) return;
+const season = w[2] >= w[0] && w[2] >= w[1] ? 2 : w[0] >= w[1] ? 0 : 1;
+const pal = WIND_LEAF_PALETTE[season];
+const span = Math.max(400, viewRight - viewLeft + 200);
+const amt = this.windAmt;
+const dir = this.windDirSm;
+ctx.save();
+for (let i = 0; i < this._leafSeeds.length; i++) {
+const s = this._leafSeeds[i];
+const speed = (WIND_LIMITS.leafSpeed * s.speed + 30) * (0.55 + amt * 0.75);
+const x = viewLeft - 100 + ((s.ox * span + dir * speed * elapsed) % span + span) % span;
+const y = 360 + s.oy * 130 + ((s.oy * 240 + elapsed * WIND_LIMITS.leafFall * (0.5 + s.speed)) % 240) * 0.5
++ Math.sin(elapsed * (1.7 + s.speed) + s.phase) * 16;
+const size = s.size * (0.8 + amt * 0.35);
+ctx.save();
+ctx.translate(x, y);
+ctx.rotate(elapsed * s.spin + s.phase);
+ctx.globalAlpha = (0.82 - night * 0.3) * (0.55 + amt * 0.45);
+ctx.fillStyle = pal[s.col % pal.length];
+ctx.beginPath();
+ctx.ellipse(0, 0, size, size * 0.48, 0, 0, Math.PI * 2);
+ctx.fill();
+ctx.restore();
+}
+ctx.restore();
+}
+
+
 _drawSwayingGrass(ctx, pal, night, viewLeft, viewRight) {
 const t = animTime();
 const calm = reducedMotion();
@@ -22414,7 +22976,11 @@ const c2 = hash2(idx, 103);
 const bx = x + (a - 0.5) * 56;
 const gy = GROUND_Z_MIN + 30 + b2 * 128;
 
-const wind = calm ? 0 : Math.sin(t * 1.65 + a * 6.28 + x * 0.012) * 3.0 + Math.sin(t * 2.85 + b2 * 5.1) * 1.1;
+
+const windAmpMul = 1 + this.windAmt * WIND_LIMITS.grassWindAmp;
+const wind = calm
+? 0
+: (Math.sin(t * 1.65 + a * 6.28 + x * 0.012) * 3.0 + Math.sin(t * 2.85 + b2 * 5.1) * 1.1) * windAmpMul + windGrassLean(x, b2);
 for (let k = 0; k < 3; k++) {
 const hk = 9 + hash2(idx, 110 + k) * 7;
 const ox = (k - 1) * 5 + (c2 - 0.5) * 4;
@@ -23350,6 +23916,9 @@ ctx.save();
 ctx.translate(x, y);
 ctx.scale(s, s);
 
+const treeWind = windTreeBend(x, 0.2, 1);
+if (treeWind !== 0) ctx.rotate(treeWind);
+
 const barkMix = lerpColor('#6f4a2e', '#2a1c14', night * 0.62);
 if (bare < 0.98) {
 ctx.save();
@@ -23379,7 +23948,7 @@ drawSeasonSnowBlob(ctx, -50, 1, 36, 9, night, bare * 0.9);
 drawSeasonSnowBlob(ctx, 48, 1, 32, 8, night, bare * 0.85);
 }
 
-const swing = swayWave(1.15, x * 0.011) * 0.022 + swayWave(2.05, x * 0.017 + 1.3) * 0.008;
+const swing = swayWave(1.15, x * 0.011) * 0.022 + swayWave(2.05, x * 0.017 + 1.3) * 0.008 + windCrownWave(x, 0.4, 1);
 ctx.save();
 ctx.translate(0, -160);
 ctx.rotate(swing);
@@ -24017,6 +24586,11 @@ const puffs = [
 ];
 const crownAlpha = (k) => crownBase * (k === 0 ? 1 - thinning * 0.06 : k === 2 ? 1 - thinning * 0.03 : 1);
 if (crownBase > 0.02) {
+
+ctx.save();
+ctx.translate(0, -232);
+ctx.rotate(windCrownWave(x, 0.3, 1.4));
+ctx.translate(0, 232);
 ctx.fillStyle = lerpColor(crownDark, '#143822', night * 0.62);
 for (const [px, py, pr, k] of puffs) {
 const a = crownAlpha(k);
@@ -24043,6 +24617,7 @@ drawSeasonLeafDabs(ctx, puffs.map((p) => [p[0], p[1], p[2]]), crownLight, night,
 if (blossom > 0.02) {
 drawSeasonBlossoms(ctx, [[-140, -268, 14], [-82, -324, 16], [-24, -360, 16], [34, -362, 16], [96, -320, 16], [156, -264, 14], [0, -300, 14], [-52, -286, 12], [58, -284, 12]], night, blossom * crownBase * 0.95, variant + 7);
 }
+ctx.restore();
 }
 ctx.strokeStyle = lerpColor('#784824', '#382217', night * 0.62);
 ctx.lineWidth = 2.4;
@@ -24117,6 +24692,8 @@ const detail = Math.max(blossom * 0.75, thinning) * crownBase;
 ctx.save();
 ctx.translate(x, y);
 ctx.scale(s, s);
+const sakuraWind = windTreeBend(x, 0.6, 1);
+if (sakuraWind !== 0) ctx.rotate(sakuraWind);
 
 const sakuraBark = lerpColor('#6a4638', '#2c1f1c', night * 0.62);
 if (bare < 0.98) {
@@ -24146,7 +24723,7 @@ drawSeasonSnowBlob(ctx, -56, 1, 38, 9, night, bare * 0.9);
 drawSeasonSnowBlob(ctx, 54, 1, 34, 8, night, bare * 0.85);
 }
 
-const swing = swayWave(1.05, x * 0.013) * 0.02 + swayWave(1.9, x * 0.02 + 0.6) * 0.007;
+const swing = swayWave(1.05, x * 0.013) * 0.02 + swayWave(1.9, x * 0.02 + 0.6) * 0.007 + windCrownWave(x, 0.9, 1);
 ctx.save();
 ctx.translate(0, -150);
 ctx.rotate(swing);
@@ -24309,7 +24886,7 @@ drawSoftShadow(ctx, x, y + 1, r * 1.38, r * 0.4, 0.3);
 ctx.save();
 ctx.translate(x, y);
 
-ctx.rotate(swayWave(1.35, x * 0.02) * 0.02 + swayWave(2.3, x * 0.031 + 0.7) * 0.008);
+ctx.rotate(swayWave(1.35, x * 0.02) * 0.02 + swayWave(2.3, x * 0.031 + 0.7) * 0.008 + windTreeBend(x, 0.9, 0.65));
 const seed = Math.abs(Math.round(x / 7)) % 3;
 const puffs = seed === 0
 ? [[-r * 0.72, -r * 0.3, r * 0.52], [-r * 0.1, -r * 0.6, r * 0.66], [r * 0.66, -r * 0.34, r * 0.56], [r * 0.16, -r * 0.2, r * 0.5]]
@@ -24402,6 +24979,8 @@ const detail = Math.max(blossom * 0.75, thinning) * crownBase;
 const applesAlpha = Math.max(0, 1 - 1.0 * blossom - 1.0 * bare) * (1 - 0.4 * thinning);
 ctx.save();
 ctx.translate(tx, ty);
+const appleWind = windTreeBend(tx, 0.5, 1);
+if (appleWind !== 0) ctx.rotate(appleWind);
 if (shake > 0) ctx.rotate(Math.sin(shake * Math.PI * 7) * 0.045 * shake);
 
 const appleBark = lerpColor('#6a4a30', '#2a1c14', night * 0.62);
@@ -24433,7 +25012,7 @@ drawSeasonSnowBlob(ctx, -58, 1, 40, 9, night, bare * 0.9);
 drawSeasonSnowBlob(ctx, 56, 1, 36, 8, night, bare * 0.85);
 }
 
-const swing = swayWave(1.1, tx * 0.012) * 0.02 + swayWave(2.0, tx * 0.019 + 1.1) * 0.007;
+const swing = swayWave(1.1, tx * 0.012) * 0.02 + swayWave(2.0, tx * 0.019 + 1.1) * 0.007 + windCrownWave(tx, 0.7, 1);
 ctx.save();
 ctx.translate(0, -160);
 ctx.rotate(swing);
@@ -24745,6 +25324,11 @@ const pal = this.getPalette();
 const night = this.getNightFactor();
 const w = this.getSeasonWeights();
 const flowerAlpha = Math.max(0, Math.min(1, 1 - 0.7 * w[2] - 1.0 * w[3]));
+
+const noMotion = reducedMotion();
+const windLean = noMotion ? 0 : this.windDirSm * this.windAmt * WIND_LIMITS.grassLean;
+const windFreq = 1 + this.windAmt * WIND_LIMITS.grassFreqBoost;
+const windAmp = 1 + this.windAmt * WIND_LIMITS.grassAmpBoost;
 ctx.save();
 const firstTuft = Math.max(0, Math.ceil(viewLeft / 96));
 const lastTuft = Math.min(214, Math.floor((viewRight + 80) / 96));
@@ -24753,7 +25337,7 @@ const x = -40 + i * 96;
 if (Math.abs(x - 1960) < 95 || Math.abs(x - 8030) < 120 || Math.abs(x - 14620) < 130) continue;
 if (x > 9060 && x < 16600) continue;
 
-const sway = reducedMotion() ? 0 : Math.sin(elapsed * 1.75 + x * 0.03) * 3.6 + Math.sin(elapsed * 2.9 + x * 0.011) * 1.3;
+const sway = noMotion ? 0 : (Math.sin(elapsed * 1.75 * windFreq + x * 0.03) * 3.6 + Math.sin(elapsed * 2.9 + x * 0.011) * 1.3) * windAmp + windLean;
 
 ctx.fillStyle = pal.grassDeep;
 ctx.globalAlpha = 0.62;
@@ -29182,7 +29766,7 @@ isFullscreen,
 elapsed,
 stars = 0,
 starGoal = 5,
-actions = { menuOpen: false, rainbow: true, butterflies: true, season: 'summer', weather: 'clear' },
+actions = { menuOpen: false, rainbow: true, butterflies: true, season: 'summer', weather: 'clear', windStrength: 0, windDir: 1 },
 } = state;
 const b = {
 left: viewport.visLeft,
@@ -29342,9 +29926,9 @@ const cardW = isNarrow ? 300 : 340;
 const cardX = Math.max(b.left + 10, rightX + utilR - cardW);
 const cardY = utilY + utilR + 12;
 
-const rowCount = 8;
+const rowCount = 9;
 const availH = b.bottom - cardY - 8;
-const rowH = Math.max(42, Math.min(60, Math.floor((availH - 28 - (rowCount - 1) * 8) / rowCount)));
+const rowH = Math.max(40, Math.min(60, Math.floor((availH - 28 - (rowCount - 1) * 8) / rowCount)));
 this._drawActionsMenu(ctx, cardX, cardY, cardW, rowH, actions, timeMode);
 }
 ctx.restore();
@@ -29765,12 +30349,16 @@ const seasonKey = SEASON_KEYS.includes(actions.season) ? actions.season : 'summe
 const seasonChip = SEASON_CHIPS[seasonKey] || SEASON_CHIPS.summer;
 const weatherKey = WEATHER_KEYS.includes(actions.weather) ? actions.weather : 'clear';
 const weatherChip = WEATHER_CHIPS[weatherKey] || WEATHER_CHIPS.clear;
+const windStrength = WIND_STRENGTHS.includes(actions.windStrength) ? actions.windStrength : 0;
+const windDir = actions.windDir < 0 ? -1 : 1;
+const windChip = WIND_CHIPS[windStrength] || WIND_CHIPS[0];
 const rows = [
 { id: 'firework', label: 'Салют', bg: '#fff1dc', icon: 'firework' },
 { id: 'rainbow', label: 'Радуга', bg: '#ffe6f1', icon: 'rainbow', on: actions.rainbow },
 { id: 'time', label: 'Время суток', bg: '#e6f2ff', icon: 'time' },
 { id: 'season', label: 'Сезон', bg: '#eaf6e0', icon: 'season', season: seasonKey, chip: SEASON_LABELS[seasonKey] || 'Лето', chipBg: seasonChip.bg, chipFg: seasonChip.fg },
 { id: 'weather', label: 'Погода', bg: '#e8f4ff', icon: 'weather', weather: weatherKey, chip: WEATHER_LABELS[weatherKey] || 'Ясно', chipBg: weatherChip.bg, chipFg: weatherChip.fg },
+{ id: 'wind', label: 'Ветер', bg: '#e6f7f2', icon: 'wind', windDir, chip: WIND_LABELS[windStrength] || 'Нет', chipBg: windChip.bg, chipFg: windChip.fg },
 { id: 'holiday', label: 'Праздник', bg: '#eaf1ff', icon: 'holiday', on: !!actions.holidayOn },
 { id: 'bubbles', label: 'Пузыри', bg: '#e3fbf3', icon: 'bubble' },
 { id: 'butterflies', label: 'Бабочки', bg: '#f1e8ff', icon: 'butterfly', on: actions.butterflies },
@@ -29813,10 +30401,12 @@ ctx.font = '700 22px "Nunito", "Segoe UI", sans-serif';
 ctx.textAlign = 'left';
 ctx.textBaseline = 'middle';
 ctx.fillText(row.label, rx + 60, iy + 1);
+let chipX = 0;
 if (row.chip !== undefined) {
-const chipW = 86;
+const isWind = row.id === 'wind';
+const chipW = isWind ? 70 : 86;
 const chipH = Math.min(30, rowH - 16);
-const chipX = rx + rw - chipW - 12;
+chipX = rx + rw - chipW - 12;
 ctx.fillStyle = row.chipBg || '#ece7f2';
 ctx.beginPath();
 ctx.roundRect(chipX, iy - chipH * 0.5, chipW, chipH, chipH * 0.5);
@@ -29851,6 +30441,37 @@ y: ry,
 w: rw,
 h: rowH,
 });
+
+
+if (row.id === 'wind') {
+const dirActive = windStrength > 0;
+const bx = chipX - 19;
+ctx.fillStyle = dirActive ? '#d8ecff' : '#ece7f2';
+ctx.beginPath();
+ctx.arc(bx, iy, 13, 0, Math.PI * 2);
+ctx.fill();
+ctx.strokeStyle = dirActive ? '#7fb0de' : '#cfc8da';
+ctx.lineWidth = 1.8;
+ctx.stroke();
+ctx.fillStyle = dirActive ? '#2f5fa8' : '#a9a2b8';
+const d = row.windDir;
+ctx.beginPath();
+ctx.moveTo(bx + d * 6.5, iy);
+ctx.lineTo(bx - d * 4, iy - 6);
+ctx.lineTo(bx - d * 4, iy + 6);
+ctx.closePath();
+ctx.fill();
+this.buttons.unshift({
+id: 'menu:windDir',
+action: 'menu',
+menuAction: 'windDir',
+shape: 'rect',
+x: bx - 13,
+y: ry,
+w: 26,
+h: rowH,
+});
+}
 }
 ctx.restore();
 }
@@ -29985,6 +30606,18 @@ else ctx.lineTo(px, py);
 }
 ctx.closePath();
 ctx.fill();
+} else if (kind === 'wind') {
+
+ctx.strokeStyle = '#3f8f9e';
+ctx.lineWidth = 2.3;
+for (const [y, x0, x1, curl] of [[-6, -11, 5, 1], [0, -8, 10, -1], [6, -11, 3, 1]]) {
+ctx.beginPath();
+ctx.moveTo(x0, y);
+ctx.quadraticCurveTo((x0 + x1) * 0.5, y - 3, x1, y);
+if (curl > 0) ctx.quadraticCurveTo(x1 + 4, y + 2, x1 + 1.5, y + 5);
+else ctx.quadraticCurveTo(x1 + 4, y - 2, x1 + 1.5, y - 5);
+ctx.stroke();
+}
 } else if (kind === 'weather') {
 
 if (weather === 'clear') {
@@ -45196,6 +45829,306 @@ showRipple,
 
 
 
+const REACTION_LIMITS = {
+windStrongAt: 2, 
+windLightAt: 1, 
+speedAgainst: 0.70, 
+speedAgainstFly: 0.75, 
+speedWith: 1.30, 
+speedAgainstSoft: 0.83, 
+speedWithSoft: 1.18, 
+groundLean: 0.24, 
+flyLean: 0.28, 
+crossLean: 0.09, 
+lightLean: 0.05, 
+hairAgainst: 0.52, 
+hairWith: 0.42, 
+hairCross: 0.28, 
+lightHair: 0.24, 
+flapAgainst: 0.48, 
+flapWith: -0.20, 
+shiver: 0.60, 
+snowShiver: 0.75, 
+shiverAmpPx: 1.7, 
+shiverHeadPx: 1.1, 
+shiverHz: 11.5, 
+breathEvery: 1.05, 
+breathEveryCold: 0.72, 
+bubbleMax: 6, 
+bubbleEveryMin: 4.0, 
+bubbleEveryMax: 8.0,
+bubbleEveryRainMin: 4.0, 
+bubbleEveryRainMax: 6.0,
+bubbleDuration: 2.7,
+bubbleFirstDelay: 1.8, 
+};
+
+
+function windRelation(moveX, moveZ, windDirSm, moving) {
+if (!moving) return 'idle';
+const ax = Math.abs(moveX);
+const az = Math.abs(moveZ);
+const len = Math.hypot(ax, az);
+if (len < 0.001) return 'idle';
+
+if (ax < len * 0.4) return 'cross';
+const same = (moveX >= 0) === (windDirSm >= 0);
+return same ? 'with' : 'against';
+}
+
+const REACTION_WIND_ICON = { against: 'strain', with: 'breeze' };
+const REACTION_WEATHER_ICON = { rain: 'wet', snow: 'cold', cloudy: 'bored', clear: 'sun' };
+ 
+function reactionSeed(id) {
+let h = 2166136261;
+const s = String(id || 'pony');
+for (let i = 0; i < s.length; i++) {
+h ^= s.charCodeAt(i);
+h = Math.imul(h, 16777619) >>> 0;
+}
+return (h % 1000) / 1000;
+}
+
+
+class ReactionSystem {
+constructor() {
+this._key = '';
+this._clock = 0;
+}
+update(dt, ponies, wind, weather, weatherAmt, seasonKey, activeLocation) {
+const strength = clampWindStrength(wind ? wind.strength : 0);
+const dir = clampWindDir(wind ? wind.dir : 1);
+const amt = Math.max(0, Math.min(1, wind && typeof wind.amt === 'number' ? wind.amt : strength / 3));
+const dirSm = wind && typeof wind.dirSm === 'number' ? wind.dirSm : dir;
+const w = WEATHER_KEYS.includes(weather) ? weather : 'clear';
+
+const effW = w === 'clear' || weatherAmt >= 0.25 ? w : 'clear';
+const key = `${strength}|${dir}|${effW}|${seasonKey || ''}|${activeLocation || ''}`;
+if (key !== this._key) {
+this._key = key;
+this._clock = 0;
+for (const pony of ponies) {
+if (pony._reactBubbleRef && pony.bubble === pony._reactBubbleRef) pony.bubble = null;
+pony._reactBubbleRef = null;
+pony._reactNextAt = REACTION_LIMITS.bubbleFirstDelay + reactionSeed(pony.id) * 3.0;
+}
+}
+this._clock += dt;
+const strong = strength >= REACTION_LIMITS.windStrongAt;
+const light = strength === REACTION_LIMITS.windLightAt;
+for (const pony of ponies) {
+const r = pony.reaction;
+if (pony.location !== 'outdoor') {
+r.mode = 'none';
+r.amt = 0;
+r.speedMul = 1;
+r.lean = 0;
+r.hair = 0;
+r.flapBoost = 0;
+r.shiver = 0;
+r.weather = 'none';
+pony.windFxDir = 0;
+pony.windFxAmt = 0;
+this._dropBubble(pony);
+continue;
+}
+const st = pony.state;
+const flying = st === PONY_STATE.FLY;
+const moving = Boolean(pony.target) || Math.abs(pony.vx) > 25 || Math.abs(pony.vz) > 25;
+let mx = pony.vx;
+let mz = pony.vz;
+if (pony.target && Math.abs(pony.target.x - pony.x) > 10) mx = pony.target.x - pony.x;
+if (pony.target) mz = pony.target.z - pony.z;
+const rel = moving && !pony.ride ? windRelation(mx, mz, dirSm, true) : 'idle';
+const soft = !pony.def.isNPC;
+const hdir = dirSm * pony.facing; 
+let speedMul = 1;
+let lean = 0;
+let hair = 0;
+let flapBoost = 0;
+let shiver = 0;
+if (strong) {
+if (rel === 'against') {
+
+speedMul = soft ? REACTION_LIMITS.speedAgainstSoft : flying ? REACTION_LIMITS.speedAgainstFly : REACTION_LIMITS.speedAgainst;
+lean = (flying ? REACTION_LIMITS.flyLean : REACTION_LIMITS.groundLean) * amt;
+hair = hdir * REACTION_LIMITS.hairAgainst * amt; 
+flapBoost = REACTION_LIMITS.flapAgainst * amt;
+shiver = REACTION_LIMITS.shiver * amt;
+} else if (rel === 'with') {
+speedMul = soft ? REACTION_LIMITS.speedWithSoft : REACTION_LIMITS.speedWith;
+lean = 0.035 * amt;
+hair = hdir * REACTION_LIMITS.hairWith * amt;
+flapBoost = REACTION_LIMITS.flapWith * amt;
+} else if (rel === 'cross') {
+lean = hdir * REACTION_LIMITS.crossLean * amt;
+hair = hdir * REACTION_LIMITS.hairCross * amt;
+flapBoost = flying ? REACTION_LIMITS.flapWith * 0.3 * amt : 0;
+} else {
+hair = hdir * REACTION_LIMITS.hairCross * amt;
+}
+} else if (light) {
+if (rel === 'against') {
+lean = REACTION_LIMITS.lightLean * amt;
+hair = hdir * REACTION_LIMITS.lightHair * amt; 
+} else if (rel === 'with') {
+lean = REACTION_LIMITS.lightLean * 0.6 * amt;
+hair = hdir * REACTION_LIMITS.lightHair * amt;
+} else {
+hair = hdir * REACTION_LIMITS.lightHair * 0.7 * amt;
+}
+}
+
+if (effW === 'snow') {
+const coldBoost = strong ? 1.0 : 0.8;
+shiver = Math.max(shiver, REACTION_LIMITS.snowShiver * coldBoost);
+}
+
+pony.windFxDir = strong ? dirSm : 0;
+pony.windFxAmt = strong ? amt : 0;
+r.mode = rel === 'idle' ? 'idle' : rel;
+r.amt = amt;
+r.speedMul = speedMul;
+r.lean = lean;
+r.hair = hair;
+r.flapBoost = flapBoost;
+r.shiver = shiver;
+r.weather = effW;
+
+const reactActive = pony._reactBubbleRef && pony.bubble === pony._reactBubbleRef;
+if (reactActive && (pony.isSelected || pony.interaction || pony.sootTimer > 0)) {
+
+this._dropBubble(pony);
+}
+let icon = null;
+if (strong) {
+if (rel === 'against') icon = REACTION_WIND_ICON.against;
+else if (rel === 'with') icon = REACTION_WIND_ICON.with;
+}
+if (!icon) {
+if (effW === 'rain') icon = REACTION_WEATHER_ICON.rain;
+else if (effW === 'snow') icon = REACTION_WEATHER_ICON.snow;
+else if (effW === 'cloudy') icon = REACTION_WEATHER_ICON.cloudy;
+else if (effW === 'clear' && st === PONY_STATE.IDLE && !pony.target && pony.alt < 20) icon = REACTION_WEATHER_ICON.clear;
+}
+const canBubble =
+icon &&
+!pony.isSelected &&
+!pony.interaction &&
+pony.sootTimer <= 0 &&
+!pony.bubble &&
+st !== PONY_STATE.SIT &&
+st !== PONY_STATE.LIE &&
+st !== PONY_STATE.INTERACT &&
+st !== PONY_STATE.SILLY;
+if (canBubble && this._clock >= pony._reactNextAt) {
+if (this._countReactionBubbles(ponies) < REACTION_LIMITS.bubbleMax) {
+pony.setBubble(icon, REACTION_LIMITS.bubbleDuration, 'thought');
+const seed = reactionSeed(pony.id);
+pony.bubble.reaction = true;
+pony._reactBubbleRef = pony.bubble;
+
+const every = effW === 'rain'
+? REACTION_LIMITS.bubbleEveryRainMin + seed * (REACTION_LIMITS.bubbleEveryRainMax - REACTION_LIMITS.bubbleEveryRainMin)
+: REACTION_LIMITS.bubbleEveryMin + seed * (REACTION_LIMITS.bubbleEveryMax - REACTION_LIMITS.bubbleEveryMin);
+pony._reactNextAt = this._clock + every;
+} else {
+pony._reactNextAt = this._clock + 0.6;
+}
+}
+}
+}
+_dropBubble(pony) {
+if (pony._reactBubbleRef && pony.bubble === pony._reactBubbleRef) pony.bubble = null;
+pony._reactBubbleRef = null;
+}
+_countReactionBubbles(ponies) {
+let n = 0;
+for (const pony of ponies) {
+if (pony._reactBubbleRef && pony.bubble === pony._reactBubbleRef) n++;
+}
+return n;
+}
+
+
+render(ctx, ponies, elapsed, viewLeft, viewRight) {
+let drawn = 0;
+for (const pony of ponies) {
+if (pony.location !== 'outdoor') continue;
+if (pony.x + 140 < viewLeft || pony.x - 140 > viewRight) continue;
+const w = pony.reaction.weather;
+if (w !== 'rain' && w !== 'snow') continue;
+const ds = pony.depthScale || 1;
+const seed = reactionSeed(pony.id);
+const wd = pony.windFxDir || 0;
+const wa = pony.windFxAmt || 0;
+const px = pony.x;
+const py = pony.y;
+if (w === 'rain') {
+
+const wetA = 0.09 + wa * 0.05 + (pony.reaction.mode === 'against' ? 0.03 : 0);
+ctx.save();
+ctx.globalAlpha = wetA;
+ctx.fillStyle = '#2e4d78';
+ctx.beginPath();
+ctx.ellipse(px, py - 104 * ds, 34 * ds, 46 * ds, pony.pose.bodyTilt * 0.4, 0, Math.PI * 2);
+ctx.fill();
+ctx.globalAlpha = wetA * 1.15;
+ctx.fillStyle = '#dff1ff';
+ctx.beginPath();
+ctx.ellipse(px - 12 * ds * pony.facing, py - 128 * ds, 11 * ds, 20 * ds, -0.4 * pony.facing, 0, Math.PI * 2);
+ctx.fill();
+ctx.restore();
+
+const drops = DROP_SPOTS;
+ctx.save();
+ctx.fillStyle = '#d6efff';
+ctx.strokeStyle = 'rgba(54, 104, 170, 0.85)';
+ctx.lineWidth = 1.1;
+for (let k = 0; k < drops.length; k++) {
+const sp = drops[k];
+const cycle = (elapsed * (0.55 + k * 0.11) + seed * 1.7 + k * 0.37) % 1;
+const dx = px + (sp[0] + pony.facing * 4) * ds + wd * wa * 20 * cycle * ds;
+const dy = py + (sp[1] + cycle * 30) * ds;
+ctx.beginPath();
+ctx.ellipse(dx, dy, 2.2 * ds, 4.4 * ds, wd * wa * 0.55, 0, Math.PI * 2);
+ctx.fill();
+ctx.stroke();
+}
+ctx.restore();
+} else {
+
+const period = wa > 0.6 ? REACTION_LIMITS.breathEveryCold : REACTION_LIMITS.breathEvery;
+ctx.save();
+for (let k = 0; k < 3; k++) {
+const p = ((elapsed + seed * 2.3 + k * (period / 3)) % period) / period;
+if (p > 0.98) continue;
+const hx = px + pony.facing * (36 + p * 12) * ds + wd * wa * 20 * p * ds;
+const hy = py - (146 + p * 38) * ds;
+const r = (3.0 + p * 5.6) * ds;
+ctx.globalAlpha = (1 - p) * 0.62;
+ctx.fillStyle = '#f2f9ff';
+ctx.beginPath();
+ctx.arc(hx, hy, r, 0, Math.PI * 2);
+ctx.fill();
+}
+ctx.restore();
+}
+drawn++;
+}
+return drawn;
+}
+}
+ 
+const DROP_SPOTS = [
+[-22, -128],
+[14, -142],
+[26, -98],
+[-6, -84],
+];
+
+
+
 function bootstrap() {
 const canvas = document.getElementById('game-canvas');
 const events = new EventBus();
@@ -45221,6 +46154,7 @@ const particles = new ParticleSystem();
 const ambient = new AmbientSystem();
 const ai = new AISystem();
 const interactions = new InteractionSystem();
+const reactions = new ReactionSystem();
 const platforms = PLATFORMS.map((p) => ({ ...p }));
 
 const ALL_ROOMS = { ...INTERIORS, ...CASTLE_ROOMS };
@@ -45272,7 +46206,7 @@ camera.clearZoomAnchor();
 let isFullscreen = false;
 let stars = 0;
 
-const actionsState = { menuOpen: false, rainbow: true, butterflies: true, season: 'summer', holidayOn: false, holidaySeed: 0, weather: 'clear' };
+const actionsState = { menuOpen: false, rainbow: true, butterflies: true, season: 'summer', holidayOn: false, holidaySeed: 0, weather: 'clear', windStrength: 0, windDir: 1 };
 function setActionsMenu(open, silent = false) {
 if (actionsState.menuOpen === open) return;
 actionsState.menuOpen = open;
@@ -46464,6 +47398,17 @@ actionsState.weather = nextWeatherInCycle(worldRenderer.getWeather(), worldRende
 worldRenderer.setWeather(actionsState.weather);
 sound.playWeather(actionsState.weather);
 sound.playTap(640);
+} else if (menuAction === 'wind') {
+
+actionsState.windStrength = nextWindStrengthInCycle(worldRenderer.getWindStrength());
+worldRenderer.setWindStrength(actionsState.windStrength);
+sound.playWind(actionsState.windStrength);
+sound.playTap(560);
+} else if (menuAction === 'windDir') {
+
+actionsState.windDir = toggleWindDir(worldRenderer.getWindDir());
+worldRenderer.setWindDir(actionsState.windDir);
+sound.playTap(660);
 } else if (menuAction === 'holiday') {
 
 actionsState.holidayOn = !actionsState.holidayOn;
@@ -46764,6 +47709,16 @@ for (const [loc, list] of poniesByLocation.entries()) {
 if (list.length === 0) continue;
 ai.update(dt, list, getPlatformsFor(loc), getBoundsFor(loc), loc === 'outdoor' ? WORLD_PROPS : [], events);
 }
+
+reactions.update(
+dt,
+ponies,
+worldRenderer.getWindVector(),
+worldRenderer.getWeather(),
+worldRenderer.getWeatherAmt(),
+worldRenderer.getSeasonName(),
+activeLocation
+);
 for (const pony of ponies) {
 if (pony.target?.actionProp?.isSeesawPartner) {
 const ap = pony.target.actionProp;
@@ -46868,6 +47823,13 @@ if (dressUp.isOpen || beautyGame.opened || bakeryGame.opened || builderGame.open
 
 actionsState.weather = worldRenderer.getWeather();
 
+const curWindStrength = worldRenderer.getWindStrength();
+if (curWindStrength !== actionsState.windStrength) {
+actionsState.windStrength = curWindStrength;
+sound.playWind(curWindStrength);
+}
+actionsState.windDir = worldRenderer.getWindDir();
+
 const sw = worldRenderer.getSeasonWeights();
 const holidayWinter = sw[3] || 0;
 const holidayAutumn = sw[2] || 0;
@@ -46906,6 +47868,8 @@ for (const pony of visiblePonies) {
 if (pony.x + 190 < viewLeft || pony.x - 190 > viewRight) continue;
 bubbleRenderer.renderForPony(ctx, pony, elapsed);
 }
+
+reactions.render(ctx, visiblePonies, elapsed, viewLeft, viewRight);
 interactions.renderPrompts(ctx, elapsed, 'outdoor');
 particles.render(ctx);
 
@@ -47003,6 +47967,7 @@ bakeryGame,
 builderGame,
 uiRenderer,
 interactions,
+reactions,
 particles,
 ambient,
 selectPony,
@@ -47018,6 +47983,8 @@ CastleState,
 getStars: () => stars,
 getSeason: () => worldRenderer.getSeasonName(),
 actions: actionsState,
+setWind: (strength, dir) => worldRenderer.setWind(strength, dir),
+getWind: () => worldRenderer.getWindVector(),
 addStar,
 liftPonyOnRainbow,
 isTransitioning: () => transition.active,

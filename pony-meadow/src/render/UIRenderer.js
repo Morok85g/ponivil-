@@ -3,6 +3,7 @@ import { OUTDOOR_DOORS } from '../config/world.js';
 import { CASTLE_ROOMS } from '../config/castle.js';
 import { SEASON_KEYS, SEASON_LABELS, SEASON_CHIPS } from '../config/seasons.js';
 import { WEATHER_KEYS, WEATHER_LABELS, WEATHER_CHIPS } from '../config/weather.js';
+import { WIND_STRENGTHS, WIND_LABELS, WIND_CHIPS } from '../config/wind.js';
 
 /**
  * Детский иконочный интерфейс (HUD) — Бета 3 (вертикальный телефон + горизонтальный планшет, улица + домики!).
@@ -46,7 +47,7 @@ export class UIRenderer {
       elapsed,
       stars = 0,
       starGoal = 5,
-      actions = { menuOpen: false, rainbow: true, butterflies: true, season: 'summer', weather: 'clear' },
+      actions = { menuOpen: false, rainbow: true, butterflies: true, season: 'summer', weather: 'clear', windStrength: 0, windDir: 1 },
     } = state;
 
     const b = {
@@ -230,10 +231,10 @@ export class UIRenderer {
       const cardW = isNarrow ? 300 : 340;
       const cardX = Math.max(b.left + 10, rightX + utilR - cardW);
       const cardY = utilY + utilR + 12;
-      // 8 строк: высота подстраивается, чтобы карточка влезла на низком экране.
-      const rowCount = 8;
+      // 9 строк (добавлен «Ветер»): высота подстраивается, чтобы карточка влезла на низком экране.
+      const rowCount = 9;
       const availH = b.bottom - cardY - 8;
-      const rowH = Math.max(42, Math.min(60, Math.floor((availH - 28 - (rowCount - 1) * 8) / rowCount)));
+      const rowH = Math.max(40, Math.min(60, Math.floor((availH - 28 - (rowCount - 1) * 8) / rowCount)));
       this._drawActionsMenu(ctx, cardX, cardY, cardW, rowH, actions, timeMode);
     }
 
@@ -673,12 +674,16 @@ export class UIRenderer {
     const seasonChip = SEASON_CHIPS[seasonKey] || SEASON_CHIPS.summer;
     const weatherKey = WEATHER_KEYS.includes(actions.weather) ? actions.weather : 'clear';
     const weatherChip = WEATHER_CHIPS[weatherKey] || WEATHER_CHIPS.clear;
+    const windStrength = WIND_STRENGTHS.includes(actions.windStrength) ? actions.windStrength : 0;
+    const windDir = actions.windDir < 0 ? -1 : 1;
+    const windChip = WIND_CHIPS[windStrength] || WIND_CHIPS[0];
     const rows = [
       { id: 'firework', label: 'Салют', bg: '#fff1dc', icon: 'firework' },
       { id: 'rainbow', label: 'Радуга', bg: '#ffe6f1', icon: 'rainbow', on: actions.rainbow },
       { id: 'time', label: 'Время суток', bg: '#e6f2ff', icon: 'time' },
       { id: 'season', label: 'Сезон', bg: '#eaf6e0', icon: 'season', season: seasonKey, chip: SEASON_LABELS[seasonKey] || 'Лето', chipBg: seasonChip.bg, chipFg: seasonChip.fg },
       { id: 'weather', label: 'Погода', bg: '#e8f4ff', icon: 'weather', weather: weatherKey, chip: WEATHER_LABELS[weatherKey] || 'Ясно', chipBg: weatherChip.bg, chipFg: weatherChip.fg },
+      { id: 'wind', label: 'Ветер', bg: '#e6f7f2', icon: 'wind', windDir, chip: WIND_LABELS[windStrength] || 'Нет', chipBg: windChip.bg, chipFg: windChip.fg },
       { id: 'holiday', label: 'Праздник', bg: '#eaf1ff', icon: 'holiday', on: !!actions.holidayOn },
       { id: 'bubbles', label: 'Пузыри', bg: '#e3fbf3', icon: 'bubble' },
       { id: 'butterflies', label: 'Бабочки', bg: '#f1e8ff', icon: 'butterfly', on: actions.butterflies },
@@ -727,10 +732,12 @@ export class UIRenderer {
       ctx.textBaseline = 'middle';
       ctx.fillText(row.label, rx + 60, iy + 1);
 
+      let chipX = 0;
       if (row.chip !== undefined) {
-        const chipW = 86;
+        const isWind = row.id === 'wind';
+        const chipW = isWind ? 70 : 86;
         const chipH = Math.min(30, rowH - 16);
-        const chipX = rx + rw - chipW - 12;
+        chipX = rx + rw - chipW - 12;
         ctx.fillStyle = row.chipBg || '#ece7f2';
         ctx.beginPath();
         ctx.roundRect(chipX, iy - chipH * 0.5, chipW, chipH, chipH * 0.5);
@@ -766,6 +773,38 @@ export class UIRenderer {
         w: rw,
         h: rowH,
       });
+
+      // Кнопка направления ветра (стрелка влево/вправо) — отдельная маленькая кнопка
+      // между подписью и чипом; добавлена после строки, поэтому её хит-тест проверяется первой.
+      if (row.id === 'wind') {
+        const dirActive = windStrength > 0;
+        const bx = chipX - 19;
+        ctx.fillStyle = dirActive ? '#d8ecff' : '#ece7f2';
+        ctx.beginPath();
+        ctx.arc(bx, iy, 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = dirActive ? '#7fb0de' : '#cfc8da';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.fillStyle = dirActive ? '#2f5fa8' : '#a9a2b8';
+        const d = row.windDir;
+        ctx.beginPath();
+        ctx.moveTo(bx + d * 6.5, iy);
+        ctx.lineTo(bx - d * 4, iy - 6);
+        ctx.lineTo(bx - d * 4, iy + 6);
+        ctx.closePath();
+        ctx.fill();
+        this.buttons.unshift({
+          id: 'menu:windDir',
+          action: 'menu',
+          menuAction: 'windDir',
+          shape: 'rect',
+          x: bx - 13,
+          y: ry,
+          w: 26,
+          h: rowH,
+        });
+      }
     }
     ctx.restore();
   }
@@ -901,6 +940,18 @@ export class UIRenderer {
       }
       ctx.closePath();
       ctx.fill();
+    } else if (kind === 'wind') {
+      // Иконка ветра: три волнистые линии с завитками (canvas, без эмодзи).
+      ctx.strokeStyle = '#3f8f9e';
+      ctx.lineWidth = 2.3;
+      for (const [y, x0, x1, curl] of [[-6, -11, 5, 1], [0, -8, 10, -1], [6, -11, 3, 1]]) {
+        ctx.beginPath();
+        ctx.moveTo(x0, y);
+        ctx.quadraticCurveTo((x0 + x1) * 0.5, y - 3, x1, y);
+        if (curl > 0) ctx.quadraticCurveTo(x1 + 4, y + 2, x1 + 1.5, y + 5);
+        else ctx.quadraticCurveTo(x1 + 4, y - 2, x1 + 1.5, y - 5);
+        ctx.stroke();
+      }
     } else if (kind === 'weather') {
       // Иконка погоды: солнышко / облако / облако с дождём / снежинка (canvas, без эмодзи).
       if (weather === 'clear') {

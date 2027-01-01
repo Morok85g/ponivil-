@@ -14,6 +14,22 @@ function traceBubbleStar(ctx, cx, cy, points, outerR, innerR) {
   ctx.closePath();
 }
 
+// Мягкие оттенки облачка и обводки для эмоций-реакций на ветер/погоду (этап 3).
+const REACTION_BUBBLE_TINT = {
+  strain: '#ffe2df',
+  breeze: '#e3f6ff',
+  wet: '#e1efff',
+  cold: '#e4f5ff',
+  bored: '#eef0f5',
+};
+const REACTION_BUBBLE_STROKE = {
+  strain: '#d98a86',
+  breeze: '#7ec3e6',
+  wet: '#7aa9d8',
+  cold: '#84b9e0',
+  bored: '#9aa3b8',
+};
+
 export class BubbleRenderer {
   renderForPony(ctx, pony, elapsed) {
     const b = pony.bubble;
@@ -28,8 +44,11 @@ export class BubbleRenderer {
 
     const ds = pony.depthScale || 1;
     const sitDrop = pony.pose.sitBlend * 8 + pony.pose.lieBlend * 30;
-    const bx = pony.x + pony.facing * 20 * ds;
-    const by = pony.y - (188 - sitDrop) * ds + Math.sin(elapsed * 4 + pony.animSeed) * 3.5;
+    // Облачка-реакции поднимаем выше и чуть ближе к центру, чтобы не перекрывать лицо/гриву/шляпу.
+    const lift = b.reaction ? 22 : 0;
+    const side = b.reaction ? 12 : 20;
+    const bx = pony.x + pony.facing * side * ds;
+    const by = pony.y - (188 - sitDrop + lift) * ds + Math.sin(elapsed * 4 + pony.animSeed) * 3.5;
 
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -42,9 +61,11 @@ export class BubbleRenderer {
     ctx.roundRect(-29, -24, 58, 50, 22);
     ctx.fill();
 
-    // Корпус облачка.
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = b.icon === 'storm' || b.icon === 'grump' ? '#8c96b8' : pony.colors.coatOutline;
+    // Корпус облачка (оттенок зависит от эмоции-реакции, если он задан).
+    const bodyFill = REACTION_BUBBLE_TINT[b.icon] || '#ffffff';
+    const bodyStroke = REACTION_BUBBLE_STROKE[b.icon] || (b.icon === 'storm' || b.icon === 'grump' ? '#8c96b8' : pony.colors.coatOutline);
+    ctx.fillStyle = bodyFill;
+    ctx.strokeStyle = bodyStroke;
     ctx.lineWidth = 3;
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
@@ -63,7 +84,7 @@ export class BubbleRenderer {
         ctx.arc(px, py, pr + 2.8, 0, Math.PI * 2);
         ctx.fill();
       }
-      ctx.fillStyle = '#ffffff';
+      ctx.fillStyle = bodyFill;
       for (const [px, py, pr] of puffs) {
         ctx.beginPath();
         ctx.arc(px, py, pr, 0, Math.PI * 2);
@@ -453,6 +474,109 @@ export class BubbleRenderer {
         drawZ(-8, 6, 4);
         drawZ(0, -1, 5.2);
         drawZ(9, -8, 6);
+        break;
+      }
+
+      case 'breeze': {
+        // Лёгкий ветерок: три голубые волнистые струйки с завитком.
+        const o = Math.sin(elapsed * 4.2) * 1.6;
+        ctx.strokeStyle = '#5eb4e6';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(-13 + o, -7);
+        ctx.bezierCurveTo(-6 + o, -10, 0 + o, -4, 7 + o, -7);
+        ctx.bezierCurveTo(12 + o, -9, 13 + o, -12, 10 + o, -13);
+        ctx.moveTo(-14 - o, 0);
+        ctx.bezierCurveTo(-5 - o, -3, 3 - o, 3, 11 - o, 0);
+        ctx.bezierCurveTo(15 - o, -1, 15 - o, 4, 11 - o, 4);
+        ctx.moveTo(-10 + o, 7);
+        ctx.bezierCurveTo(-4 + o, 5, 2 + o, 9, 7 + o, 7);
+        ctx.stroke();
+        break;
+      }
+
+      case 'strain': {
+        // Напряжённое усилие: красноватое облачко с упрямым прищуром и сжатым ртом.
+        ctx.strokeStyle = '#d9534f';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(-11, -5);
+        ctx.lineTo(-4, -2);
+        ctx.moveTo(11, -5);
+        ctx.lineTo(4, -2);
+        ctx.stroke();
+        ctx.fillStyle = '#c93b37';
+        ctx.beginPath();
+        ctx.arc(-7.5, 0.5, 2.1, 0, Math.PI * 2);
+        ctx.arc(7.5, 0.5, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(-7, 8);
+        ctx.lineTo(7, 8);
+        ctx.stroke();
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(-3.5, 5.5);
+        ctx.lineTo(-3.5, 10.5);
+        ctx.moveTo(3.5, 5.5);
+        ctx.lineTo(3.5, 10.5);
+        ctx.stroke();
+        break;
+      }
+
+      case 'wet': {
+        // Капля: пони мокнет под дождём.
+        ctx.fillStyle = '#6fb8f2';
+        ctx.strokeStyle = '#3d86c9';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -14);
+        ctx.bezierCurveTo(7, -4, 11, 2, 11, 6);
+        ctx.arc(0, 6, 11, 0, Math.PI, false);
+        ctx.bezierCurveTo(-11, 2, -7, -4, 0, -14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#cfeaff';
+        ctx.beginPath();
+        ctx.ellipse(-4, 5, 2.6, 4.2, 0.25, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+
+      case 'cold': {
+        // Снежинка: пони мёрзнет.
+        ctx.strokeStyle = '#62b6e8';
+        ctx.lineWidth = 2.2;
+        for (let i = 0; i < 3; i++) {
+          const a = (i * Math.PI) / 3;
+          const dx = Math.cos(a);
+          const dy = Math.sin(a);
+          ctx.beginPath();
+          ctx.moveTo(-dx * 14, -dy * 14);
+          ctx.lineTo(dx * 14, dy * 14);
+          for (const s of [-1, 1]) {
+            const bx = dx * 8.5 * s;
+            const by = dy * 8.5 * s;
+            ctx.moveTo(bx, by);
+            ctx.lineTo(bx - dx * 4 - dy * 4 * s, by - dy * 4 + dx * 4 * s);
+            ctx.moveTo(bx, by);
+            ctx.lineTo(bx - dx * 4 + dy * 4 * s, by - dy * 4 - dx * 4 * s);
+          }
+          ctx.stroke();
+        }
+        break;
+      }
+
+      case 'bored': {
+        // Скучно: три серые точки с плавным перетеканием.
+        ctx.fillStyle = '#8a93a8';
+        for (let i = 0; i < 3; i++) {
+          const pulse = 0.75 + 0.25 * Math.sin(elapsed * 3.0 + i * 1.1);
+          ctx.beginPath();
+          ctx.arc(-9 + i * 9, 0, 3.4 * pulse, 0, Math.PI * 2);
+          ctx.fill();
+        }
         break;
       }
 

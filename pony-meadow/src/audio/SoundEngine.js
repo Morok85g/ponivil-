@@ -14,6 +14,11 @@ export class SoundEngine {
     this._weatherFilter = null;
     this._weatherSrc = null;
     this._weatherStopTimer = null;
+    this._windWanted = 0;
+    this._windGain = null;
+    this._windFilter = null;
+    this._windSrc = null;
+    this._windStopTimer = null;
     this.muted = this._readMuteSetting();
     // Звук стартует только после первого жеста пользователя (клик/тап).
     this._onFirstGesture = () => this.unlock();
@@ -67,6 +72,7 @@ export class SoundEngine {
       if (this.ctx.state === 'running') {
         this._removeGestureListeners();
         this._applyWeather();
+        this._applyWind();
       }
     } catch {
       // Игнорируем ограничения окружения
@@ -203,6 +209,69 @@ export class SoundEngine {
         this._weatherFilter = null;
         this._weatherGain = null;
       }, 1800);
+    }
+  }
+
+  /** Ветер: тихий зацикленный шум через noiseBuffer (отдельный узел, не связан с дождём).
+   *  Сила 0..3 задаёт громкость/тон; запуск только после жеста (_ready), при 0 — плавное
+   *  затухание и остановка источника. Музыку/салют/магию/дождь не трогает. */
+  playWind(strength) {
+    const s = Math.max(0, Math.min(3, Math.round(Number(strength) || 0)));
+    this._windWanted = s;
+    this._applyWind();
+  }
+
+  _applyWind() {
+    const s = this._windWanted;
+    if (!this._ready() || !this.noiseBuffer) return;
+    if (this._windStopTimer) {
+      clearTimeout(this._windStopTimer);
+      this._windStopTimer = null;
+    }
+    if (s > 0) {
+      if (!this._windGain) {
+        const now = this.ctx.currentTime;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        src.loop = true;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 480;
+        filter.Q.value = 0.7;
+        const gain = this.ctx.createGain();
+        gain.gain.value = 0.0001;
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.master);
+        src.start(now);
+        this._windSrc = src;
+        this._windFilter = filter;
+        this._windGain = gain;
+      }
+      const now = this.ctx.currentTime;
+      // Тише дождя (0.08): 0.03 / 0.042 / 0.054 для слабого/среднего/сильного.
+      const vol = 0.018 + s * 0.012;
+      this._windFilter.frequency.setTargetAtTime(420 + s * 150, now, 0.35);
+      this._windFilter.Q.setTargetAtTime(0.65 + s * 0.1, now, 0.35);
+      this._windGain.gain.setTargetAtTime(vol, now, 0.35);
+    } else if (this._windGain) {
+      const now = this.ctx.currentTime;
+      this._windGain.gain.setTargetAtTime(0.0001, now, 0.4);
+      this._windStopTimer = setTimeout(() => {
+        this._windStopTimer = null;
+        if (this._windWanted > 0) return;
+        try {
+          if (this._windSrc) this._windSrc.stop();
+          if (this._windSrc) this._windSrc.disconnect();
+          if (this._windFilter) this._windFilter.disconnect();
+          if (this._windGain) this._windGain.disconnect();
+        } catch {
+          // Узел мог быть уже остановлен
+        }
+        this._windSrc = null;
+        this._windFilter = null;
+        this._windGain = null;
+      }, 1600);
     }
   }
 

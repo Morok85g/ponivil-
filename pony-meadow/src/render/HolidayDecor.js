@@ -1,4 +1,5 @@
 import { drawSeasonSnowBlob } from './SeasonNature.js?v=season-5';
+import { windFlagAngle, windFlagSway } from './WindWorld.js';
 
 /**
  * Праздничный декор мира (H-1): зима — Новый год; весна — День святого Валентина; лето — День города; осень — Хэллоуин.
@@ -1388,8 +1389,9 @@ function drawValentineWreath(ctx, x, y, r, time, night, seedPh = 0) {
 
 /** Гирлянда-сердечки с огоньками (провис sag вниз): ≤ 14 сердечек + ≤ 13 лампочек = ≤ 27 на нить. */
 function drawValentineHeartGarland(ctx, x1, y1, x2, y2, sag, n, time, night, seedPh = 0, bulk = 1) {
-  const mx = (x1 + x2) * 0.5;
-  const my = (y1 + y2) * 0.5 + sag;
+  const windX = windFlagSway(time, (x1 + x2) * 0.5, seedPh) * 3;
+  const mx = (x1 + x2) * 0.5 + windX;
+  const my = (y1 + y2) * 0.5 + sag + windFlagSway(time, (x1 + x2) * 0.5, seedPh + 0.7) * 2;
   ctx.save();
   ctx.strokeStyle = 'rgba(150, 52, 86, 0.72)';
   ctx.lineWidth = 1.4 + 0.5 * bulk;
@@ -1812,7 +1814,7 @@ function drawSpringFlagMast(ctx, x, y, s, time, night, seedPh = 0) {
   ctx.strokeStyle = '#c9365f'; ctx.lineWidth = 2.6 * s;
   ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -78 * s); ctx.stroke();
   ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(0, -80 * s, 3.2 * s, 0, Math.PI * 2); ctx.fill();
-  const wave = Math.sin(time * 2.2 + seedPh) * 0.16;
+  const wave = Math.sin(time * 2.2 + seedPh) * 0.16 + windFlagAngle(time, x, seedPh);
   ctx.save(); ctx.translate(0, -70 * s); ctx.rotate(wave);
   ctx.fillStyle = '#ff5c8a';
   ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(26 * s, 7 * s); ctx.lineTo(0, 14 * s); ctx.closePath(); ctx.fill();
@@ -2362,8 +2364,9 @@ function drawAutumnLantern(ctx, x, y, r, time, night, mode, idx, seed, col = '#f
 
 /** Гирлянда из тыковок и фонариков (провис sag вниз): ≤ 10 тыковок + ≤ 9 фонариков ≤ 28 на нить. */
 function drawAutumnPumpkinGarland(ctx, x1, y1, x2, y2, sag, n, time, night, seedPh = 0, bulk = 1) {
-  const mx = (x1 + x2) * 0.5;
-  const my = (y1 + y2) * 0.5 + sag;
+  const windX = windFlagSway(time, (x1 + x2) * 0.5, seedPh) * 3;
+  const mx = (x1 + x2) * 0.5 + windX;
+  const my = (y1 + y2) * 0.5 + sag + windFlagSway(time, (x1 + x2) * 0.5, seedPh + 0.7) * 2;
   ctx.save();
   ctx.strokeStyle = 'rgba(92, 58, 34, 0.72)';
   ctx.lineWidth = 1.4 + 0.5 * bulk;
@@ -3665,8 +3668,9 @@ function drawSummerConfetti(ctx, x, y, w, col, rot) {
 
 /** Гирлянда из разноцветных флажков и лампочек (провис sag вниз): ≤ 14 флажков + ≤ 13 лампочек = ≤ 27 на нить. */
 function drawSummerFlagGarland(ctx, x1, y1, x2, y2, sag, n, time, night, seedPh = 0, bulk = 1) {
-  const mx = (x1 + x2) * 0.5;
-  const my = (y1 + y2) * 0.5 + sag;
+  const windX = windFlagSway(time, (x1 + x2) * 0.5, seedPh) * 3;
+  const mx = (x1 + x2) * 0.5 + windX;
+  const my = (y1 + y2) * 0.5 + sag + windFlagSway(time, (x1 + x2) * 0.5, seedPh + 0.7) * 2;
   ctx.save();
   ctx.strokeStyle = 'rgba(84, 58, 40, 0.72)';
   ctx.lineWidth = 1.4 + 0.5 * bulk;
@@ -3685,7 +3689,7 @@ function drawSummerFlagGarland(ctx, x1, y1, x2, y2, sag, n, time, night, seedPh 
     const py = u * u * y1 + 2 * u * t * my + t * t * y2 + 1.2 + 0.8 * bulk;
     const fw = (9.5 + (i % 2) * 1.2) * bulk;
     const fh = (11.5 + (i % 3) * 1.4) * bulk;
-    const sway = Math.sin(time * 1.7 + i * 0.9 + seedPh) * 0.1;
+    const sway = Math.sin(time * 1.7 + i * 0.9 + seedPh) * 0.1 + windFlagAngle(time, px, i * 0.6 + seedPh);
     drawSummerFlag(ctx, px, py, fw, fh, SUMMER_FLAG_COLS[(i + base) % SUMMER_FLAG_COLS.length], sway);
   }
   for (let i = 0; i < Math.max(0, count - 1); i++) {
@@ -4071,7 +4075,7 @@ function drawSummerFlagMast(ctx, x, y, s, time, night, seedPh = 0) {
   ctx.strokeStyle = '#2f7fe0'; ctx.lineWidth = 2.8 * s;
   ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -80 * s); ctx.stroke();
   ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(0, -82 * s, 3.2 * s, 0, Math.PI * 2); ctx.fill();
-  const wave = Math.sin(time * 2.2 + seedPh) * 0.16;
+  const wave = Math.sin(time * 2.2 + seedPh) * 0.16 + windFlagAngle(time, x, seedPh);
   for (const [fy, fcol] of [[-74, '#e8323f'], [-60, '#ffd23f']]) {
     ctx.save(); ctx.translate(0, fy * s); ctx.rotate(wave);
     ctx.fillStyle = fcol;

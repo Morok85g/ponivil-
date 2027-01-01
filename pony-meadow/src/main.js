@@ -17,6 +17,7 @@ import { APPLE_TREES, OUTDOOR_DOORS, PLATFORMS, WISHING_WELL, WORLD_PROPS } from
 import { INTERIORS } from './config/interiors.js';
 import { CASTLE_ROOMS, CASTLE_TOWER, CASTLE_FLOOR_Y } from './config/castle.js';
 import { adjustWeatherForSeason, nextWeatherInCycle } from './config/weather.js';
+import { nextWindStrengthInCycle, toggleWindDir } from './config/wind.js';
 import { CastleState } from './systems/CastleState.js';
 import { EventBus } from './core/EventBus.js';
 import { Viewport } from './core/Viewport.js?v=pony-5-42-full-res';
@@ -40,6 +41,7 @@ import { AmbientSystem } from './systems/AmbientSystem.js';
 import { AISystem } from './systems/AISystem.js';
 import { InteractionSystem } from './systems/InteractionSystem.js';
 import { InputSystem } from './systems/InputSystem.js?v=camera-pan-2';
+import { ReactionSystem } from './systems/ReactionSystem.js';
 
 /**
  * Главный файл сборки игры «Понивилль — Полянка Дружбы» (Бета 3).
@@ -88,6 +90,7 @@ function bootstrap() {
   const ambient = new AmbientSystem();
   const ai = new AISystem();
   const interactions = new InteractionSystem();
+  const reactions = new ReactionSystem();
 
   const platforms = PLATFORMS.map((p) => ({ ...p }));
   // Все комнаты, куда можно войти: 7 домиков (INTERIORS) + комнаты замка (CASTLE_ROOMS).
@@ -147,7 +150,7 @@ function bootstrap() {
   let stars = 0;
 
   // Меню «Действия» (этап 0): состояние живёт только в памяти, без localStorage.
-  const actionsState = { menuOpen: false, rainbow: true, butterflies: true, season: 'summer', holidayOn: false, holidaySeed: 0, weather: 'clear' };
+  const actionsState = { menuOpen: false, rainbow: true, butterflies: true, season: 'summer', holidayOn: false, holidaySeed: 0, weather: 'clear', windStrength: 0, windDir: 1 };
 
   function setActionsMenu(open, silent = false) {
     if (actionsState.menuOpen === open) return;
@@ -1417,6 +1420,17 @@ function bootstrap() {
       worldRenderer.setWeather(actionsState.weather);
       sound.playWeather(actionsState.weather);
       sound.playTap(640);
+    } else if (menuAction === 'wind') {
+      // Ветер листается по кругу силы: нет → слабый → средний → сильный → нет; меню не закрывается.
+      actionsState.windStrength = nextWindStrengthInCycle(worldRenderer.getWindStrength());
+      worldRenderer.setWindStrength(actionsState.windStrength);
+      sound.playWind(actionsState.windStrength);
+      sound.playTap(560);
+    } else if (menuAction === 'windDir') {
+      // Направление ветра меняется отдельной маленькой кнопкой-стрелкой: влево ↔ вправо.
+      actionsState.windDir = toggleWindDir(worldRenderer.getWindDir());
+      worldRenderer.setWindDir(actionsState.windDir);
+      sound.playTap(660);
     } else if (menuAction === 'holiday') {
       // Меню остаётся открытым; флаг живёт в памяти; сейчас декор есть только зимой.
       actionsState.holidayOn = !actionsState.holidayOn;
@@ -1734,6 +1748,17 @@ function bootstrap() {
       ai.update(dt, list, getPlatformsFor(loc), getBoundsFor(loc), loc === 'outdoor' ? WORLD_PROPS : [], events);
     }
 
+    // Реакции пони на ветер/погоду (этап 3): цели считаем до pony.update (нужен windSpeedMul для полёта/бега).
+    reactions.update(
+      dt,
+      ponies,
+      worldRenderer.getWindVector(),
+      worldRenderer.getWeather(),
+      worldRenderer.getWeatherAmt(),
+      worldRenderer.getSeasonName(),
+      activeLocation
+    );
+
     for (const pony of ponies) {
       if (pony.target?.actionProp?.isSeesawPartner) {
         const ap = pony.target.actionProp;
@@ -1846,6 +1871,13 @@ function bootstrap() {
     if (dressUp.isOpen || beautyGame.opened || bakeryGame.opened || builderGame.opened) return;
     // Погода — единый источник в WorldRenderer; чип меню держим в синхроне (в т.ч. после отладочного setWeather).
     actionsState.weather = worldRenderer.getWeather();
+    // Ветер — единый источник в WorldRenderer; звук ветра обновляем по событию смены силы.
+    const curWindStrength = worldRenderer.getWindStrength();
+    if (curWindStrength !== actionsState.windStrength) {
+      actionsState.windStrength = curWindStrength;
+      sound.playWind(curWindStrength);
+    }
+    actionsState.windDir = worldRenderer.getWindDir();
     // Праздничные костюмы: только в мире (улица, интерьеры, замок) при празднике; зима → зимние, осень → Хэллоуин, весна → весенние, лето → летние; в DressUp не рисуются.
     const sw = worldRenderer.getSeasonWeights();
     const holidayWinter = sw[3] || 0;
@@ -1888,6 +1920,8 @@ function bootstrap() {
         if (pony.x + 190 < viewLeft || pony.x - 190 > viewRight) continue;
         bubbleRenderer.renderForPony(ctx, pony, elapsed);
       }
+      // Реакции пони (этап 3b): капли дождя на теле/гриве, мокрый блик, пар изо рта на снегу.
+      reactions.render(ctx, visiblePonies, elapsed, viewLeft, viewRight);
       interactions.renderPrompts(ctx, elapsed, 'outdoor');
 
       particles.render(ctx);
@@ -1992,6 +2026,7 @@ function bootstrap() {
     builderGame,
     uiRenderer,
     interactions,
+    reactions,
     particles,
     ambient,
     selectPony,
@@ -2007,6 +2042,8 @@ function bootstrap() {
     getStars: () => stars,
     getSeason: () => worldRenderer.getSeasonName(),
     actions: actionsState,
+    setWind: (strength, dir) => worldRenderer.setWind(strength, dir),
+    getWind: () => worldRenderer.getWindVector(),
     addStar,
     liftPonyOnRainbow,
     isTransitioning: () => transition.active,

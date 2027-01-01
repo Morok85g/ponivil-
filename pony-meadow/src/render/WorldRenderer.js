@@ -41,6 +41,15 @@ import {
   WEATHER_DIM,
   WEATHER_LIMITS,
 } from '../config/weather.js';
+import { WIND_LIMITS, windVector } from '../config/wind.js';
+import { setWindScene, windTreeBend, windCrownWave, windGrassLean } from './WindWorld.js';
+
+// Палитра летящих по ветру листьев/лепестков/пыльцы по сезонам: весна, лето, осень.
+const WIND_LEAF_PALETTE = [
+  ['#ffb7dc', '#ffffff', '#ff9ed2', '#ffd3e6'],
+  ['#8fdc5e', '#5ec447', '#ffe066', '#a4e67a'],
+  ['#e0902f', '#c96a2e', '#d9a83a', '#b9542f'],
+];
 import { drawSoftShadow, setSceneNight } from './LightShadow.js?v=shadow-3';
 import {
   drawSeasonBareTree,
@@ -243,8 +252,29 @@ export class WorldRenderer {
     this._wxPool = [];
     this._wxActive = 0;
     this._wxRect = { left: -400, right: 1600, top: -300, bottom: 900 };
+    this._wxW = 1000; // ширина зоны осадков в экранно-локальных координатах
+    this._wxH = 1000; // высота зоны осадков
     this._wxPal = null;
     this._wxPalKey = '';
+    // Летящие по ветру листья/лепестки (этап 3b): статические сиды, позиция аналитически.
+    this._leafSeeds = [];
+    for (let i = 0; i < WIND_LIMITS.leafCount; i++) {
+      this._leafSeeds.push({
+        ox: hash2(i, 501),
+        oy: hash2(i, 502),
+        size: 3.6 + hash2(i, 503) * 2.6,
+        phase: hash2(i, 504) * 6.28,
+        spin: (hash2(i, 505) - 0.5) * 4.2,
+        speed: 0.65 + hash2(i, 506) * 0.8,
+        col: i % 4,
+      });
+    }
+    // Ветер (этап 2): сила 0..3 и направление ±1; сглаженные амплитуда и разворот.
+    this.windStrength = 0;
+    this.windDir = 1;
+    this.windAmt = 0; // 0..1 плавная амплитуда (сила / 3)
+    this.windDirSm = 1; // -1..1 плавный разворот
+    this._windDrift = 0; // накопленный дрейф облаков (секунды полного ветра)
     // Салют: динамическое состояние, без кэша.
     this._fw = {
       next: 7 + Math.random() * 5,
@@ -369,6 +399,53 @@ export class WorldRenderer {
     return this.weatherAmt;
   }
 
+  /** Устанавливает ветер (сила 0..3, направление -1/1) — для UI и отладки. */
+  setWind(strength, dir = this.windDir) {
+    const v = windVector(strength, dir);
+    this.windStrength = v.strength;
+    this.windDir = v.dir;
+    return this.getWind();
+  }
+
+  setWindStrength(strength) {
+    return this.setWind(strength, this.windDir);
+  }
+
+  setWindDir(dir) {
+    return this.setWind(this.windStrength, dir);
+  }
+
+  getWind() {
+    return { strength: this.windStrength, dir: this.windDir };
+  }
+
+  getWindStrength() {
+    return this.windStrength;
+  }
+
+  getWindDir() {
+    return this.windDir;
+  }
+
+  /** Полный вектор для визуала и будущих этапов: сила, направление, плавные amt/dirSm. */
+  getWindVector() {
+    return { strength: this.windStrength, dir: this.windDir, amt: this.windAmt, dirSm: this.windDirSm };
+  }
+
+  /** Плавное сглаживание ветра (~0.6–1.0 с) и накопление дрейфа облаков. */
+  _updateWind(dt) {
+    const targetAmt = this.windStrength / WIND_LIMITS.strengthMax;
+    const targetDir = this.windDir;
+    const k = 1 - Math.exp(-dt * WIND_LIMITS.transitionRate);
+    this.windAmt += (targetAmt - this.windAmt) * k;
+    if (Math.abs(targetAmt - this.windAmt) < 0.002) this.windAmt = targetAmt;
+    this.windDirSm += (targetDir - this.windDirSm) * k;
+    if (Math.abs(targetDir - this.windDirSm) < 0.002) this.windDirSm = targetDir;
+    if (this.windAmt > 0.0001) this._windDrift += this.windDirSm * this.windAmt * dt;
+    // Общее визуальное состояние ветра для деревьев/флажков/травы (без кэша статики).
+    setWindScene(this.windAmt, this.windDirSm, this.windStrength);
+  }
+
   /**
    * Палитра с лёгким приглушением неба/облаков/холмов при непогоде (0.85–0.95, не чёрный).
    * Ключи земли/персонажей не трогаем. Кэшируем по ключу, чтобы не пересобирать каждый кадр.
@@ -486,15 +563,18 @@ export class WorldRenderer {
     while (this._wxPool.length < count) {
       this._wxPool.push({ x: 0, y: 0, vy: 0, len: 10, angle: 0.3, phase: 0, amp: 0, size: 3 });
     }
-    const r = this._wxRect;
-    const width = Math.max(200, r.right - r.left);
-    const height = Math.max(200, r.bottom - r.top);
+    const width = Math.max(200, this._wxW);
+    const height = Math.max(200, this._wxH);
     for (let i = 0; i < count; i++) {
-      this._resetWxParticle(this._wxPool[i], w, r.left, r.top, width, height, true);
+      this._resetWxParticle(this._wxPool[i], w, width, height);
     }
   }
 
-  _resetWxParticle(p, w, left, top, width, height, anywhere) {
+  /**
+   * Сброс частицы в экранно-локальных координатах [0..width) × [0..height).
+   * Зона осадков следует за камерой, поэтому частицы не отстают при беге/полёте.
+   */
+  _resetWxParticle(p, w, width, height) {
     if (w === 'rain') {
       p.vy = 420 + Math.random() * 240; // 420..660 px/с (в пределах 400..700)
       p.len = 8 + Math.random() * 8; // штрих 8..16 px
@@ -508,18 +588,27 @@ export class WorldRenderer {
       p.phase = Math.random() * Math.PI * 2;
       p.amp = 14 + Math.random() * 16; // покачивание синусом
     }
-    p.x = left + Math.random() * width;
-    p.y = anywhere ? top + Math.random() * height : top - 10 - Math.random() * 50;
+    p.x = Math.random() * width;
+    p.y = Math.random() * height;
   }
 
   _updateWeather(dt, viewport, camera) {
+    const r = this._wxRect;
     if (viewport && camera) {
-      const r = this._wxRect;
-      r.left = camera.x + viewport.worldVisLeft - 60;
-      r.right = camera.x + viewport.worldVisRight + 60;
-      r.top = camera.y + viewport.worldVisTop - 60;
-      r.bottom = camera.y + viewport.worldVisBottom + 80;
+      const visW = Math.max(200, viewport.worldVisRight - viewport.worldVisLeft);
+      const visH = Math.max(200, viewport.worldVisBottom - viewport.worldVisTop);
+      // Зона осадков — вся видимая область + запас с наветренной и подветренной сторон (30–40% ширины).
+      const mx = visW * (0.30 + 0.10 * this.windAmt);
+      r.left = camera.x + viewport.worldVisLeft - mx;
+      r.right = camera.x + viewport.worldVisRight + mx;
+      r.top = camera.y + viewport.worldVisTop - visH * 0.32;
+      r.bottom = camera.y + viewport.worldVisBottom + visH * 0.18;
     }
+    const width = Math.max(200, r.right - r.left);
+    const height = Math.max(200, r.bottom - r.top);
+    this._wxW = width;
+    this._wxH = height;
+
     const nonClear = this.weather === 'clear' ? 0 : 1;
     const precip = (this.weather === 'rain' || this.weather === 'snow') ? 1 : 0;
     const rainTarget = this.weather === 'rain' ? 1 : 0;
@@ -536,28 +625,30 @@ export class WorldRenderer {
 
     const w = this._wxType;
     if (!w || this._wxActive <= 0 || this._precipAmt <= 0.003) return;
-    const r = this._wxRect;
-    const width = Math.max(200, r.right - r.left);
-    const height = Math.max(200, r.bottom - r.top);
     const isRain = w === 'rain';
+    // Ветер (этап 2b): наклон/снос осадков; при ветре 0 — поведение как раньше.
+    const wAmt = this.windAmt;
+    const wSm = this.windDirSm;
+    const windTilt = wSm * wAmt * WIND_LIMITS.rainTilt;
+    const fallMul = 1 + wAmt * WIND_LIMITS.fallBoost;
+    const snowPush = wSm * wAmt * WIND_LIMITS.snowPush;
+    const snowPhaseRate = 1.7 + wAmt * WIND_LIMITS.snowPhaseBoost;
+    const snowSwayMul = 1 - wAmt * WIND_LIMITS.snowSwayShrink;
+    // Частицы живут в экранно-локальных координатах и переносятся (wrap) на противоположную
+    // сторону при выходе за границу зоны — равномерное покрытие и никаких «кучек в углу».
     for (let i = 0; i < this._wxActive; i++) {
       const p = this._wxPool[i];
       if (isRain) {
-        p.y += p.vy * dt;
-        p.x += Math.sin(p.angle) * p.vy * dt;
-        if (p.y > r.bottom + 24 || p.x > r.right + 80 || p.x < r.left - 80) {
-          this._resetWxParticle(p, w, r.left, r.top, width, height, false);
-          p.y = r.top - 10 - Math.random() * 40;
-          if (p.x > r.right || p.x < r.left) p.x = r.left + Math.random() * width;
-        }
+        const ang = p.angle + windTilt;
+        p.y += (wAmt > 0.0001 ? Math.cos(ang) * fallMul : 1) * p.vy * dt;
+        p.x += Math.sin(ang) * p.vy * dt;
       } else {
-        p.y += p.vy * dt;
-        p.phase += dt * 1.7;
-        p.x += Math.sin(p.phase) * p.amp * dt;
-        if (p.y > r.bottom + 12) {
-          this._resetWxParticle(p, w, r.left, r.top, width, height, false);
-        }
+        p.y += p.vy * fallMul * dt;
+        p.phase += dt * snowPhaseRate;
+        p.x += (Math.sin(p.phase) * p.amp * snowSwayMul + snowPush) * dt;
       }
+      if (p.y >= height || p.y < 0) p.y = ((p.y % height) + height) % height;
+      if (p.x >= width || p.x < 0) p.x = ((p.x % width) + width) % width;
     }
   }
 
@@ -567,19 +658,26 @@ export class WorldRenderer {
     if (alpha <= 0.01 || !this._wxType || this._wxActive <= 0) return;
     const night = this.getNightFactor();
     const nightMul = 1 - night * 0.35;
+    const ox = this._wxRect.left;
+    const oy = this._wxRect.top;
     ctx.save();
     if (this._wxType === 'rain') {
       const a = 0.55 * alpha * nightMul;
+      const windTilt = this.windDirSm * this.windAmt * WIND_LIMITS.rainTilt;
+      const fallMul = 1 + this.windAmt * WIND_LIMITS.fallBoost;
       ctx.strokeStyle = `rgba(196, 222, 255, ${a.toFixed(3)})`;
       ctx.lineWidth = 1.4;
       ctx.lineCap = 'round';
       ctx.beginPath();
       for (let i = 0; i < this._wxActive; i++) {
         const p = this._wxPool[i];
-        const dx = Math.sin(p.angle) * p.len;
-        const dy = Math.cos(p.angle) * p.len;
-        ctx.moveTo(p.x - dx, p.y - dy);
-        ctx.lineTo(p.x, p.y);
+        const ang = p.angle + windTilt;
+        const dx = Math.sin(ang) * p.len;
+        const dy = Math.cos(ang) * p.len * fallMul;
+        const px = ox + p.x;
+        const py = oy + p.y;
+        ctx.moveTo(px - dx, py - dy);
+        ctx.lineTo(px, py);
       }
       ctx.stroke();
     } else {
@@ -588,8 +686,10 @@ export class WorldRenderer {
       ctx.beginPath();
       for (let i = 0; i < this._wxActive; i++) {
         const p = this._wxPool[i];
-        ctx.moveTo(p.x + p.size, p.y);
-        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        const px = ox + p.x;
+        const py = oy + p.y;
+        ctx.moveTo(px + p.size, py);
+        ctx.arc(px, py, p.size, 0, Math.PI * 2);
       }
       ctx.fill();
     }
@@ -629,6 +729,7 @@ export class WorldRenderer {
     }
     // Ночью тени мягче и слабее — общий коэффициент для всей сцены.
     setSceneNight(this.getNightFactor());
+    this._updateWind(dt);
     this._updateWeather(dt, viewport, camera);
     this._updateFireworks(dt);
   }
@@ -1155,11 +1256,12 @@ export class WorldRenderer {
     // 6. Плывущие облака-завитки (широкий цикл 2700 px под zoom = 0.54!).
     // При prefers-reduced-motion облака стоят на месте.
     const cloudElapsed = reducedMotion() ? 0 : elapsed;
+    const windDrift = reducedMotion() ? 0 : this._windDrift;
     const cloudSizeMul = 1 + this._rainAmt * 0.28;
     for (const cl of SWIRL_CLOUDS) {
       if (cl.y < b.top - 100) continue;
       const span = 2700;
-      const cx = ((((cl.x + cloudElapsed * cl.speed - camX * 0.14 + 680) % span) + span) % span) - 680;
+      const cx = ((((cl.x + cloudElapsed * cl.speed + windDrift * cl.speed * WIND_LIMITS.swirlDrift - camX * 0.14 + 680) % span) + span) % span) - 680;
       this._drawSwirlCloud(ctx, cx, this._adjustFarY(cl.y, viewport.zoom), cl.s * fs * cloudSizeMul, pal.cloudFill, pal.cloudShade, night);
     }
     // При дожде — дополнительный плотный тёмный слой туч, чтобы дождь шёл из облаков.
@@ -1254,6 +1356,9 @@ export class WorldRenderer {
       const pulse = 9.2 + Math.sin(elapsed * 4.2 + door.x * 0.01) * 2.6;
       drawDoorSparkle(ctx, door.x + door.width * 0.24, door.y + 8, pulse, door.accent || '#fff08a');
     }
+
+    // 13. Листья/лепестки/пыльца, сдуваемые сильным ветром (сезонно, только при силе ≥ 2).
+    this._drawWindLeaves(ctx, viewLeft, viewRight, night, elapsed);
 
     ctx.restore();
   }
@@ -1939,7 +2044,7 @@ export class WorldRenderer {
     const fs = this._farVerticalScale(zoom);
     const px = camX * 0.055;
     const span = 2600;
-    const drift = reducedMotion() ? 0 : (elapsed * 1.5) % span;
+    const drift = reducedMotion() ? 0 : (((elapsed * 1.5 + this._windDrift * WIND_LIMITS.highDrift) % span) + span) % span;
     ctx.save();
     ctx.fillStyle = pal.cloudFill;
     ctx.globalAlpha = 0.3 + this.weatherAmt * 0.32;
@@ -1966,7 +2071,7 @@ export class WorldRenderer {
     const fs = this._farVerticalScale(zoom);
     const px = camX * 0.06;
     const period = 2100;
-    const drift = reducedMotion() ? 0 : (elapsed * 1.1) % period;
+    const drift = reducedMotion() ? 0 : (((elapsed * 1.1 + this._windDrift * WIND_LIMITS.bankDrift) % period) + period) % period;
     const banks = [
       { x: 120, y: this._adjustFarY(420, zoom), w: 330, h: 34 },
       { x: 760, y: this._adjustFarY(446, zoom), w: 400, h: 40 },
@@ -2011,7 +2116,7 @@ export class WorldRenderer {
     const fs = this._farVerticalScale(zoom);
     const px = camX * 0.19;
     const span = 2300;
-    const drift = reducedMotion() ? 0 : (elapsed * 4.5) % span;
+    const drift = reducedMotion() ? 0 : (((elapsed * 4.5 + this._windDrift * WIND_LIMITS.rainDrift) % span) + span) % span;
     const fill = darkenColor(pal.cloudFill, 0.8);
     const shade = darkenColor(pal.cloudShade, 0.76);
     const clouds = [
@@ -2568,6 +2673,41 @@ export class WorldRenderer {
   }
 
   /**
+   * Летящие по ветру листья (осень), лепестки (весна), листья/пыльца (лето).
+   * Только при силе ветра ≥ 2; зимой не рисуются (снег уже есть). Позиции аналитические — без аллокаций.
+   */
+  _drawWindLeaves(ctx, viewLeft, viewRight, night, elapsed) {
+    if (reducedMotion()) return;
+    if (this.windStrength < WIND_LIMITS.leafMinStrength || this.windAmt < 0.5) return;
+    const w = this.getSeasonWeights();
+    if (w[3] > 0.45) return;
+    const season = w[2] >= w[0] && w[2] >= w[1] ? 2 : w[0] >= w[1] ? 0 : 1;
+    const pal = WIND_LEAF_PALETTE[season];
+    const span = Math.max(400, viewRight - viewLeft + 200);
+    const amt = this.windAmt;
+    const dir = this.windDirSm;
+    ctx.save();
+    for (let i = 0; i < this._leafSeeds.length; i++) {
+      const s = this._leafSeeds[i];
+      const speed = (WIND_LIMITS.leafSpeed * s.speed + 30) * (0.55 + amt * 0.75);
+      const x = viewLeft - 100 + ((s.ox * span + dir * speed * elapsed) % span + span) % span;
+      const y = 360 + s.oy * 130 + ((s.oy * 240 + elapsed * WIND_LIMITS.leafFall * (0.5 + s.speed)) % 240) * 0.5
+        + Math.sin(elapsed * (1.7 + s.speed) + s.phase) * 16;
+      const size = s.size * (0.8 + amt * 0.35);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(elapsed * s.spin + s.phase);
+      ctx.globalAlpha = (0.82 - night * 0.3) * (0.55 + amt * 0.45);
+      ctx.fillStyle = pal[s.col % pal.length];
+      ctx.beginPath();
+      ctx.ellipse(0, 0, size, size * 0.48, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  /**
    * Живые травинки и цветочки, которые плавно покачиваются на ветру поверх кешированного тайла земли.
    * Рисуются только в видимой области камеры; при prefers-reduced-motion стоят неподвижно.
    */
@@ -2597,7 +2737,11 @@ export class WorldRenderer {
       const bx = x + (a - 0.5) * 56;
       const gy = GROUND_Z_MIN + 30 + b2 * 128;
       // Два мягких колебания разной частоты дают естественную волну ветра без рывков.
-      const wind = calm ? 0 : Math.sin(t * 1.65 + a * 6.28 + x * 0.012) * 3.0 + Math.sin(t * 2.85 + b2 * 5.1) * 1.1;
+      // Ветер 0..3 (этап 3b): при 0 — как раньше; 2–3 — заметный снос и волна травы по ветру.
+      const windAmpMul = 1 + this.windAmt * WIND_LIMITS.grassWindAmp;
+      const wind = calm
+        ? 0
+        : (Math.sin(t * 1.65 + a * 6.28 + x * 0.012) * 3.0 + Math.sin(t * 2.85 + b2 * 5.1) * 1.1) * windAmpMul + windGrassLean(x, b2);
       for (let k = 0; k < 3; k++) {
         const hk = 9 + hash2(idx, 110 + k) * 7;
         const ox = (k - 1) * 5 + (c2 - 0.5) * 4;
@@ -3574,6 +3718,9 @@ export class WorldRenderer {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(s, s);
+    // Ветер: наклон всего дерева вокруг основания (плавно, по силе и направлению).
+    const treeWind = windTreeBend(x, 0.2, 1);
+    if (treeWind !== 0) ctx.rotate(treeWind);
     // Ствол: летом/весной/осенью — прежний; зимой его заменяет цельный ствол-дерево ниже.
     const barkMix = lerpColor('#6f4a2e', '#2a1c14', night * 0.62);
     if (bare < 0.98) {
@@ -3606,7 +3753,7 @@ export class WorldRenderer {
     }
 
     // Крона мягко колышется на ветру вокруг макушки ствола (без рывков, отключается при reduced-motion).
-    const swing = swayWave(1.15, x * 0.011) * 0.022 + swayWave(2.05, x * 0.017 + 1.3) * 0.008;
+    const swing = swayWave(1.15, x * 0.011) * 0.022 + swayWave(2.05, x * 0.017 + 1.3) * 0.008 + windCrownWave(x, 0.4, 1);
     ctx.save();
     ctx.translate(0, -160);
     ctx.rotate(swing);
@@ -4307,6 +4454,11 @@ export class WorldRenderer {
     ];
     const crownAlpha = (k) => crownBase * (k === 0 ? 1 - thinning * 0.06 : k === 2 ? 1 - thinning * 0.03 : 1);
     if (crownBase > 0.02) {
+      // Крона библиотеки-дуба мягко наклоняется/волнуется по ветру вокруг развилки.
+      ctx.save();
+      ctx.translate(0, -232);
+      ctx.rotate(windCrownWave(x, 0.3, 1.4));
+      ctx.translate(0, 232);
       ctx.fillStyle = lerpColor(crownDark, '#143822', night * 0.62);
       for (const [px, py, pr, k] of puffs) {
         const a = crownAlpha(k);
@@ -4333,6 +4485,7 @@ export class WorldRenderer {
       if (blossom > 0.02) {
         drawSeasonBlossoms(ctx, [[-140, -268, 14], [-82, -324, 16], [-24, -360, 16], [34, -362, 16], [96, -320, 16], [156, -264, 14], [0, -300, 14], [-52, -286, 12], [58, -284, 12]], night, blossom * crownBase * 0.95, variant + 7);
       }
+      ctx.restore();
     }
         ctx.strokeStyle = lerpColor('#784824', '#382217', night * 0.62);
     ctx.lineWidth = 2.4;
@@ -4417,6 +4570,8 @@ export class WorldRenderer {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(s, s);
+    const sakuraWind = windTreeBend(x, 0.6, 1);
+    if (sakuraWind !== 0) ctx.rotate(sakuraWind);
     // Ствол: летом/весной/осенью — прежний; зимой — цельный ствол-дерево ниже.
     const sakuraBark = lerpColor('#6a4638', '#2c1f1c', night * 0.62);
     if (bare < 0.98) {
@@ -4447,7 +4602,7 @@ export class WorldRenderer {
     }
 
     // Пышная крона плавно покачивается на ветру.
-    const swing = swayWave(1.05, x * 0.013) * 0.02 + swayWave(1.9, x * 0.02 + 0.6) * 0.007;
+    const swing = swayWave(1.05, x * 0.013) * 0.02 + swayWave(1.9, x * 0.02 + 0.6) * 0.007 + windCrownWave(x, 0.9, 1);
     ctx.save();
     ctx.translate(0, -150);
     ctx.rotate(swing);
@@ -4622,7 +4777,7 @@ export class WorldRenderer {
     ctx.save();
     ctx.translate(x, y);
     // Лёгкое колыхание куста: поворот вокруг основания на пару градусов.
-    ctx.rotate(swayWave(1.35, x * 0.02) * 0.02 + swayWave(2.3, x * 0.031 + 0.7) * 0.008);
+    ctx.rotate(swayWave(1.35, x * 0.02) * 0.02 + swayWave(2.3, x * 0.031 + 0.7) * 0.008 + windTreeBend(x, 0.9, 0.65));
     const seed = Math.abs(Math.round(x / 7)) % 3;
     const puffs = seed === 0
       ? [[-r * 0.72, -r * 0.3, r * 0.52], [-r * 0.1, -r * 0.6, r * 0.66], [r * 0.66, -r * 0.34, r * 0.56], [r * 0.16, -r * 0.2, r * 0.5]]
@@ -4716,6 +4871,8 @@ export class WorldRenderer {
     const applesAlpha = Math.max(0, 1 - 1.0 * blossom - 1.0 * bare) * (1 - 0.4 * thinning);
     ctx.save();
     ctx.translate(tx, ty);
+    const appleWind = windTreeBend(tx, 0.5, 1);
+    if (appleWind !== 0) ctx.rotate(appleWind);
     if (shake > 0) ctx.rotate(Math.sin(shake * Math.PI * 7) * 0.045 * shake);
 
     // Ствол: летом/весной/осенью — прежний; зимой — цельный ствол-дерево ниже.
@@ -4750,7 +4907,7 @@ export class WorldRenderer {
     }
 
     // Листва яблони мягко колышется (яблоки качаются вместе с ветками).
-    const swing = swayWave(1.1, tx * 0.012) * 0.02 + swayWave(2.0, tx * 0.019 + 1.1) * 0.007;
+    const swing = swayWave(1.1, tx * 0.012) * 0.02 + swayWave(2.0, tx * 0.019 + 1.1) * 0.007 + windCrownWave(tx, 0.7, 1);
     ctx.save();
     ctx.translate(0, -160);
     ctx.rotate(swing);
@@ -5083,6 +5240,11 @@ export class WorldRenderer {
     const night = this.getNightFactor();
     const w = this.getSeasonWeights();
     const flowerAlpha = Math.max(0, Math.min(1, 1 - 0.7 * w[2] - 1.0 * w[3]));
+    // Ветер (этап 2c): лёгкий постоянный наклон к существующему sway; при 0 — как раньше.
+    const noMotion = reducedMotion();
+    const windLean = noMotion ? 0 : this.windDirSm * this.windAmt * WIND_LIMITS.grassLean;
+    const windFreq = 1 + this.windAmt * WIND_LIMITS.grassFreqBoost;
+    const windAmp = 1 + this.windAmt * WIND_LIMITS.grassAmpBoost;
     ctx.save();
     const firstTuft = Math.max(0, Math.ceil(viewLeft / 96));
     const lastTuft = Math.min(214, Math.floor((viewRight + 80) / 96));
@@ -5091,7 +5253,7 @@ export class WorldRenderer {
       if (Math.abs(x - 1960) < 95 || Math.abs(x - 8030) < 120 || Math.abs(x - 14620) < 130) continue;
       if (x > 9060 && x < 16600) continue;
       // Плавная волна ветра; при prefers-reduced-motion трава стоит неподвижно.
-      const sway = reducedMotion() ? 0 : Math.sin(elapsed * 1.75 + x * 0.03) * 3.6 + Math.sin(elapsed * 2.9 + x * 0.011) * 1.3;
+      const sway = noMotion ? 0 : (Math.sin(elapsed * 1.75 * windFreq + x * 0.03) * 3.6 + Math.sin(elapsed * 2.9 + x * 0.011) * 1.3) * windAmp + windLean;
       // Задний тёмный ряд травинок (форма как раньше).
       ctx.fillStyle = pal.grassDeep;
       ctx.globalAlpha = 0.62;

@@ -1,4 +1,5 @@
 import { swayWave } from '../core/Motion.js';
+import { windTreeBend, windCrownWave } from './WindWorld.js';
 import { lerpColor, colorAlpha } from './colorUtils.js';
 import { drawSoftShadow } from './LightShadow.js?v=shadow-3';
 import { holidayHooks } from './HolidayDecor.js';
@@ -734,8 +735,8 @@ export function drawPvPineTree(ctx, x, y, s, col, dark, night, season = null) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(s, s);
-  // Ель чуть покачивается всем ярусом вокруг основания.
-  ctx.rotate(swayWave(1.2, x * 0.014) * 0.014 + swayWave(2.1, x * 0.021 + 0.4) * 0.005);
+  // Ель покачивается всем ярусом вокруг основания; на ветру — наклон по силе и направлению (праздничные украшения внутри — вместе с елью).
+  ctx.rotate(swayWave(1.2, x * 0.014) * 0.014 + swayWave(2.1, x * 0.021 + 0.4) * 0.005 + windTreeBend(x, 0.3, 0.85));
   const H = (192 + (nTiers - 4) * 14) * tall;
   const apexY = -H;
   const bottomY = -(22 + rnd(4) * 8); // низ нижних лап: ствол виден до земли
@@ -880,6 +881,8 @@ export function drawPvGnarledTree(ctx, x, y, s, col, dark, night, withVines = fa
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(s, s);
+  const gnarledWind = windTreeBend(x, 0.7, 1);
+  if (gnarledWind !== 0) ctx.rotate(gnarledWind);
   // Ствол: летом/весной/осенью — прежний; зимой — цельный ствол-дерево ниже.
   const gnarledBark = lerpColor('#5c3c26', '#261913', night * 0.62);
   if (bare < 0.98) {
@@ -910,7 +913,7 @@ export function drawPvGnarledTree(ctx, x, y, s, col, dark, night, withVines = fa
     drawSeasonSnowBlob(ctx, 40, 1, 28, 7, night, bare * 0.85);
   }
   // Крона из 5 мягких облаков листвы плавно покачивается на ветру.
-  const swing = swayWave(1.08, x * 0.012) * 0.024 + swayWave(1.95, x * 0.018 + 0.9) * 0.008;
+  const swing = swayWave(1.08, x * 0.012) * 0.024 + swayWave(1.95, x * 0.018 + 0.9) * 0.008 + windCrownWave(x, 0.5, 1);
   ctx.save();
   ctx.translate(0, -140);
   ctx.rotate(swing);

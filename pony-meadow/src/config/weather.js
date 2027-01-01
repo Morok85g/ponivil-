@@ -32,8 +32,8 @@ export const WEATHER_DIM = {
 /** Лимиты частиц и параметры перехода (этап 1). */
 export const WEATHER_LIMITS = {
   rainMin: 60,
-  rainMax: 120,
-  rainCount: 90,
+  rainMax: 200,
+  rainCount: 170,
   rainSpeedMin: 400,
   rainSpeedMax: 700,
   rainLenMin: 8,
@@ -41,14 +41,14 @@ export const WEATHER_LIMITS = {
   rainSlantMin: 10,
   rainSlantMax: 25,
   snowMin: 40,
-  snowMax: 90,
-  snowCount: 60,
+  snowMax: 140,
+  snowCount: 120,
   snowSpeedMin: 40,
   snowSpeedMax: 120,
   snowSizeMin: 2,
   snowSizeMax: 5,
   transitionSec: 1.0,
-  poolMax: 120,
+  poolMax: 200,
 };
 
 /** Осадки по сезону: зима — снег, остальные сезоны — дождь. */

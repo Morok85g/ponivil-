@@ -389,7 +389,7 @@ export class PonyFSM {
         p.target = null;
         return;
       }
-      const maxFly = PHYSICS.flySpeed * speedMul * (t.run ? 1.26 : 1.0);
+      const maxFly = PHYSICS.flySpeed * speedMul * (t.run ? 1.26 : 1.0) * (p.windSpeedMul || 1);
       const speed = Math.min(maxFly, dist3 * 4.5);
       const k = 1 - Math.exp(-PHYSICS.flyAccel * dt);
       p.vx += ((dx / dist3) * speed - p.vx) * k;
@@ -438,7 +438,7 @@ export class PonyFSM {
     if (wantRun) t.run = true;
 
     const baseSpeed = wantRun ? PHYSICS.runSpeed : wantTrot ? PHYSICS.trotSpeed : PHYSICS.walkSpeed;
-    const desiredSpeed = baseSpeed * speedMul * Math.max(0.28, Math.min(1, groundDist / 44));
+    const desiredSpeed = baseSpeed * speedMul * (p.windSpeedMul || 1) * Math.max(0.28, Math.min(1, groundDist / 44));
     const norm = Math.hypot(dx, dz / PHYSICS.depthSpeedRatio) || 1;
     const desiredVx = (dx / norm) * desiredSpeed;
     const desiredVz = (dz / norm) * desiredSpeed;

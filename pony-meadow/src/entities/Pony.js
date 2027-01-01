@@ -107,6 +107,29 @@ export class Pony {
     // Облачко эмоций над головой.
     this.bubble = null;
 
+    // Реакции на ветер/погоду (этап 3): цели от ReactionSystem + сглаженные значения.
+    this.reaction = {
+      mode: 'none',
+      amt: 0,
+      speedMul: 1,
+      lean: 0,
+      hair: 0,
+      flapBoost: 0,
+      shiver: 0,
+      weather: 'none',
+    };
+    this.windSpeedMul = 1;
+    this.windLeanSm = 0;
+    this.windHairSm = 0;
+    this.windFlapSm = 0;
+    this.windShiverSm = 0;
+    this.windFxDir = 0; // направление ветра для капель/пара (-1/1)
+    this.windFxAmt = 0; // сила ветра для капель/пара (0..1)
+    this.weatherMood = 'none';
+    this._prevMood = 'none';
+    this._reactBubbleRef = null;
+    this._reactNextAt = 2.4;
+
     // Счётчики шагов и взмахов.
     this._lastStepHalf = 0;
     this._lastFlapCycle = 0;
@@ -246,7 +269,48 @@ export class Pony {
       this.interactionCooldown = Math.max(0, this.interactionCooldown - dt);
     }
 
+    // Реакции на ветер/погоду: плавно догоняем цели (без рывков скорости/наклона).
+    const rc = this.reaction;
+    const rk = 1 - Math.exp(-7.0 * dt);
+    this.windSpeedMul += (rc.speedMul - this.windSpeedMul) * rk;
+    if (Math.abs(rc.speedMul - this.windSpeedMul) < 0.002) this.windSpeedMul = rc.speedMul;
+    this.windLeanSm += (rc.lean - this.windLeanSm) * rk;
+    this.windHairSm += (rc.hair - this.windHairSm) * rk;
+    this.windFlapSm += (rc.flapBoost - this.windFlapSm) * rk;
+    this.windShiverSm += (rc.shiver - this.windShiverSm) * rk;
+    this.weatherMood = rc.weather;
+
     this.fsm.update(dt, events);
+
+    // Мимика погоды (только улица, без взаимодействий и сажи; не трогает сон/сидение/дурачество).
+    if (this.weatherMood !== this._prevMood) {
+      const prev = this._prevMood;
+      this._prevMood = this.weatherMood;
+      if ((this.weatherMood === 'clear' || this.weatherMood === 'none') && prev !== 'none' && prev !== 'clear') {
+        if (this.sootTimer <= 0 && !this.interaction && this.state !== PONY_STATE.LIE && this.state !== PONY_STATE.SIT && this.state !== PONY_STATE.SILLY && this.state !== PONY_STATE.INTERACT) {
+          this.expression = 'neutral';
+          this.mouth = 'smile';
+        }
+      }
+    }
+    if (this.sootTimer <= 0 && !this.interaction) {
+      const stW = this.state;
+      if (stW !== PONY_STATE.SIT && stW !== PONY_STATE.LIE && stW !== PONY_STATE.SILLY && stW !== PONY_STATE.INTERACT) {
+        if (this.weatherMood === 'rain') {
+          this.expression = 'gentle';
+          this.mouth = 'pout';
+        } else if (this.weatherMood === 'snow') {
+          this.expression = 'wide';
+          this.mouth = 'pout';
+        } else if (this.weatherMood === 'clear' && stW === PONY_STATE.IDLE && !this.target && this.alt < 20) {
+          this.expression = 'closed_soft';
+          this.mouth = 'smile';
+        } else if (this.weatherMood === 'cloudy' && stW === PONY_STATE.IDLE && !this.target) {
+          this.expression = 'neutral';
+          this.mouth = 'smile';
+        }
+      }
+    }
 
     // Пружинка squash & stretch (мягкая мультяшная упругость!).
     const sForce = (1 - this.squashY) * 145 - this.squashVel * 14;
@@ -329,8 +393,9 @@ export class Pony {
     const relVx = -this.vx * this.facing;
     const wind = calm ? 0 : Math.sin(elapsed * 2.0 + this.animSeed) * 0.085;
     const bounceLag = -this.valt / 1400;
-    const targetTail = Math.max(-0.55, Math.min(0.75, relVx / 440 + wind + bounceLag));
-    const targetMane = Math.max(-0.34, Math.min(0.45, relVx / 660 + wind * 0.72 + bounceLag * 0.6));
+    const windHair = calm ? 0 : this.windHairSm;
+    const targetTail = Math.max(-0.68, Math.min(0.8, relVx / 440 + wind + bounceLag + windHair));
+    const targetMane = Math.max(-0.5, Math.min(0.5, relVx / 660 + wind * 0.72 + bounceLag * 0.6 + windHair * 0.8));
 
     this.tailVel += ((targetTail - this.tailSway) * 58 - this.tailVel * 7.8) * dt;
     this.tailSway += this.tailVel * dt;
@@ -358,7 +423,8 @@ export class Pony {
 
     if (this.def.canFly && this.wingSpread > 0.2) {
       const speed3 = Math.hypot(this.vx, this.valt);
-      const flapRate = this.state === PONY_STATE.FLY ? 11.5 + Math.min(this.dashTimer > 0 ? 11 : 5, speed3 / 90) : 9.2;
+      const windFlapMul = Math.max(0.68, 1 + this.windFlapSm);
+      const flapRate = this.state === PONY_STATE.FLY ? (11.5 + Math.min(this.dashTimer > 0 ? 11 : 5, speed3 / 90)) * windFlapMul : 9.2 * Math.max(0.8, 1 + this.windFlapSm * 0.6);
       this.wingPhase += dt * flapRate;
       const cycle = Math.floor(this.wingPhase / (Math.PI * 2));
       if (cycle !== this._lastFlapCycle) {
@@ -611,8 +677,8 @@ export class Pony {
           br1 = -0.38 - sway;
           br2 = -0.06 - sway;
         }
-        wingAngle = flap * 0.62 - 0.18;
-        wingFlapScale = 0.58 + Math.cos(this.wingPhase) * 0.30 + 0.18;
+        wingAngle = flap * (0.62 + Math.max(0, this.windFlapSm) * 0.6 - Math.min(0, this.windFlapSm) * 0.35) - 0.18;
+        wingFlapScale = 0.58 + Math.cos(this.wingPhase) * (0.30 + Math.max(0, this.windFlapSm) * 0.22 + Math.min(0, this.windFlapSm) * 0.15) + 0.18;
         break;
       }
 
@@ -842,10 +908,50 @@ export class Pony {
       wingFlapScale = 0.82;
     }
 
+    // Реакции на ветер (этап 3): наклон корпуса/головы, «упор» и лёгкая дрожь.
+    if (!calm) {
+      const wLean = this.windLeanSm;
+      const rMode = this.reaction.mode;
+      const rAmt = this.reaction.amt || 0;
+      if (wLean !== 0) {
+        if (this.state === PONY_STATE.FLY) {
+          bodyTilt += wLean * 1.15;
+          headTilt -= wLean * 0.30;
+          // Против ветра в полёте — лёгкий «упор»: толчки крыльями чуть заметнее.
+          if (rMode === 'against') bodyY += Math.sin(this.wingPhase * 2) * 1.6 * rAmt;
+        } else if (
+          this.state === PONY_STATE.WALK ||
+          this.state === PONY_STATE.TROT ||
+          this.state === PONY_STATE.RUN ||
+          this.state === PONY_STATE.JUMP
+        ) {
+          bodyTilt += wLean * 0.95;
+          headTilt -= wLean * 0.28;
+          // «Упирается»: шаг с усилием — лёгкие паузы/толчки и покачивание.
+          if (rMode === 'against' && this.grounded) {
+            bodyY += Math.sin(this.gaitPhase * 2) * 2.4 * rAmt;
+            headBobY += Math.sin(this.gaitPhase * 2 + 0.8) * 1.6 * rAmt;
+          } else if (rMode === 'with' && this.grounded) {
+            // По ветру: шаг легче и пружинистее.
+            bodyY -= Math.abs(Math.sin(this.gaitPhase)) * 1.8 * rAmt;
+          }
+        } else {
+          bodyTilt += wLean * 0.5;
+        }
+      }
+      // Греется на солнышке (ясно, стоит на земле): лёгкое умиротворённое покачивание.
+      if (this.weatherMood === 'clear' && this.state === PONY_STATE.IDLE && !this.target && this.alt < 20) {
+        bodyTilt += Math.sin(elapsed * 1.5 + this.animSeed) * 0.026;
+        bodyY += Math.sin(elapsed * 2.6 + this.animSeed * 1.3) * 1.0;
+        headTilt += Math.sin(elapsed * 1.9 + this.animSeed) * 0.04;
+      }
+    }
+
     // Крылья вне полного полёта.
     if (this.def.canFly && this.state !== PONY_STATE.FLY) {
-      wingAngle = Math.sin(this.wingPhase) * 0.36 - 0.12;
-      wingFlapScale = 0.86 + Math.cos(this.wingPhase) * 0.16;
+      const wfAmp = 1 + Math.max(0, this.windFlapSm) * 0.6 + Math.min(0, this.windFlapSm) * 0.4;
+      wingAngle = Math.sin(this.wingPhase) * 0.36 * wfAmp - 0.12;
+      wingFlapScale = 0.86 + Math.cos(this.wingPhase) * 0.16 * wfAmp;
     }
 
     // Критически-демпфированная экспоненциальная интерполяция (0 рывков на любом FPS!).
@@ -868,5 +974,20 @@ export class Pony {
     pose.br2 = damp(pose.br2, br2, sp + 1, dt);
     pose.wingAngle = damp(pose.wingAngle, wingAngle, 16, dt);
     pose.wingFlapScale = damp(pose.wingFlapScale, wingFlapScale, 16, dt);
+
+    // Видимая дрожь (снег/сильный ветер): быстрая мелкая вибрация корпуса/головы/ног 10–14 Гц.
+    // Применяется после сглаживания, иначе демпфер съел бы быструю частоту.
+    const shAmt = calm ? 0 : this.windShiverSm;
+    if (shAmt > 0.01 && this.state !== PONY_STATE.SILLY && this.state !== PONY_STATE.INTERACT) {
+      const w = elapsed * Math.PI * 2 * 11.5;
+      const s1 = Math.sin(w + this.animSeed);
+      const s2 = Math.sin(w * 1.13 + this.animSeed * 2.1 + 1.3);
+      pose.bodyY += s1 * 1.7 * shAmt;
+      pose.headBobX += s2 * 1.1 * shAmt;
+      pose.headBobY += s1 * 0.8 * shAmt;
+      pose.bodyTilt += s2 * 0.022 * shAmt;
+      pose.fl1 += s1 * 0.018 * shAmt;
+      pose.fr1 -= s1 * 0.018 * shAmt;
+    }
   }
 }
