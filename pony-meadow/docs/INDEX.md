@@ -35,6 +35,7 @@
 | pony-meadow/docs/UNIFORM_ICONS_PLAN.md | SVG-иконки профессий вместо эмодзи (10 иконок, duGetIconSvg, CSS, доступность) | план (Free-подготовка) | BACKLOG, REFACTOR_PLAN |
 | pony-meadow/docs/MINIGAME_ISKRA_COLORS_PLAN.md | мини-игра Искорки «мастерская красок» (этап 0: палитра, RYB-смешивание, кисти, холст) | план (Free-подготовка) | GAME_VISION, MINIGAME_ISKRA_COLORS |
 | pony-meadow/docs/PERFORMANCE_HOTSPOTS_PLAN.md | оптимизация горячих путей рендера (кэш-лимиты, частицы, бабочки, O(n²), праздничный декор) | план (Free-подготовка) | ARCHITECTURE, CACHES, REFACTOR_PLAN |
+| pony-meadow/docs/SPECIAL_CHARACTERS_PLAN.md | Спайк и Дискорд: сверка, несоответствия, единый реестр/категория, включение в общие системы реакций/ветра/погоды/глубины | план (Free-сверка) | ARCHITECTURE, BACKLOG, CHAT_MEMORY, PonyRenderer, ReactionSystem |
 | pony-meadow/docs/SNOWMAN_PLAN.md | снеговик зимой + мини-игра «нарядить» | план | WEATHER_SEASONS_PLAN, GAME_VISION |
 | pony-meadow/docs/HOLIDAYS_PLAN.md | праздники по сезонам | план | WEATHER_SEASONS_PLAN, GAME_VISION |
 | pony-meadow/docs/GRAPHICS_UPGRADE_PLAN.md | глобальная переработка графики мира | план | ART_RULES, QUALITY_REFERENCES, GAME_VISION |
