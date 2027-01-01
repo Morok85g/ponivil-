@@ -9,6 +9,11 @@ export class SoundEngine {
     this.ctx = null;
     this.master = null;
     this.noiseBuffer = null;
+    this._weatherWanted = null;
+    this._weatherGain = null;
+    this._weatherFilter = null;
+    this._weatherSrc = null;
+    this._weatherStopTimer = null;
     this.muted = this._readMuteSetting();
     // Звук стартует только после первого жеста пользователя (клик/тап).
     this._onFirstGesture = () => this.unlock();
@@ -61,6 +66,7 @@ export class SoundEngine {
       }
       if (this.ctx.state === 'running') {
         this._removeGestureListeners();
+        this._applyWeather();
       }
     } catch {
       // Игнорируем ограничения окружения
@@ -137,6 +143,67 @@ export class SoundEngine {
   /** Мягкий «капельный» звук тапа по экрану. */
   playTap(baseFreq = 540) {
     this._tone({ type: 'sine', freq: baseFreq, endFreq: baseFreq * 1.28, duration: 0.11, gain: 0.11 });
+  }
+
+  /** Погодный шум: только дождь (снег — без звука). Зацикленный отфильтрованный шум
+   *  через noiseBuffer. Звук стартует только после жеста (_ready), с плавным входом/затуханием;
+   *  music/салют не трогает. При уходе с дождя цикл плавно затухает и останавливается. */
+  playWeather(kind) {
+    this._weatherWanted = kind === 'rain' ? 'rain' : null;
+    this._applyWeather();
+  }
+
+  _applyWeather() {
+    const kind = this._weatherWanted;
+    if (!this._ready() || !this.noiseBuffer) return;
+    if (this._weatherStopTimer) {
+      clearTimeout(this._weatherStopTimer);
+      this._weatherStopTimer = null;
+    }
+    if (kind === 'rain') {
+      if (!this._weatherGain) {
+        const now = this.ctx.currentTime;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        src.loop = true;
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 1700;
+        filter.Q.value = 0.8;
+        const gain = this.ctx.createGain();
+        gain.gain.value = 0.0001;
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.master);
+        src.start(now);
+        this._weatherSrc = src;
+        this._weatherFilter = filter;
+        this._weatherGain = gain;
+      }
+      const now = this.ctx.currentTime;
+      this._weatherFilter.frequency.setTargetAtTime(1800, now, 0.35);
+      this._weatherFilter.Q.setTargetAtTime(0.85, now, 0.35);
+      this._weatherGain.gain.setTargetAtTime(0.08, now, 0.5);
+    } else if (this._weatherGain) {
+      // Снег/ясно/пасмурно: дождь плавно гаснет и затем полностью останавливается.
+      const now = this.ctx.currentTime;
+      this._weatherGain.gain.setTargetAtTime(0.0001, now, 0.45);
+      this._weatherStopTimer = setTimeout(() => {
+        this._weatherStopTimer = null;
+        if (this._weatherWanted === 'rain') return;
+        try {
+          if (this._weatherSrc) this._weatherSrc.stop();
+          if (this._weatherSrc) this._weatherSrc.disconnect();
+          if (this._weatherFilter) this._weatherFilter.disconnect();
+          if (this._weatherGain) this._weatherGain.disconnect();
+        } catch {
+          // Узел мог быть уже остановлен
+        }
+        this._weatherSrc = null;
+        this._weatherFilter = null;
+        this._weatherGain = null;
+      }, 1800);
+    }
   }
 
   /** Весёлый короткий арпеджио-перезвон при выборе пони. */

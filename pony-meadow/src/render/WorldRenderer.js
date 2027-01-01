@@ -36,6 +36,11 @@ import {
   mixSeason,
   seasonGroundPalette,
 } from '../config/seasons.js';
+import {
+  WEATHER_KEYS,
+  WEATHER_DIM,
+  WEATHER_LIMITS,
+} from '../config/weather.js';
 import { drawSoftShadow, setSceneNight } from './LightShadow.js?v=shadow-3';
 import {
   drawSeasonBareTree,
@@ -58,6 +63,13 @@ import {
 } from './PonyvilleLandmarks.js?v=motion-2';
 
 const FOREGROUND_GRASS_TUFTS = [[-12, 22], [0, 29], [11, 20]];
+
+/** Ключи палитры неба/облаков/холмов, которые приглушаются при пасмурности/осадках. */
+const SKY_DIM_KEYS = [
+  'skyTop', 'skyMid', 'skyBottom', 'cloudFill', 'cloudShade', 'swirlCloud', 'swirlStroke',
+  'mountainFar', 'mountainMid', 'mountainSnow', 'castle', 'castleRoof',
+  'hillFar', 'hillMid', 'hillNear', 'sunColor', 'moonColor',
+];
 
 /** Опорные точки для зимних сугробов: у домов Понивилля, под деревьями и у ключевых построек. */
 const SNOW_DRIFT_HOUSES_FRONT = [9120, 9380, 9935, 10185, 10490, 10885, 11215, 11460, 11610, 12760, 12950, 14030, 14250, 14865, 15175, 15495, 15740, 16510, 18060, 18595, 19120];
@@ -221,6 +233,18 @@ export class WorldRenderer {
     this._hazeGradKey = '';
     // Праздник (меню «Действия»): флаг в памяти, декор рисуется отдельным проходом и не кэшируется.
     this.holidayOn = false;
+    // Погода (этап 1): clear/cloudy/rain/snow. Состояние — здесь; UI-цикл в main.js.
+    this.weather = 'clear';
+    this.weatherAmt = 0; // 0..1 общая «непогода» (облака/пасмурность) — плавный вход/выход
+    this._precipAmt = 0; // 0..1 осадки (дождь/снег) — прозрачность частиц
+    this._rainAmt = 0; // 0..1 только дождь — дополнительная плотная облачность
+    this._weatherDim = 0; // 0..0.30 приглушение палитры неба
+    this._wxType = null; // 'rain' | 'snow' — тип последних осадков (для плавного затухания)
+    this._wxPool = [];
+    this._wxActive = 0;
+    this._wxRect = { left: -400, right: 1600, top: -300, bottom: 900 };
+    this._wxPal = null;
+    this._wxPalKey = '';
     // Салют: динамическое состояние, без кэша.
     this._fw = {
       next: 7 + Math.random() * 5,
@@ -321,6 +345,50 @@ export class WorldRenderer {
     return !!this.holidayOn;
   }
 
+  /** Устанавливает погоду (любой ключ WEATHER_KEYS; для отладки/теста — setWeather('snow') и т.п.). */
+  setWeather(key) {
+    const k = WEATHER_KEYS.includes(key) ? key : 'clear';
+    if (this.weather === k) return;
+    this.weather = k;
+    // При осадках пересобираем пул под новый тип; при clear/cloudy пул доживает затухание.
+    if (k === 'rain' || k === 'snow') {
+      this._wxType = k;
+      this._initWeatherParticles();
+    }
+  }
+
+  getWeather() {
+    return this.weather;
+  }
+
+  getWeatherDim() {
+    return this._weatherDim;
+  }
+
+  getWeatherAmt() {
+    return this.weatherAmt;
+  }
+
+  /**
+   * Палитра с лёгким приглушением неба/облаков/холмов при непогоде (0.85–0.95, не чёрный).
+   * Ключи земли/персонажей не трогаем. Кэшируем по ключу, чтобы не пересобирать каждый кадр.
+   */
+  getWorldPalette() {
+    const base = this.getPalette();
+    const dim = this._weatherDim;
+    if (dim <= 0.001) return base;
+    const key = `${base.skyTop}|${base.skyMid}|${base.skyBottom}|${base.cloudFill}|${base.cloudShade}|${base.hillFar}|${base.hillMid}|${base.hillNear}|${dim.toFixed(3)}`;
+    if (this._wxPalKey === key) return this._wxPal;
+    const out = Object.assign({}, base);
+    const f = 1 - dim;
+    for (const k of SKY_DIM_KEYS) {
+      if (typeof base[k] === 'string') out[k] = darkenColor(base[k], f);
+    }
+    this._wxPal = out;
+    this._wxPalKey = key;
+    return out;
+  }
+
   /** Веса сезонов [весна, лето, осень, зима] по плавной фазе (сумма = 1). */
   getSeasonWeights() {
     const p = ((this.seasonPhase % 4) + 4) % 4;
@@ -408,7 +476,127 @@ export class WorldRenderer {
     return seasonGroundPalette(base, this.getSeasonWeights(), SKY_PALETTES.day);
   }
 
-  update(dt) {
+  // ---- Погода (этап 1): пул частиц осадков, без аллокаций в кадре ----
+  _initWeatherParticles() {
+    const w = this._wxType;
+    let count = 0;
+    if (w === 'rain') count = Math.min(WEATHER_LIMITS.rainMax, Math.max(WEATHER_LIMITS.rainMin, WEATHER_LIMITS.rainCount));
+    else if (w === 'snow') count = Math.min(WEATHER_LIMITS.snowMax, Math.max(WEATHER_LIMITS.snowMin, WEATHER_LIMITS.snowCount));
+    this._wxActive = count;
+    while (this._wxPool.length < count) {
+      this._wxPool.push({ x: 0, y: 0, vy: 0, len: 10, angle: 0.3, phase: 0, amp: 0, size: 3 });
+    }
+    const r = this._wxRect;
+    const width = Math.max(200, r.right - r.left);
+    const height = Math.max(200, r.bottom - r.top);
+    for (let i = 0; i < count; i++) {
+      this._resetWxParticle(this._wxPool[i], w, r.left, r.top, width, height, true);
+    }
+  }
+
+  _resetWxParticle(p, w, left, top, width, height, anywhere) {
+    if (w === 'rain') {
+      p.vy = 420 + Math.random() * 240; // 420..660 px/с (в пределах 400..700)
+      p.len = 8 + Math.random() * 8; // штрих 8..16 px
+      p.angle = ((10 + Math.random() * 15) * Math.PI) / 180; // наклон 10..25°
+      p.size = 1.1 + Math.random() * 0.6;
+      p.phase = 0; p.amp = 0;
+    } else {
+      p.vy = 45 + Math.random() * 70; // 45..115 px/с (в пределах 40..120)
+      p.len = 0; p.angle = 0;
+      p.size = 2 + Math.random() * 3; // 2..5 px
+      p.phase = Math.random() * Math.PI * 2;
+      p.amp = 14 + Math.random() * 16; // покачивание синусом
+    }
+    p.x = left + Math.random() * width;
+    p.y = anywhere ? top + Math.random() * height : top - 10 - Math.random() * 50;
+  }
+
+  _updateWeather(dt, viewport, camera) {
+    if (viewport && camera) {
+      const r = this._wxRect;
+      r.left = camera.x + viewport.worldVisLeft - 60;
+      r.right = camera.x + viewport.worldVisRight + 60;
+      r.top = camera.y + viewport.worldVisTop - 60;
+      r.bottom = camera.y + viewport.worldVisBottom + 80;
+    }
+    const nonClear = this.weather === 'clear' ? 0 : 1;
+    const precip = (this.weather === 'rain' || this.weather === 'snow') ? 1 : 0;
+    const rainTarget = this.weather === 'rain' ? 1 : 0;
+    const k = Math.min(1, dt * 2.0);
+    this.weatherAmt += (nonClear - this.weatherAmt) * k;
+    if (Math.abs(nonClear - this.weatherAmt) < 0.002) this.weatherAmt = nonClear;
+    this._precipAmt += (precip - this._precipAmt) * k;
+    if (Math.abs(precip - this._precipAmt) < 0.002) this._precipAmt = precip;
+    this._rainAmt += (rainTarget - this._rainAmt) * k;
+    if (Math.abs(rainTarget - this._rainAmt) < 0.002) this._rainAmt = rainTarget;
+    const dimTarget = WEATHER_DIM[this.weather] || 0;
+    this._weatherDim += (dimTarget - this._weatherDim) * k;
+    if (Math.abs(dimTarget - this._weatherDim) < 0.0005) this._weatherDim = dimTarget;
+
+    const w = this._wxType;
+    if (!w || this._wxActive <= 0 || this._precipAmt <= 0.003) return;
+    const r = this._wxRect;
+    const width = Math.max(200, r.right - r.left);
+    const height = Math.max(200, r.bottom - r.top);
+    const isRain = w === 'rain';
+    for (let i = 0; i < this._wxActive; i++) {
+      const p = this._wxPool[i];
+      if (isRain) {
+        p.y += p.vy * dt;
+        p.x += Math.sin(p.angle) * p.vy * dt;
+        if (p.y > r.bottom + 24 || p.x > r.right + 80 || p.x < r.left - 80) {
+          this._resetWxParticle(p, w, r.left, r.top, width, height, false);
+          p.y = r.top - 10 - Math.random() * 40;
+          if (p.x > r.right || p.x < r.left) p.x = r.left + Math.random() * width;
+        }
+      } else {
+        p.y += p.vy * dt;
+        p.phase += dt * 1.7;
+        p.x += Math.sin(p.phase) * p.amp * dt;
+        if (p.y > r.bottom + 12) {
+          this._resetWxParticle(p, w, r.left, r.top, width, height, false);
+        }
+      }
+    }
+  }
+
+  /** Отрисовка осадков поверх пони/частиц, но под передней травой и HUD (мировые координаты). */
+  renderWeather(ctx, viewport, camera) {
+    const alpha = this._precipAmt;
+    if (alpha <= 0.01 || !this._wxType || this._wxActive <= 0) return;
+    const night = this.getNightFactor();
+    const nightMul = 1 - night * 0.35;
+    ctx.save();
+    if (this._wxType === 'rain') {
+      const a = 0.55 * alpha * nightMul;
+      ctx.strokeStyle = `rgba(196, 222, 255, ${a.toFixed(3)})`;
+      ctx.lineWidth = 1.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let i = 0; i < this._wxActive; i++) {
+        const p = this._wxPool[i];
+        const dx = Math.sin(p.angle) * p.len;
+        const dy = Math.cos(p.angle) * p.len;
+        ctx.moveTo(p.x - dx, p.y - dy);
+        ctx.lineTo(p.x, p.y);
+      }
+      ctx.stroke();
+    } else {
+      const a = 0.8 * alpha * nightMul;
+      ctx.fillStyle = `rgba(255, 255, 255, ${a.toFixed(3)})`;
+      ctx.beginPath();
+      for (let i = 0; i < this._wxActive; i++) {
+        const p = this._wxPool[i];
+        ctx.moveTo(p.x + p.size, p.y);
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      }
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  update(dt, viewport, camera) {
     const diff = ((this.targetTimeOfDay - this.timeOfDay + 6) % 4) - 2;
     if (Math.abs(diff) > 0.002) {
       this.timeOfDay = (this.timeOfDay + diff * Math.min(1, dt * 3.0) + 4) % 4;
@@ -441,6 +629,7 @@ export class WorldRenderer {
     }
     // Ночью тени мягче и слабее — общий коэффициент для всей сцены.
     setSceneNight(this.getNightFactor());
+    this._updateWeather(dt, viewport, camera);
     this._updateFireworks(dt);
   }
 
@@ -631,10 +820,10 @@ export class WorldRenderer {
       fw.activeSounds = 0;
       return;
     }
-    // Авто-салют — только при включённом празднике; ручной запуск (launchFirework) работает всегда.
+    // Авто-салют — только при включённом празднике и ясной погоде; ручной запуск (launchFirework) работает всегда.
     fw.next -= dt;
     if (fw.next <= 0) {
-      if (this.holidayOn) {
+      if (this.holidayOn && this.weather === 'clear') {
         this._scheduleFirework(night);
         const scale = night > 0.55 ? 1.0 : (night > 0.2 ? 1.25 : 1.5);
         fw.next = (7 + Math.random() * 5) * scale;
@@ -841,7 +1030,7 @@ export class WorldRenderer {
   }
 
   renderBackground(ctx, viewport, camera, elapsed) {
-    const pal = this.getPalette();
+    const pal = this.getWorldPalette();
     const morning = this.getMorningFactor();
     const night = this.getNightFactor();
     setAnimTime(elapsed);
@@ -862,7 +1051,7 @@ export class WorldRenderer {
     // 1. Небесный градиент (бесшовно покрывает даже максимальное отдаление zoom = 0.54!).
     ctx.save();
     const skyTop = Math.min(-260, b.top - 80);
-    const skyKey = `${skyTop}|${pal.skyTop}|${pal.skyMid}|${pal.skyBottom}`;
+    const skyKey = `${skyTop}|${pal.skyTop}|${pal.skyMid}|${pal.skyBottom}|${this.weather}|${this._weatherDim.toFixed(2)}`;
     if (this._skyGradKey !== skyKey) {
       const skyGrad = ctx.createLinearGradient(0, skyTop, 0, GROUND_Z_MIN + 20);
       skyGrad.addColorStop(0, pal.skyTop);
@@ -910,11 +1099,15 @@ export class WorldRenderer {
     const celBaseYRaw = (viewport.isPortrait ? Math.max(baseTop + 195, 18) : 118) + morning * 46;
     const celBaseY = this._adjustFarY(celBaseYRaw, viewport.zoom);
     const celX = celBaseX - (camX - 4480) * 0.018 + morning * 90;
-    this._drawCelestial(ctx, celX, celBaseY, night, Math.max(sunset, morning * 0.62), elapsed, viewport.zoom);
+    // При непогоде солнце/луна плавно скрываются (прозрачность × (1 − weatherAmt)).
+    const celVis = Math.max(0, 1 - this.weatherAmt);
+    if (celVis > 0.02) {
+      this._drawCelestial(ctx, celX, celBaseY, night, Math.max(sunset, morning * 0.62), elapsed, viewport.zoom, celVis);
+    }
 
-    // 4. Нежная пастельная радуга (особенно свежая утром и днём!).
-    if (this.rainbowVisible) {
-      const rbAlpha = Math.max(0.06, 0.38 - night * 0.32 + sunset * 0.08 + morning * 0.14);
+    // 4. Нежная пастельная радуга (особенно свежая утром и днём!); при непогоде скрывается.
+    if (this.rainbowVisible && celVis > 0.02) {
+      const rbAlpha = Math.max(0.06, 0.38 - night * 0.32 + sunset * 0.08 + morning * 0.14) * celVis;
       this._drawRainbow(ctx, 790 - (camX - 4480) * 0.032, this._adjustFarY(498, viewport.zoom), 465, rbAlpha, viewport.zoom);
     }
 
@@ -962,12 +1155,15 @@ export class WorldRenderer {
     // 6. Плывущие облака-завитки (широкий цикл 2700 px под zoom = 0.54!).
     // При prefers-reduced-motion облака стоят на месте.
     const cloudElapsed = reducedMotion() ? 0 : elapsed;
+    const cloudSizeMul = 1 + this._rainAmt * 0.28;
     for (const cl of SWIRL_CLOUDS) {
       if (cl.y < b.top - 100) continue;
       const span = 2700;
       const cx = ((((cl.x + cloudElapsed * cl.speed - camX * 0.14 + 680) % span) + span) % span) - 680;
-      this._drawSwirlCloud(ctx, cx, this._adjustFarY(cl.y, viewport.zoom), cl.s * fs, pal.cloudFill, pal.cloudShade, night);
+      this._drawSwirlCloud(ctx, cx, this._adjustFarY(cl.y, viewport.zoom), cl.s * fs * cloudSizeMul, pal.cloudFill, pal.cloudShade, night);
     }
+    // При дожде — дополнительный плотный тёмный слой туч, чтобы дождь шёл из облаков.
+    this._drawRainClouds(ctx, b, camX, pal, elapsed, viewport.zoom);
 
     // 7. Дальние и средние холмы Понивилля (с лесной грядой и домиками).
     this._drawRollingHills(ctx, pal, night, camX * 0.24, b);
@@ -1147,10 +1343,10 @@ export class WorldRenderer {
     ctx.restore();
   }
 
-  _drawCelestial(ctx, x, y, night, sunset, elapsed, zoom = 1) {
+  _drawCelestial(ctx, x, y, night, sunset, elapsed, zoom = 1, vis = 1) {
     const fs = this._farVerticalScale(zoom);
     const r = 42 * fs;
-    const sunAlpha = Math.max(0, 1 - night * 1.45);
+    const sunAlpha = Math.max(0, 1 - night * 1.45) * vis;
     if (sunAlpha > 0.02) {
       ctx.save();
       ctx.globalAlpha = sunAlpha;
@@ -1171,7 +1367,7 @@ export class WorldRenderer {
     }
 
     if (night > 0.15) {
-      const mAlpha = (night - 0.15) / 0.85;
+      const mAlpha = ((night - 0.15) / 0.85) * vis;
       const mx = x + 28 * fs;
       const my = y + 4 * fs;
       const R = 35 * fs;
@@ -1746,7 +1942,7 @@ export class WorldRenderer {
     const drift = reducedMotion() ? 0 : (elapsed * 1.5) % span;
     ctx.save();
     ctx.fillStyle = pal.cloudFill;
-    ctx.globalAlpha = 0.3;
+    ctx.globalAlpha = 0.3 + this.weatherAmt * 0.32;
     for (const [wx, wy, w, h] of [
       [120, 34, 150, 12], [540, 62, 190, 14], [980, 22, 130, 10], [1420, 78, 170, 13], [1880, 46, 160, 11],
       [260, -128, 180, 12], [820, -84, 150, 10], [1320, -156, 200, 13], [1760, -102, 140, 10],
@@ -1791,7 +1987,7 @@ export class WorldRenderer {
         const H = bank.h * fs;
         if (x + W < b.left - 100 || x - W > b.right + 100) continue;
         ctx.fillStyle = pal.cloudFill;
-        ctx.globalAlpha = 0.5;
+        ctx.globalAlpha = 0.5 + this.weatherAmt * 0.3;
         ctx.beginPath();
         ctx.ellipse(x, bank.y + 6 * fs, W * 0.5, H * 0.5, 0, 0, Math.PI * 2);
         for (const [dx, dy, ww, hh] of puffs) {
@@ -1799,10 +1995,42 @@ export class WorldRenderer {
         }
         ctx.fill();
         ctx.fillStyle = pal.cloudShade;
-        ctx.globalAlpha = 0.3;
+        ctx.globalAlpha = 0.3 + this.weatherAmt * 0.25;
         ctx.beginPath();
         ctx.ellipse(x, bank.y + H * 0.34, W * 0.44, H * 0.3, 0, 0, Math.PI * 2);
         ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  /** Дополнительный плотный тёмный слой облаков при дожде (плавно по _rainAmt). */
+  _drawRainClouds(ctx, b, camX, pal, elapsed = 0, zoom = 1) {
+    const amt = this._rainAmt;
+    if (amt <= 0.01) return;
+    const fs = this._farVerticalScale(zoom);
+    const px = camX * 0.19;
+    const span = 2300;
+    const drift = reducedMotion() ? 0 : (elapsed * 4.5) % span;
+    const fill = darkenColor(pal.cloudFill, 0.8);
+    const shade = darkenColor(pal.cloudShade, 0.76);
+    const clouds = [
+      [90, 86, 1.55], [430, 148, 1.9], [840, 58, 1.45], [1230, 132, 1.75], [1660, 92, 1.65], [2010, 156, 1.8],
+      [300, 236, 1.35], [980, 220, 1.5], [1480, 250, 1.4], [1900, 226, 1.45],
+    ];
+    const left = b.left - 600;
+    const right = b.right + 600;
+    ctx.save();
+    ctx.globalAlpha = amt;
+    const startTile = Math.floor((left - px - drift) / span) - 1;
+    const endTile = Math.ceil((right - px - drift) / span) + 1;
+    for (let tile = startTile; tile <= endTile; tile++) {
+      for (let i = 0; i < clouds.length; i++) {
+        const [cx, cy, s] = clouds[i];
+        const x = tile * span + cx + drift - px;
+        if (x < left || x > right) continue;
+        // night = 1 приглушает белые блики — тучи выглядят темнее.
+        this._drawSwirlCloud(ctx, x, this._adjustFarY(cy, zoom), s * fs, fill, shade, 1);
       }
     }
     ctx.restore();

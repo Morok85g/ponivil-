@@ -16,6 +16,7 @@ import { NPC_DEFINITIONS } from './config/npcs.js';
 import { APPLE_TREES, OUTDOOR_DOORS, PLATFORMS, WISHING_WELL, WORLD_PROPS } from './config/world.js';
 import { INTERIORS } from './config/interiors.js';
 import { CASTLE_ROOMS, CASTLE_TOWER, CASTLE_FLOOR_Y } from './config/castle.js';
+import { adjustWeatherForSeason, nextWeatherInCycle } from './config/weather.js';
 import { CastleState } from './systems/CastleState.js';
 import { EventBus } from './core/EventBus.js';
 import { Viewport } from './core/Viewport.js?v=pony-5-42-full-res';
@@ -146,7 +147,7 @@ function bootstrap() {
   let stars = 0;
 
   // Меню «Действия» (этап 0): состояние живёт только в памяти, без localStorage.
-  const actionsState = { menuOpen: false, rainbow: true, butterflies: true, season: 'summer', holidayOn: false, holidaySeed: 0 };
+  const actionsState = { menuOpen: false, rainbow: true, butterflies: true, season: 'summer', holidayOn: false, holidaySeed: 0, weather: 'clear' };
 
   function setActionsMenu(open, silent = false) {
     if (actionsState.menuOpen === open) return;
@@ -1401,7 +1402,21 @@ function bootstrap() {
       worldRenderer.cycleSeason();
       actionsState.season = worldRenderer.getSeasonName();
       sound.playTap(560);
+      // Погода × сезон: дождь ↔ снег при переходе зима/не-зима; clear/cloudy не меняются.
+      const curWeather = worldRenderer.getWeather();
+      const corrected = adjustWeatherForSeason(curWeather, actionsState.season);
+      if (corrected !== curWeather) {
+        worldRenderer.setWeather(corrected);
+        actionsState.weather = corrected;
+        sound.playWeather(corrected);
+      }
       // Праздник привязан к сезону: при смене сезона флаг сохраняется, декор сам переключается (зима — Новый год).
+    } else if (menuAction === 'weather') {
+      // Погода листается по кругу сезона: clear → cloudy → дождь (зимой снег) → clear; меню не закрывается.
+      actionsState.weather = nextWeatherInCycle(worldRenderer.getWeather(), worldRenderer.getSeasonName());
+      worldRenderer.setWeather(actionsState.weather);
+      sound.playWeather(actionsState.weather);
+      sound.playTap(640);
     } else if (menuAction === 'holiday') {
       // Меню остаётся открытым; флаг живёт в памяти; сейчас декор есть только зимой.
       actionsState.holidayOn = !actionsState.holidayOn;
@@ -1703,7 +1718,7 @@ function bootstrap() {
     if (dressUp.isOpen || beautyGame.opened || bakeryGame.opened || builderGame.opened) return;
     viewport.update(dt);
     input.update();
-    worldRenderer.update(dt);
+    worldRenderer.update(dt, viewport, camera);
     interiorRenderer.update(dt);
     updateTransition(dt);
 
@@ -1829,6 +1844,8 @@ function bootstrap() {
 
   function onRender(elapsed) {
     if (dressUp.isOpen || beautyGame.opened || bakeryGame.opened || builderGame.opened) return;
+    // Погода — единый источник в WorldRenderer; чип меню держим в синхроне (в т.ч. после отладочного setWeather).
+    actionsState.weather = worldRenderer.getWeather();
     // Праздничные костюмы: только в мире (улица, интерьеры, замок) при празднике; зима → зимние, осень → Хэллоуин, весна → весенние, лето → летние; в DressUp не рисуются.
     const sw = worldRenderer.getSeasonWeights();
     const holidayWinter = sw[3] || 0;
@@ -1846,7 +1863,7 @@ function bootstrap() {
     });
     // Полная очистка кадра в identity-трансформации: старые пиксели с прошлого кадра
     // (например, после зума/панорамы) не остаются у нижнего края канваса.
-    viewport.beginFrame(activeLocation === 'outdoor' ? worldRenderer.getPalette().skyBottom : '#7edcf2');
+    viewport.beginFrame(activeLocation === 'outdoor' ? worldRenderer.getWorldPalette().skyBottom : '#7edcf2');
     const viewLeft = camera.x + viewport.worldVisLeft - 220;
     const viewRight = camera.x + viewport.worldVisRight + 220;
     const night = worldRenderer.getNightFactor();
@@ -1874,6 +1891,8 @@ function bootstrap() {
       interactions.renderPrompts(ctx, elapsed, 'outdoor');
 
       particles.render(ctx);
+      // Погодные частицы (дождь/снег): после пони и частиц, до передней травы и HUD.
+      worldRenderer.renderWeather(ctx, viewport, camera);
       ambient.renderForeground(ctx, elapsed, night, sunset, viewLeft, viewRight);
       worldRenderer.renderForegroundGrass(ctx, elapsed, viewLeft, viewRight, camera.y + viewport.worldVisBottom + 8);
     } else {
