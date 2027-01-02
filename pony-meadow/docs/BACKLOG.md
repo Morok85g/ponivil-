@@ -99,8 +99,8 @@
 - God-модули: [остаётся] InteriorRenderer.js (~3893), WorldRenderer.js (~4841), DressUpRenderer.js (~3858), PonyRenderer.js (~2712), main.js (~1979). План — REFACTOR_PLAN.md (Powerful). P2, L.
 - Реестр локаций: [остаётся] добавление локации требует правок в нескольких местах (ARCHITECTURE.md, чек-лист). Кандидат — единый реестр/хелперы. P2, M.
 - Магические числа геометрии: [остаётся] find-geometry-literals.mjs = 449 вхождений; вынос в constants.js/castle.js по файлу, с проверкой. P2, M.
-- Мёртвые экспорты: [остаётся] find-dead-exports.mjs = 234 экспорта, 18 unused, 14 only-in-own-file; не удалять пачкой; setCastle*Variant/castleTexturesReady — задел Этапа 2. P2, S.
-- Вес бандла: [частично] текущий бандл 2555.6 КБ (52 модуля) с H2 после минификации; без H2 — 2492.5 КБ (51 модуль). JPEG-фоны профессий сжаты; PNG-оптимизация пропущена (~5.8 КБ). Кандидаты: спрайт Пинки в SVG (Powerful), контроль при добавлении ассетов. P2, M.
+- Мёртвые экспорты: [остаётся] find-dead-exports.mjs = 350 экспорта, 28 unused, 32 only-in-own-file; не удалять пачкой; setCastle*Variant/castleTexturesReady — задел Этапа 2. P2, S.
+- Вес бандла: [частично] текущий бандл 2788.7 КБ (62 модуля) после минификации (`461d224`); JPEG-фоны профессий сжаты; PNG-оптимизация пропущена (~5.8 КБ). Кандидаты: спрайт Пинки в SVG (Powerful), контроль при добавлении ассетов. P2, M.
 - Кэши: [частично] _hexCache = 256 (FIFO), thumbCache soft/hard (1024/1600), _castleWinCache FIFO вместо clear() (b291c87). Остаётся: FIFO вместо LRU, _groundPatterns по ctx (принято). Актуально в CACHES.md. P2, S.
 - Прочее: [остаётся] PBK_INIT без отступов (читаемость); автотестов нет кроме node --check и скриптов-аудитов; документы описывают запланированные фичи — норма (сверено INDEX/ARCHITECTURE/CACHES). P3, S.
 
