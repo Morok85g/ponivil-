@@ -1,3 +1,5 @@
+import { reducedMotion } from '../core/Motion.js';
+
 // The two non-pony characters have their own side-view rigs, never a modified pony.
 // Spike was rebuilt against the 2011 Hasbro profile sheet: one eye, a continuous
 // rounded crest, a rear cheek fin, a tapered purple tail and two side-view feet.
@@ -106,6 +108,27 @@ function npcProfilePivot(ctx, x, y, angle) {
 }
 function npcProfileClamp(n, min, max) { return Math.max(min, Math.min(max, n)); }
 
+/** Общие визуальные хуки реакций для спец-силуэтов (ветер/дрожь/грива/поза). */
+function npcReactionVisual(pony, calm) {
+  const pose = pony.pose || {};
+  const reaction = pony.reaction || {};
+  const poseTilt = Number.isFinite(pose.bodyTilt) ? pose.bodyTilt : 0;
+  const lean = calm ? 0 : (Number.isFinite(pony.windLeanSm) ? pony.windLeanSm : poseTilt);
+  return {
+    lean,
+    shiver: calm ? 0 : (pony.windShiverSm || 0),
+    hair: calm ? 0 : (pony.windHairSm || 0),
+    bodyTilt: calm ? 0 : (poseTilt !== 0 ? poseTilt : lean * 0.5),
+    bodyY: calm ? 0 : (pose.bodyY || 0),
+    headTilt: calm ? 0 : (pose.headTilt || 0),
+    headBobX: calm ? 0 : (pose.headBobX || 0),
+    headBobY: calm ? 0 : (pose.headBobY || 0),
+    reactionMode: reaction.mode || 'none',
+    reactionAmt: reaction.amt || 0,
+    weather: reaction.weather || 'none',
+  };
+}
+
 // The drawing coordinates deliberately retain the reference sheet's proportions.
 // They are converted to game units once, at the rig root (0.107 game px per unit).
 const spikeProfileArt = {
@@ -192,6 +215,8 @@ export function renderSpikeSilhouette(ctx, pony, elapsed, scale) {
     belly: '#D8EAAA', bellyOutline: '#9CC572',
     fin: '#B1D56B', finOutline: '#E5EF89',
   };
+  const calm = reducedMotion();
+  const rv = npcReactionVisual(pony, calm);
   const seed = pony.animSeed || 0;
   const move = Math.min(1, Math.hypot(pony.vx || 0, pony.vz || 0) / 115);
   const gait = pony.gaitPhase || 0;
@@ -202,7 +227,11 @@ export function renderSpikeSilhouette(ctx, pony, elapsed, scale) {
   const lift = running ? 43 : trotting ? 32 : 23;
   const step = Math.sin(gait) * move;
   const bounce = running ? 18 : trotting ? 11 : 5;
-  const bodyBob = Math.sin(elapsed * (running ? 3.4 : 2.3) + seed) * 2.2 - Math.abs(step) * bounce + (pose.bodyY || 0) * .18;
+  const shiverPhase = elapsed * Math.PI * 2 * 11.5;
+  const shiverX = rv.shiver > 0.01 ? Math.sin(shiverPhase + seed) * 1.15 * rv.shiver : 0;
+  const headShiver = rv.shiver > 0.01 ? Math.sin(shiverPhase * 1.13 + seed * 2.1 + 1.3) * 7 * rv.shiver : 0;
+  const brace = rv.reactionMode === 'against' ? 1 + 0.15 * rv.reactionAmt : 1;
+  const bodyBob = Math.sin(elapsed * (running ? 3.4 : 2.3) + seed) * 2.2 - Math.abs(step) * bounce + rv.bodyY * 9.35;
   const crouch = (pose.sitBlend || 0) * 32 + (pose.lieBlend || 0) * 65;
 
   ctx.save();
@@ -216,6 +245,14 @@ export function renderSpikeSilhouette(ctx, pony, elapsed, scale) {
     ctx.rotate(loopRot);
     ctx.translate(0, 64);
   }
+  // Наклон корпуса (включая windLeanSm) и дрожь (windShiverSm) вокруг копыт.
+  const bodyTilt = rv.bodyTilt * brace;
+  if (bodyTilt !== 0) {
+    ctx.translate(0, -4);
+    ctx.rotate(bodyTilt);
+    ctx.translate(0, 4);
+  }
+  if (shiverX !== 0) ctx.translate(shiverX, 0);
   ctx.scale(.107, .107);
   ctx.translate(-600, -1260);
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
@@ -233,7 +270,7 @@ export function renderSpikeSilhouette(ctx, pony, elapsed, scale) {
   // A broad, tapered tail with a green underside and PURPLE arrow point.
   // It sits behind the lower back, never around the neck.
   ctx.save();
-  npcProfilePivot(ctx, 615, 1040, Math.sin(elapsed * 2.1 + seed) * .025 + (pony.tailSway || 0) * .12);
+  npcProfilePivot(ctx, 615, 1040, Math.sin(elapsed * 2.1 + seed) * .025 + (pony.tailSway || 0) * .12 + rv.hair * .10);
   npcProfilePath(ctx, a.backSpines, c.green, c.greenOutline, 12);
   npcProfilePath(ctx, a.tail, c.coat, c.outline, 14);
   npcProfilePath(ctx, a.tailBelly, c.belly, c.bellyOutline, 10);
@@ -271,7 +308,8 @@ export function renderSpikeSilhouette(ctx, pony, elapsed, scale) {
   ctx.restore();
 
   ctx.save();
-  npcProfilePivot(ctx, 630, 746, npcProfileClamp((pose.headTilt || 0) * .35, -.10, .10));
+  ctx.translate(headShiver + rv.headBobX * 9.35, rv.headBobY * 9.35);
+  npcProfilePivot(ctx, 630, 746, npcProfileClamp(rv.headTilt * .35 + rv.hair * .10, -.16, .16));
   npcProfilePath(ctx, a.crest, c.green, c.greenOutline, 16);
   npcProfilePath(ctx, a.head, c.coat);
   npcProfilePath(ctx, a.chin, c.belly, c.bellyOutline, 10);
@@ -423,17 +461,26 @@ const discordProfileArt = {
 
 export function renderDiscordSilhouette(ctx, pony, elapsed, scale) {
   const a = discordProfileArt;
+  const calm = reducedMotion();
+  const rv = npcReactionVisual(pony, calm);
   const seed = pony.animSeed || 0;
+  const shiverPhase = elapsed * Math.PI * 2 * 11.5;
+  const shiverX = rv.shiver > 0.01 ? Math.sin(shiverPhase + seed) * 1.7 * rv.shiver : 0;
+  const brace = rv.reactionMode === 'against' ? 1 + 0.15 * rv.reactionAmt : 1;
   const float = Math.sin(elapsed * 2.1 + seed) * 1.1;
-  const tailWave = Math.sin(elapsed * 2.3 + seed) * 3;
-  const wing = Math.sin(elapsed * 4.2 + seed) * .05;
+  const tailWave = Math.sin(elapsed * 2.3 + seed) * 3 + rv.hair * 14 + Math.sin(shiverPhase * 1.15 + seed) * 2 * rv.shiver;
+  const wing = Math.sin(elapsed * 4.2 + seed) * .05 + rv.hair * .10 + Math.sin(shiverPhase * 1.2 + seed) * .02 * rv.shiver;
   const moving = Math.min(1, Math.hypot(pony.vx || 0, pony.vz || 0) / 120);
   const step = Math.sin(pony.gaitPhase || 0) * moving;
   const gray = '#ACA793', grayOutline = '#77725F', brown = '#68413D', brownOutline = '#493330';
   const gold = '#EDD76B', goldOutline = '#B89C3D', white = '#FFFDF2';
   ctx.save(); ctx.translate(pony.x, pony.y);
   ctx.scale(faceScaleFor(pony) * scale * (pony.squashX || 1), scale * (pony.squashY || 1));
-  ctx.translate(0, float); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  ctx.translate(0, float + rv.bodyY);
+  const bodyTilt = rv.bodyTilt * brace;
+  if (bodyTilt !== 0) { ctx.translate(0, -4); ctx.rotate(bodyTilt); ctx.translate(0, 4); }
+  if (shiverX !== 0) ctx.translate(shiverX, 0);
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   if (pony.rideTilt) { ctx.translate(0, -65); ctx.rotate(pony.rideTilt * pony.facing); ctx.translate(0, 65); }
 
   // The red dragon tail, scales and white tuft remain behind the slender S-shaped body.
@@ -488,7 +535,8 @@ export function renderDiscordSilhouette(ctx, pony, elapsed, scale) {
 
   // Side-profile head, with a downturned muzzle and a distinct round cheek/jaw.
   ctx.save();
-  npcProfilePivot(ctx, 14, -111, npcProfileClamp((pony.pose?.headTilt || 0) * .22, -.055, .055));
+  ctx.translate(rv.headBobX, rv.headBobY);
+  npcProfilePivot(ctx, 14, -111, npcProfileClamp(rv.headTilt * .22 + rv.hair * .05, -.10, .10));
   npcProfilePath(ctx, a.ear, gray, grayOutline, 1.8);
   npcProfilePath(ctx, a.innerEar, '#E6ACCD');
   npcProfilePath(ctx, a.antler, '#F4F0D0', '#DED8B6', .7);

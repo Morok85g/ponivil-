@@ -11,8 +11,7 @@ import {
   WORLD_RIGHT_MARGIN,
   WORLD_WIDTH,
 } from './config/constants.js';
-import { PONY_DEFINITIONS } from './config/ponies.js';
-import { NPC_DEFINITIONS } from './config/npcs.js';
+import { CHARACTER_DEFINITIONS } from './config/characters.js';
 import { APPLE_TREES, OUTDOOR_DOORS, PLATFORMS, WISHING_WELL, WORLD_PROPS } from './config/world.js';
 import { INTERIORS } from './config/interiors.js';
 import { CASTLE_ROOMS, CASTLE_TOWER, CASTLE_FLOOR_Y } from './config/castle.js';
@@ -108,17 +107,13 @@ function bootstrap() {
     );
   }
 
-  const cadanceDef = NPC_DEFINITIONS.find((def) => def.id === 'cadance');
-  const spikeDef = NPC_DEFINITIONS.find((def) => def.id === 'spike');
-  const playablePonies = [
-    ...PONY_DEFINITIONS.map((def) => new Pony(def)),
-    ...(cadanceDef ? [new Pony({ ...cadanceDef, isNPC: false, canFly: true, hasWings: true, hasHorn: true })] : []),
-    ...(spikeDef ? [new Pony({ ...spikeDef, isNPC: false })] : []),
-  ];
-  // Promoted characters have exactly one live instance and appear in the HUD roster.
-  const npcPonies = NPC_DEFINITIONS.filter((def) => def.id !== 'cadance' && def.id !== 'spike').map((def) => new Pony(def));
-  // Shared simulation/render/input population; UI roster remains exactly Mane 6.
+  // Единый реестр: все персонажи (Mane 6, Каденс, Спайк, Дискорд и остальные NPC).
+  // Категории playable/npc/special задаются в config/characters.js; ручные списки не нужны.
+  const playablePonies = CHARACTER_DEFINITIONS.filter((def) => def.isPlayable).map((def) => new Pony(def));
+  const npcPonies = CHARACTER_DEFINITIONS.filter((def) => def.isNPC).map((def) => new Pony(def));
+  // Общий список для симуляции/рендера/ввода/будущих систем.
   const ponies = [...playablePonies, ...npcPonies];
+  const characterRoster = Object.freeze({ all: ponies, playable: playablePonies, npc: npcPonies, definitions: CHARACTER_DEFINITIONS });
   // Cadance and Shining Armor share their new palace home from the start of the game.
   const cadanceAtHome = playablePonies.find((p) => p.id === 'cadance');
   const shiningAtHome = npcPonies.find((p) => p.id === 'shining_armor');
@@ -2010,6 +2005,7 @@ function bootstrap() {
     ponies,
     playablePonies,
     npcPonies,
+    characters: characterRoster,
     platforms,
     interiorPlatforms,
     INTERIORS,

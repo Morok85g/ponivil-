@@ -20,7 +20,15 @@ export class Pony {
     this.def = def;
     this.id = def.id;
     this.name = def.name;
+    this.gender = def.gender || 'female';
     this.colors = def.colors;
+    // Категория из единого реестра (playable/npc + special); fallback для прямых вызовов.
+    this.category = def.category || (def.isNPC ? 'npc' : 'playable');
+    this.categories = def.categories || (def.isNPC ? ['npc'] : ['playable']);
+    this.isPlayable = def.isPlayable ?? !def.isNPC;
+    this.isNPC = def.isNPC === true;
+    this.isSpecial = def.isSpecial === true;
+    this.costumeHook = typeof def.costumeHook === 'function' ? def.costumeHook : null;
 
     // Текущая локация ('outdoor' или id одного из 6 домиков).
     this.location = 'outdoor';
