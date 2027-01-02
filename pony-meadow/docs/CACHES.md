@@ -28,3 +28,22 @@ Variant sources (not caches, but relevant): `CastleTextures.js` keeps `wallImage
 Risk summary: most offscreen caches use FIFO eviction (`delete(first)`) rather than LRU; `_hexCache` capped at 256; `thumbCache` soft-capped (hair keys cleared above 1600, hard cap 1024); `_groundPatterns` keyed by ctx can go stale if context changes; ground tile/pattern caches keyed by `${modeIdx}|${season}` (seasonal, no invalidation at runtime by design). Verify before changing.
 ## Проверка после правок веса/сборки
 Ключи и лимиты кэшей не менялись. Карта выше остаётся актуальной; правки пола/ковра замка и минификация бандла не затронули кэши.
+
+## Добавлено в эпоху погоды/ветра/реакций/покрытий/пончиков (аудит)
+
+| # | Cache / pool | File | Type | Key | Limit / reset | Used by | Risks / notes |
+|---|--------------|------|------|-----|---------------|---------|---------------|
+| 19 | `_wxPool` (пул осадков) | `render/WorldRenderer.js` | массив частиц дождя/снега | погода (rain/snow) × видимая область | дождь 170, снег 120, лимит 200; wrap по видимой области; сброс при смене погоды | `_updateWeather`, рендер осадков | рост только до лимита; ветер добавляет горизонтальную составляющую (не новый пул) |
+| 20 | `_windDrift` (дрейф облаков) | `render/WorldRenderer.js` | число (накопленные секунды полного ветра) | ветер (сила/направление) | сглаженная амплитуда, без лимита (число) | рендер облаков | не кэш картинки; сброс при смене ветра/сцены |
+| 21 | `_skyGradKey` / `_wxPalKey` (ключ неба/палитры) | `render/WorldRenderer.js` | строковый ключ (не кэш-объект) | погода + сутки + зум | пересборка градиента при смене ключа | `getPalette`, `renderBackground` | ключ должен включать погоду/сутки/зум; не включать ветер, если визуал неба от ветра не зависит |
+| 22 | кэши реакций/облачков | `systems/ReactionSystem.js`, `render/BubbleRenderer.js` | пулы пузырей/облачков | пони × реакция | лимит 6–8 пузырей одновременно; FIFO/лимит | `ReactionSystem.update/render` | не должны расти без лимита; сброс при смене локации/сцены |
+| 23 | `WeatherCoverSystem` (зонтики/укрытия + вырванные зонтики) | `systems/WeatherCoverSystem.js`, `render/WeatherCoverRenderer.js` | состояние + пул вырванных зонтиков | пони × погода × ветер | лимит 6–8 зонтиков; вырванные удаляются по времени | `WeatherCoverSystem.update`, рендер | не пересобирать каждый кадр; проверить, что ветер 3 вырывает зонтики и они удаляются |
+| 24 | `dessertCanvas` / `bgCanvas` / миниатюры | `minigames/PinkieBakeryGame.js` | offscreen canvas (десерт ×2, фон) | десерт/фон + состояние + seed | пересборка по `dessertDirty`/`bgDirty`; миниатюры по требованию | рендер пекарни, включая пончик (`donut`) | ключ должен включать состояние десерта/seed; пончик добавил новые размеры (344×190) — проверить, что кэш инвалидируется при смене десерта |
+| 25 | `_fw` (салют) | `render/WorldRenderer.js` | состояние + пулы (queue/rockets/particles/smoke/flashes) | праздник × погода × время суток | частицы 800/500/25/24 (или текущие); авто-салют только при `holidayOn && weather === 'clear'` | `launchFirework`, `_updateFireworks` | при непогоде авто не запускается; ручной запуск работает всегда; проверить, что пулы не растут без лимита |
+| 26 | `_castle*Cache` (стены/пол/окна) | `render/InteriorRenderer.js` | offscreen canvas | room.id + night bucket + ps + size + вариант | 8/6/16; FIFO | `_drawCastleWalls`, `_drawCastleFloor`, `_drawCastleWindows` | ключ должен включать фасон/цвет отделки (2b-1) после реализации; иначе кэш устареет |
+
+Потенциальные проблемы (проверить на Powerful, не чинить сейчас):
+- `_skyGradKey`/`_wxPalKey` могут не включать ветер/погоду, если визуал неба зависит от них — проверить.
+- Кэши реакций/облачков и WeatherCover могут расти без лимита, если лимит не применяется при сбросе сцены.
+- `dessertCanvas` должен инвалидироваться при смене десерта/seed/глазури/посыпки/топперов; пончик добавил новые размеры — проверить.
+- Кэши замка должны включать фасон/цвет после 2b-1; иначе устаревший кадр.
