@@ -39031,7 +39031,7 @@ const scratch = document.createElement('canvas').getContext('2d');
 
 const RAINBOW = ['#FF3F7C', '#FF9226', '#FFDD1A', '#3BDB6E', '#22AEFF', '#8E63FF'];
 const SPR_COLORS = ['#FF3D95', '#FFD01A', '#22D6A0', '#22A8FF', '#8E63FF', '#FF7F1A'];
-const KINDS = [ { id: 'cake', label: 'Торт' }, { id: 'pie', label: 'Пирог' }, { id: 'cupcakes', label: 'Кексы' }, { id: 'eclair', label: 'Пирожное' }, { id: 'bun', label: 'Булочка' } ];
+const KINDS = [ { id: 'cake', label: 'Торт' }, { id: 'pie', label: 'Пирог' }, { id: 'cupcakes', label: 'Кексы' }, { id: 'eclair', label: 'Пирожное' }, { id: 'bun', label: 'Булочка' }, { id: 'donut', label: 'Пончик' } ];
 const SHAPES = [ { id: 'round', label: 'Круглый' }, { id: 'square', label: 'Квадрат' }, { id: 'heart', label: 'Сердечко' }, { id: 'star', label: 'Звёздочка' } ];
 const FLAVORS = [
 { id: 'vanilla', label: 'Ваниль', c: '#FFD45C', d: '#F2A227', l: '#FFF0A2' },
@@ -39071,6 +39071,7 @@ cake: { md: 54, candles: 5, strawberry: 3, cherry: 3, macaron: 2, star: 2, flowe
 pie: { md: 58, candles: 5, strawberry: 3, cherry: 3, macaron: 2, star: 2, flower: 3, marshmallow: 4, butterfly: 3, crystal: 3, beads: 3, apple: 3, balloon: 2, rainbow: 2, sparkle: 3 },
 eclair: { md: 38, candles: 3, strawberry: 2, cherry: 3, macaron: 3, star: 3, flower: 3, marshmallow: 3, butterfly: 2, crystal: 3, beads: 2, apple: 2, balloon: 2, rainbow: 1, sparkle: 2 },
 bun: { md: 42, candles: 3, strawberry: 2, cherry: 2, macaron: 2, star: 2, flower: 3, marshmallow: 3, butterfly: 3, crystal: 3, beads: 2, apple: 2, balloon: 2, rainbow: 1, sparkle: 2 },
+donut: { md: 46, candles: 3, strawberry: 2, cherry: 2, macaron: 2, star: 2, flower: 2, marshmallow: 2, butterfly: 2, crystal: 3, beads: 2, apple: 2, balloon: 1, rainbow: 1, sparkle: 2 },
 };
 const flav = (id) => FLAVORS.find((f) => f.id === id) || FLAVORS[0];
 function defaultState(kind) {
@@ -39080,6 +39081,7 @@ if (kind === 'pie') Object.assign(s, { flavor: 'strawberry', glazeType: 'none', 
 if (kind === 'cupcakes') Object.assign(s, { flavor: 'chocolate', glazeColor: '#FF6FAE', sprinkle: 'rainbow' });
 if (kind === 'eclair') Object.assign(s, { flavor: 'vanilla', glazeType: 'choc', glazeColor: '#8a5a36', sprinkle: 'none' });
 if (kind === 'bun') Object.assign(s, { flavor: 'vanilla', glazeColor: '#FF6FAE', sprinkle: 'rainbow' });
+if (kind === 'donut') Object.assign(s, { shape: 'round', layers: 1, flavor: 'vanilla', glazeType: 'glaze', glazeColor: '#FF6FAE', sprinkle: 'rainbow' });
 return s;
 }
 
@@ -40299,11 +40301,191 @@ c.restore();
 drawSprinkles(c, surf, st, { cap: 28 });
 renderToppers(c, surf, st, TOP_CFG.bun, 0.86, (st.glazeType === 'cream' || st.glazeType === 'whip') ? 0.6 : 0.72);
 }
+
+const DONUT_GEO = { Rx: 172, Ry: 62, rx: 54, ry: 20, cy: -94, sideH: 56 };
+function donutRingPath(Rx, Ry, rx, ry, cy) {
+const p = new Path2D();
+p.ellipse(0, cy, Rx, Ry, 0, 0, TAU);
+p.ellipse(0, cy, rx, ry, 0, 0, TAU, true);
+return p;
+}
+function makeDonutSurf(Rx, Ry, rx, ry, cy) {
+return {
+shape: 'donut', R: Rx, cy, ky: Ry / Rx, BX: Rx, BY: Ry, Rx, Ry, rx, ry,
+path: donutRingPath(Rx, Ry, rx, ry, cy),
+pt(u, v) { return [u * Rx, cy + v * Ry]; },
+contains(x, y) {
+const ox = x / Rx, oy = (y - cy) / Ry;
+if (ox * ox + oy * oy > 1) return false;
+const ix = x / rx, iy = (y - cy) / ry;
+return ix * ix + iy * iy >= 1;
+},
+};
+}
+function drawDonut(c, st) {
+const fv = flav(st.flavor);
+const G = DONUT_GEO, Rx = G.Rx, Ry = G.Ry, irx = G.rx, iry = G.ry, cy = G.cy, sideH = G.sideH;
+const outCol = darken(fv.d, 0.55);
+const ringSurf = makeDonutSurf(Rx, Ry, irx, iry, cy);
+const sprinkleSurf = makeDonutSurf(Rx * 0.94, Ry * 0.92, irx * 1.26, iry * 1.26, cy);
+const topSurf = makeDonutSurf(Rx * 0.9, Ry * 0.88, irx * 1.62, iry * 1.54, cy);
+contactShadow(c, Rx * 0.98, 42, 0.2, 12);
+c.save();
+c.translate(0, cy);
+const rim = new Path2D(); rim.ellipse(0, 0, Rx, Ry, 0, 0, TAU);
+const sil = extrudeSil(shapeColumns(rim, Rx, Ry), sideH);
+c.fillStyle = outCol; c.fill(sil); strokeP(c, sil, outCol, 7.2);
+c.save(); c.clip(sil);
+if (fv.rainbow) {
+const bands = 6, total = 2 * Ry + sideH;
+for (let b = 0; b < bands; b++) {
+c.fillStyle = RAINBOW[b % 6];
+c.fillRect(-Rx * 1.1, -Ry + total * b / bands - 1, Rx * 2.2, total / bands + 2);
+}
+} else {
+const sg = c.createLinearGradient(0, -Ry, 0, Ry + sideH);
+sg.addColorStop(0, fv.c); sg.addColorStop(0.45, fv.c); sg.addColorStop(1, darken(fv.c, 0.22));
+c.fillStyle = sg; c.fillRect(-Rx * 1.1, -Ry * 1.1, Rx * 2.2, 2 * Ry + sideH + 12);
+}
+sideShade(c, sil, Rx, -Ry, Ry + sideH, Ry + sideH);
+c.restore();
+
+const hole = new Path2D(); hole.ellipse(0, 0, irx, iry, 0, 0, TAU);
+c.fillStyle = darken(fv.d, 0.62); c.fill(hole);
+c.save(); c.clip(hole);
+c.fillStyle = darken(fv.d, 0.46); c.beginPath(); c.ellipse(0, 11, irx * 0.86, iry * 0.86, 0, 0, TAU); c.fill();
+c.fillStyle = 'rgba(22,8,8,0.5)'; c.beginPath(); c.ellipse(0, 8, irx * 0.72, iry * 0.72, 0, 0, TAU); c.fill();
+c.restore();
+
+const topRing = donutRingPath(Rx, Ry, irx, iry, 0);
+let tg;
+if (fv.rainbow) {
+tg = c.createLinearGradient(-Rx, 0, Rx, 0);
+RAINBOW.forEach((col, i) => tg.addColorStop(i / (RAINBOW.length - 1), col));
+} else {
+tg = c.createLinearGradient(0, -Ry, 0, Ry);
+tg.addColorStop(0, fv.l); tg.addColorStop(0.55, fv.c); tg.addColorStop(1, fv.d);
+}
+strokeP(c, topRing, outCol, 6.8);
+c.fillStyle = tg; c.fill(topRing);
+c.save(); c.clip(topRing);
+c.fillStyle = 'rgba(255,255,255,0.3)';
+c.beginPath(); c.ellipse(-Rx * 0.34, -Ry * 0.48, Rx * 0.26, Ry * 0.2, -0.22, 0, TAU); c.fill();
+c.fillStyle = 'rgba(255,255,255,0.16)';
+c.beginPath(); c.ellipse(Rx * 0.34, -Ry * 0.35, Rx * 0.12, Ry * 0.12, 0.2, 0, TAU); c.fill();
+c.restore();
+c.restore();
+drawDonutGlaze(c, ringSurf, st);
+drawSprinkles(c, sprinkleSurf, st, { cap: 34, dens: 300, mdMul: 0.92, scale: 0.98 });
+renderToppers(c, topSurf, st, TOP_CFG.donut, 0.78, 0.86);
+}
+function drawDonutGlaze(c, surf, st) {
+const type = st.glazeType;
+if (type === 'none') return;
+const color = st.glazeColor;
+const Rx = surf.Rx, Ry = surf.Ry, irx = surf.rx, iry = surf.ry, cy = surf.cy;
+const seed = (st.seed % 9973) >>> 0;
+c.save(); c.translate(0, cy);
+const local = makeDonutSurf(Rx, Ry, irx, iry, 0);
+if (type === 'cream' || type === 'whip') {
+const coat = donutRingPath(Rx * 0.975, Ry * 0.975, irx * 1.12, iry * 1.12, 0);
+const out = darken(color, 0.34);
+strokeP(c, coat, out, 7);
+const cg = c.createLinearGradient(-Rx, -Ry, Rx, Ry);
+cg.addColorStop(0, lighten(color, 0.48)); cg.addColorStop(0.5, lighten(color, 0.22)); cg.addColorStop(1, darken(color, 0.08));
+c.fillStyle = cg; c.fill(coat);
+c.save(); c.clip(coat);
+c.fillStyle = 'rgba(255,255,255,0.42)';
+c.beginPath(); c.ellipse(-Rx * 0.38, -Ry * 0.4, Rx * 0.24, Ry * 0.18, -0.22, 0, TAU); c.fill();
+c.restore();
+const n = type === 'cream' ? 10 : 9;
+const pts = rimPoints(local, n, 0.92, 0.6);
+const rr2 = clamp(Ry * 0.26, 12, 20);
+for (const p of pts) {
+if (type === 'cream') drawMeringueKiss(c, p.x, p.y + rr2 * 0.15, rr2, color);
+else drawWhipSwirl(c, p.x, p.y + rr2 * 0.15, rr2, color);
+}
+c.restore(); return;
+}
+const C = glazeColors(type, color);
+const k = clamp(Rx / 172, 0.8, 1);
+const coatOut = type === 'fondant' ? 0.985 : 0.98;
+const cutMul = type === 'fondant' ? 1.1 : 1.12;
+const coat = donutRingPath(Rx * coatOut, Ry * coatOut, irx * cutMul, iry * cutMul, 0);
+if (type !== 'fondant') {
+const combined = new Path2D(); combined.addPath(coat);
+const rr = rng((seed + 401) >>> 0);
+const nD = type === 'caramel' ? 6 : 5;
+const dripInfo = [];
+for (let i = 0; i < nD; i++) {
+const u = lerp(-0.72, 0.72, (i + 0.5) / nD) + (rr() - 0.5) * 0.1;
+const x = u * Rx;
+const yEdge = Math.sqrt(Math.max(0.05, 1 - u * u)) * Ry * coatOut;
+const len = (type === 'caramel' ? 25 : type === 'choc' ? 18 : 13) * (0.72 + rr() * 0.6);
+const w = (type === 'caramel' ? 7.4 : type === 'choc' ? 9.5 : 6.2) * (0.9 + rr() * 0.2);
+const drip = new Path2D();
+drip.addPath(rrp(x - w, yEdge - 8, w * 2, len + w, w));
+const tip = new Path2D(); tip.arc(x, yEdge + len, w, 0, TAU); drip.addPath(tip);
+combined.addPath(drip);
+dripInfo.push({ x, yEdge, len, w });
+}
+strokeP(c, combined, C.out, 6.4);
+const dg = c.createLinearGradient(0, -Ry * 1.05, 0, Ry + 34);
+dg.addColorStop(0, C.top); dg.addColorStop(0.45, C.mid); dg.addColorStop(1, C.bot);
+c.fillStyle = dg; c.fill(combined);
+c.save(); c.clip(combined);
+strokeP(c, donutRingPath(Rx * coatOut * 0.93, Ry * coatOut * 0.92, irx * 1.22, iry * 1.26, 0), rgba(lighten(color, 0.5), type === 'choc' ? 0.2 : 0.46), Math.max(2.4, 5 * k));
+const sg = c.createLinearGradient(-Rx * 0.4, -Ry, Rx * 0.7, Ry + 24);
+sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.58, 'rgba(255,255,255,0)'); sg.addColorStop(1, rgba(C.out, 0.32));
+c.fillStyle = sg; c.fillRect(-Rx * 1.2, -Ry * 1.3, Rx * 2.4, Ry * 2.6 + 40);
+c.fillStyle = 'rgba(255,255,255,0.6)';
+c.beginPath(); c.ellipse(-Rx * 0.4, -Ry * 0.42, Rx * 0.26, Ry * 0.2, -0.22, 0, TAU); c.fill();
+c.beginPath(); c.ellipse(Rx * 0.36, -Ry * 0.42, Rx * 0.1, Ry * 0.11, 0.3, 0, TAU); c.fill();
+c.fillStyle = 'rgba(255,255,255,0.3)';
+c.beginPath(); c.ellipse(-Rx * 0.06, -Ry * 0.62, Rx * 0.2, Ry * 0.08, -0.1, 0, TAU); c.fill();
+for (const d of dripInfo) {
+c.fillStyle = type === 'choc' ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.5)';
+c.beginPath(); c.ellipse(d.x - d.w * 0.3, d.yEdge + d.len * 0.72, d.w * 0.34, Math.max(2.4, d.w * 0.56), 0.3, 0, TAU); c.fill();
+c.fillStyle = rgba(C.hi, type === 'choc' ? 0.25 : 0.55);
+c.beginPath(); c.ellipse(d.x + d.w * 0.28, d.yEdge + d.len * 1.05, d.w * 0.28, Math.max(2, d.w * 0.3), -0.4, 0, TAU); c.fill();
+}
+c.restore();
+if (type === 'choc') {
+const shSurf = makeDonutSurf(Rx * 0.86, Ry * 0.82, irx * 1.5, iry * 1.46, 0);
+const spts = evenSlots(shSurf, 8, Math.max(14, Ry * 0.34), (seed + 5) >>> 0, null, 0.72);
+const rr2 = rng(seed + 77);
+for (const p of spts) {
+const dx = p.x, dy = p.y;
+const a = rr2() * TAU, w = clamp(7 + rr2() * 5, 5, 12) * Math.max(k, 0.7), hh = w * 0.42;
+c.save(); c.translate(dx, dy); c.rotate(a);
+c.fillStyle = 'rgba(30,10,14,0.32)'; c.beginPath(); c.ellipse(1.5, 2.6, w, hh, 0, 0, TAU); c.fill();
+const q = rrp(-w, -hh, w * 2, hh * 2, hh);
+c.fillStyle = rr2() < 0.5 ? lighten(C.mid, 0.34) : darken(C.mid, 0.28); c.fill(q);
+c.strokeStyle = rgba(darken(C.out, 0.12), 0.65); c.lineWidth = 1.8; c.stroke(q);
+c.fillStyle = 'rgba(255,255,255,0.32)'; c.fill(rrp(-w * 0.62, -hh * 0.62, w * 0.9, hh * 0.5, hh * 0.3));
+c.restore();
+}
+}
+c.restore(); return;
+}
+strokeP(c, coat, C.out, 6.4);
+const cg = c.createLinearGradient(-Rx * 0.5, -Ry, Rx * 0.5, Ry);
+cg.addColorStop(0, lighten(color, 0.28)); cg.addColorStop(0.5, color); cg.addColorStop(1, darken(color, 0.1));
+c.fillStyle = cg; c.fill(coat);
+c.save(); c.clip(coat);
+strokeP(c, donutRingPath(Rx * 0.9, Ry * 0.86, irx * 1.26, iry * 1.34, 0), rgba(lighten(color, 0.5), 0.6), Math.max(2.4, 6 * k));
+c.fillStyle = 'rgba(255,255,255,0.5)';
+c.beginPath(); c.ellipse(-Rx * 0.38, -Ry * 0.42, Rx * 0.26, Ry * 0.2, -0.22, 0, TAU); c.fill();
+c.beginPath(); c.ellipse(Rx * 0.36, -Ry * 0.44, Rx * 0.09, Ry * 0.12, 0.3, 0, TAU); c.fill();
+c.restore();
+c.restore();
+}
 function renderDessert(c, st) {
 if (st.kind === 'cake') drawCake(c, st);
 else if (st.kind === 'pie') drawPie(c, st);
 else if (st.kind === 'cupcakes') drawCupcakes(c, st);
 else if (st.kind === 'eclair') drawEclair(c, st);
+else if (st.kind === 'donut') drawDonut(c, st);
 else drawBun(c, st);
 }
 function drawPlate(c, cx, cy) {
@@ -40519,7 +40701,7 @@ c.fillStyle = glow; c.fillRect(342, 234, 316, 226);
 const pv = defaultState(state.kind);
 pv.shape = state.shape; pv.layers = state.layers; pv.flavor = state.flavor; pv.seed = state.seed;
 pv.glazeType = 'none'; pv.sprinkle = 'none'; pv.toppers = {};
-const sizes = { cake: [330, 70 + [0, 58, 112, 162][clamp(pv.layers, 1, 3)]], pie: [436, 150], cupcakes: [536, 220], eclair: [340, 210], bun: [286, 208] };
+const sizes = { cake: [330, 70 + [0, 58, 112, 162][clamp(pv.layers, 1, 3)]], pie: [436, 150], cupcakes: [536, 220], eclair: [340, 210], bun: [286, 208], donut: [344, 190] };
 const sz = sizes[pv.kind] || sizes.cake;
 const baseSc = Math.min(288 / sz[0], 196 / sz[1]);
 pv.seed += 5;
@@ -40651,7 +40833,7 @@ pinkieShown = true; nextPinkiePhrase(); updatePinkieBtn();
 phase = 'done'; updateUI();
 }
 function randomizeState() {
-state.shape = pick(SHAPES).id;
+state.shape = state.kind === 'donut' ? 'round' : pick(SHAPES).id;
 state.layers = state.kind === 'cake' ? pick([1, 2, 3]) : 1;
 state.flavor = pick(FLAVORS).id;
 state.glazeType = pick(['glaze', 'glaze', 'choc', 'caramel', 'cream', 'whip', 'fondant']);
@@ -40762,7 +40944,7 @@ const map = { strawberry: 0.95, cherry: 0.9, macaron: 1.0, star: 0.88, flower: 0
 drawTopperItem(c, id, s / 2, s - 9, map[id] || 0.9, 0);
 };
 }
-const KIND_THUMB = { cake: 0.28, pie: 0.2, cupcakes: 0.122, eclair: 0.3, bun: 0.31 };
+const KIND_THUMB = { cake: 0.28, pie: 0.2, cupcakes: 0.122, eclair: 0.3, bun: 0.31, donut: 0.24 };
 function thumbKind(kind) {
 return (c, s) => {
 c.save(); c.translate(s / 2, s - 8); const k = KIND_THUMB[kind] * (s / 96); c.scale(k, k);
@@ -40818,7 +41000,7 @@ SHAPES.forEach((sh) => r1.appendChild(makeChip(sh.label, state.shape === sh.id, 
 const r2 = addSection('Ярусы');
 [1, 2, 3].forEach((n) => r2.appendChild(makeChip(n === 1 ? 'Один' : n === 2 ? 'Два' : 'Три', state.layers === n, thumbLayers(n), () => { state.layers = n; onChange('select'); })));
 }
-const r3 = addSection(state.kind === 'pie' ? 'Начинка' : 'Вкус');
+const r3 = addSection(state.kind === 'pie' ? 'Начинка' : state.kind === 'donut' ? 'Вкус теста' : 'Вкус');
 FLAVORS.forEach((f) => r3.appendChild(makeChip(f.label, state.flavor === f.id, thumbFlavor(f), () => { state.flavor = f.id; onChange('select'); })));
 } else if (activeTab === 'glaze') {
 const r1 = addSection('Поливка');
@@ -40843,14 +41025,14 @@ gridEl.appendChild(note);
 } else if (activeTab === 'sprinkle') {
 const r1 = addSection('Посыпка');
 SPRINKLES.forEach((sp) => r1.appendChild(makeChip(sp.label, state.sprinkle === sp.id, thumbSprinkle(sp.id), () => { state.sprinkle = sp.id; onChange('select'); })));
-const note = document.createElement('div'); note.className = 'note'; note.textContent = state.kind === 'cupcakes' ? 'Посыпка ложится на каждый кекс.' : 'Посыпка рассыпается по всей поверхности.'; gridEl.appendChild(note);
+const note = document.createElement('div'); note.className = 'note'; note.textContent = state.kind === 'cupcakes' ? 'Посыпка ложится на каждый кекс.' : state.kind === 'donut' ? 'Посыпка ложится на кольцо пончика.' : 'Посыпка рассыпается по всей поверхности.'; gridEl.appendChild(note);
 } else {
 const r1 = addSection('Украшения (можно несколько)');
 TOPPERS.forEach((t) => r1.appendChild(makeChip(t.label, !!state.toppers[t.id], thumbTopper(t.id), () => {
 state.toppers[t.id] = !state.toppers[t.id]; if (!state.toppers[t.id]) delete state.toppers[t.id];
 onChange(state.toppers[t.id] ? 'pop' : 'tap');
 })));
-const note = document.createElement('div'); note.className = 'note'; note.textContent = (state.kind === 'cupcakes' ? 'На каждый кекс — по одному украшению. ' : 'Украшения расставляются по всему десерту. ') + 'Для пони есть свои: бабочки, кристаллики, бусинки, яблочки, шарики, радуга и искорка.'; gridEl.appendChild(note);
+const note = document.createElement('div'); note.className = 'note'; note.textContent = (state.kind === 'cupcakes' ? 'На каждый кекс — по одному украшению. ' : state.kind === 'donut' ? 'Украшения расставляются по кольцу пончика. ' : 'Украшения расставляются по всему десерту. ') + 'Для пони есть свои: бабочки, кристаллики, бусинки, яблочки, шарики, радуга и искорка.'; gridEl.appendChild(note);
 }
 }
 function buildKindGrid() {
