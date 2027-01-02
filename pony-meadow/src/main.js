@@ -25,8 +25,8 @@ import { AssetManager } from './core/AssetManager.js';
 import { Engine } from './core/Engine.js';
 import { SoundEngine } from './audio/SoundEngine.js';
 import { stepPonyPhysics, updatePlatforms } from './physics/Physics.js';
-import { Pony } from './entities/Pony.js?v=motion-2';
-import { PonyRenderer } from './render/PonyRenderer.js?v=motion-2';
+import { Pony } from './entities/Pony.js?v=weather-4';
+import { PonyRenderer } from './render/PonyRenderer.js?v=weather-4';
 import { BubbleRenderer } from './render/BubbleRenderer.js';
 import { WorldRenderer } from './render/WorldRenderer.js?v=motion-3';
 import { InteriorRenderer } from './render/InteriorRenderer.js';
@@ -40,7 +40,8 @@ import { AmbientSystem } from './systems/AmbientSystem.js';
 import { AISystem } from './systems/AISystem.js';
 import { InteractionSystem } from './systems/InteractionSystem.js';
 import { InputSystem } from './systems/InputSystem.js?v=camera-pan-2';
-import { ReactionSystem } from './systems/ReactionSystem.js';
+import { ReactionSystem } from './systems/ReactionSystem.js?v=weather-4';
+import { WeatherCoverSystem } from './systems/WeatherCoverSystem.js?v=weather-4';
 
 /**
  * Главный файл сборки игры «Понивилль — Полянка Дружбы» (Бета 3).
@@ -90,6 +91,7 @@ function bootstrap() {
   const ai = new AISystem();
   const interactions = new InteractionSystem();
   const reactions = new ReactionSystem();
+  const weatherCover = new WeatherCoverSystem();
 
   const platforms = PLATFORMS.map((p) => ({ ...p }));
   // Все комнаты, куда можно войти: 7 домиков (INTERIORS) + комнаты замка (CASTLE_ROOMS).
@@ -1743,13 +1745,18 @@ function bootstrap() {
       ai.update(dt, list, getPlatformsFor(loc), getBoundsFor(loc), loc === 'outdoor' ? WORLD_PROPS : [], events);
     }
 
+    // Этап 4: зонтики/укрытия до реакций, чтобы они ослабляли мокрые эффекты.
+    const windVec = worldRenderer.getWindVector();
+    const weatherNow = worldRenderer.getWeather();
+    const weatherAmtNow = worldRenderer.getWeatherAmt();
+    weatherCover.update(dt, elapsed, ponies, windVec, weatherNow, weatherAmtNow, activeLocation);
     // Реакции пони на ветер/погоду (этап 3): цели считаем до pony.update (нужен windSpeedMul для полёта/бега).
     reactions.update(
       dt,
       ponies,
-      worldRenderer.getWindVector(),
-      worldRenderer.getWeather(),
-      worldRenderer.getWeatherAmt(),
+      windVec,
+      weatherNow,
+      weatherAmtNow,
       worldRenderer.getSeasonName(),
       activeLocation
     );
@@ -1917,6 +1924,8 @@ function bootstrap() {
       }
       // Реакции пони (этап 3b): капли дождя на теле/гриве, мокрый блик, пар изо рта на снегу.
       reactions.render(ctx, visiblePonies, elapsed, viewLeft, viewRight);
+      // Этап 4: короткий полёт вырванных ветром зонтиков.
+      weatherCover.render(ctx, elapsed, viewLeft, viewRight);
       interactions.renderPrompts(ctx, elapsed, 'outdoor');
 
       particles.render(ctx);
@@ -2023,6 +2032,7 @@ function bootstrap() {
     uiRenderer,
     interactions,
     reactions,
+    weatherCover,
     particles,
     ambient,
     selectPony,

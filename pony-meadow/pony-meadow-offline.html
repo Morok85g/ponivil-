@@ -3276,6 +3276,20 @@ this._prevMood = 'none';
 this._reactBubbleRef = null;
 this._reactNextAt = 2.4;
 
+this.umbrella = {
+active: false,
+torn: false,
+role: 'none',
+style: 'rain',
+color: '#ff7eb8',
+color2: '#fff4cc',
+tilt: 0,
+flutter: 0,
+};
+this.sheltered = false;
+this.coverZoneId = null;
+this.coverDry = false;
+
 this._lastStepHalf = 0;
 this._lastFlapCycle = 0;
 
@@ -4075,6 +4089,248 @@ pose.fl1 += s1 * 0.018 * shAmt;
 pose.fr1 -= s1 * 0.018 * shAmt;
 }
 }
+}
+
+
+
+const WEATHER_COVER_LIMITS = Object.freeze({
+maxActive: 8, 
+maxUmbrellas: 6, 
+maxTorn: 8, 
+umbrellaSeedMax: 0.42, 
+shelterSeedMax: 0.30, 
+strongTearAt: 3, 
+tiltAt: 2, 
+umbrellaGripBack: 8, 
+umbrellaGripY: 68, 
+umbrellaLength: 114, 
+tornLife: 0.85, 
+});
+ 
+function coverHash(id, salt = '') {
+let h = 2166136261;
+const s = String(salt || '') + String(id || 'pony');
+for (let i = 0; i < s.length; i++) {
+h ^= s.charCodeAt(i);
+h = Math.imul(h, 16777619) >>> 0;
+}
+return (h % 1000) / 1000;
+}
+
+
+function weatherCoverRole(pony) {
+const isNpc = typeof pony === 'string' ? true : !(pony && (pony.isNPC === false || pony.isPlayable === true || (pony.category && pony.category !== 'npc')));
+if (!isNpc) return { umbrella: false, shelter: false };
+const id = typeof pony === 'string' ? pony : pony && pony.id;
+return {
+umbrella: coverHash(id) < WEATHER_COVER_LIMITS.umbrellaSeedMax,
+shelter: coverHash(id, 'roof|') < WEATHER_COVER_LIMITS.shelterSeedMax,
+};
+}
+function coverZone(id, kind, x, z, halfW, halfD) {
+return Object.freeze({ id, kind, x, z, halfW, halfD });
+}
+
+
+const WEATHER_COVER_ZONES = Object.freeze([
+
+coverZone('awning_9120', 'awning', 9120, 554, 76, 34),
+coverZone('awning_10490', 'awning', 10490, 554, 82, 34),
+coverZone('awning_10885', 'awning', 10885, 554, 74, 34),
+coverZone('awning_11215', 'awning', 11215, 554, 80, 34),
+coverZone('awning_12950', 'awning', 12950, 554, 70, 34),
+coverZone('awning_14030', 'awning', 14030, 554, 74, 34),
+coverZone('awning_14865', 'awning', 14865, 554, 72, 34),
+coverZone('awning_15495', 'awning', 15495, 554, 76, 34),
+
+coverZone('market_7740', 'market', 7740, 554, 66, 36),
+coverZone('market_9080', 'market', 9080, 554, 66, 36),
+coverZone('market_10140', 'market', 10140, 554, 66, 36),
+coverZone('market_11690', 'market', 11690, 554, 66, 36),
+coverZone('market_12890', 'market', 12890, 554, 66, 36),
+coverZone('market_13155', 'market', 13155, 554, 66, 36),
+coverZone('market_13885', 'market', 13885, 554, 66, 36),
+
+coverZone('gazebo_17260', 'gazebo', 17260, 554, 88, 40),
+
+coverZone('entrance_3200', 'entrance', 3200, 558, 58, 34),
+coverZone('entrance_5760', 'entrance', 5760, 558, 64, 34),
+coverZone('entrance_9660', 'entrance', 9660, 558, 58, 34),
+coverZone('entrance_12485', 'entrance', 12485, 558, 66, 34),
+coverZone('entrance_13520', 'entrance', 13520, 558, 58, 34),
+coverZone('entrance_16020', 'entrance', 16020, 558, 60, 34),
+
+coverZone('tree_2620', 'tree', 2620, 556, 58, 32),
+coverZone('tree_2840', 'tree', 2840, 556, 58, 32),
+coverZone('tree_2980', 'tree', 2980, 556, 58, 32),
+coverZone('tree_4010', 'tree', 4010, 556, 62, 32),
+coverZone('tree_4380', 'tree', 4380, 556, 62, 32),
+coverZone('tree_4760', 'tree', 4760, 556, 62, 32),
+coverZone('tree_5010', 'tree', 5010, 556, 62, 32),
+coverZone('tree_5300', 'tree', 5300, 556, 62, 32),
+coverZone('tree_6250', 'tree', 6250, 556, 62, 32),
+coverZone('tree_6460', 'tree', 6460, 556, 62, 32),
+coverZone('tree_6480', 'tree', 6480, 556, 58, 32),
+coverZone('tree_6860', 'tree', 6860, 556, 58, 32),
+coverZone('tree_7380', 'tree', 7380, 556, 62, 32),
+coverZone('tree_7620', 'tree', 7620, 556, 62, 32),
+coverZone('tree_7800', 'tree', 7800, 556, 58, 32),
+coverZone('tree_8880', 'tree', 8880, 556, 58, 32),
+coverZone('tree_16710', 'tree', 16710, 556, 60, 32),
+coverZone('tree_16920', 'tree', 16920, 556, 58, 32),
+coverZone('tree_17100', 'tree', 17100, 556, 60, 32),
+coverZone('tree_17410', 'tree', 17410, 556, 58, 32),
+coverZone('tree_17680', 'tree', 17680, 556, 60, 32),
+coverZone('tree_17860', 'tree', 17860, 556, 60, 32),
+coverZone('tree_18240', 'tree', 18240, 556, 60, 32),
+coverZone('tree_18880', 'tree', 18880, 556, 60, 32),
+coverZone('tree_19580', 'tree', 19580, 556, 60, 32),
+]);
+ 
+function findCoverZoneAt(x, z) {
+for (let i = 0; i < WEATHER_COVER_ZONES.length; i++) {
+const c = WEATHER_COVER_ZONES[i];
+if (Math.abs(x - c.x) <= c.halfW && Math.abs(z - c.z) <= c.halfD) return c;
+}
+return null;
+}
+ 
+function nearestCoverZone(x, z) {
+let best = null;
+let bestD = Infinity;
+for (let i = 0; i < WEATHER_COVER_ZONES.length; i++) {
+const c = WEATHER_COVER_ZONES[i];
+const d = Math.abs(c.x - x) + Math.abs(c.z - z) * 0.35;
+if (d < bestD) {
+bestD = d;
+best = c;
+}
+}
+return best;
+}
+
+
+
+const UMBRELLA_RAIN_PALETTES = Object.freeze([
+Object.freeze({ color: '#ff7eb8', color2: '#fff3c4' }),
+Object.freeze({ color: '#66d9ff', color2: '#ffffff' }),
+Object.freeze({ color: '#ffd644', color2: '#ff9ec9' }),
+Object.freeze({ color: '#9b8cff', color2: '#d8f4ff' }),
+Object.freeze({ color: '#7ae582', color2: '#fff3a8' }),
+Object.freeze({ color: '#ff9a62', color2: '#fff2dc' }),
+]);
+const UMBRELLA_SNOW_PALETTE = Object.freeze({ color: '#f8fdff', color2: '#9edcff' });
+const UMBRELLA_SNOW_DOTS = Object.freeze([[14, -18, 2.2], [22, -9, 1.8], [-21, -13, 2.0]]);
+ 
+function pickUmbrellaPalette(seed, style) {
+if (style === 'snow') return UMBRELLA_SNOW_PALETTE;
+const list = UMBRELLA_RAIN_PALETTES;
+const v = Math.max(0, Math.min(0.999999, Number(seed) || 0));
+return list[Math.floor(v * list.length)];
+}
+ 
+function drawUmbrellaCanopy(ctx, style, color, color2) {
+const snow = style === 'snow';
+const outline = snow ? '#5b86a6' : '#5a4166';
+ctx.lineJoin = 'round';
+ctx.lineCap = 'round';
+ctx.fillStyle = color;
+ctx.strokeStyle = outline;
+ctx.lineWidth = 2.4;
+ctx.beginPath();
+ctx.moveTo(-32, 0);
+ctx.quadraticCurveTo(-27, -30, 0, -34);
+ctx.quadraticCurveTo(27, -30, 32, 0);
+ctx.quadraticCurveTo(24, 7, 16, 0);
+ctx.quadraticCurveTo(8, 7, 0, 0);
+ctx.quadraticCurveTo(-8, 7, -16, 0);
+ctx.quadraticCurveTo(-24, 7, -32, 0);
+ctx.closePath();
+ctx.fill();
+ctx.stroke();
+
+ctx.strokeStyle = snow ? '#9edcff' : color2;
+ctx.lineWidth = 1.6;
+ctx.beginPath();
+ctx.moveTo(0, -34);
+ctx.lineTo(-16, 0);
+ctx.moveTo(0, -34);
+ctx.lineTo(0, 0);
+ctx.moveTo(0, -34);
+ctx.lineTo(16, 0);
+ctx.stroke();
+
+ctx.fillStyle = color2;
+ctx.strokeStyle = outline;
+ctx.lineWidth = 1.6;
+ctx.beginPath();
+ctx.arc(0, -36, 3.6, 0, Math.PI * 2);
+ctx.fill();
+ctx.stroke();
+if (snow) {
+
+ctx.fillStyle = '#ffffff';
+ctx.beginPath();
+ctx.ellipse(-8, -27, 11, 4.2, -0.32, 0, Math.PI * 2);
+ctx.fill();
+ctx.fillStyle = color2;
+for (let i = 0; i < UMBRELLA_SNOW_DOTS.length; i++) {
+const d = UMBRELLA_SNOW_DOTS[i];
+ctx.beginPath();
+ctx.arc(d[0], d[1], d[2], 0, Math.PI * 2);
+ctx.fill();
+}
+} else {
+
+ctx.fillStyle = 'rgba(255,255,255,0.62)';
+ctx.beginPath();
+ctx.ellipse(-11, -21, 9, 3.8, -0.42, 0, Math.PI * 2);
+ctx.fill();
+}
+}
+
+
+function drawWeatherUmbrella(ctx, x, y, scale, facing, tilt, style, color, color2, alpha = 1) {
+const s = Number.isFinite(scale) && scale > 0 ? scale : 1;
+const f = facing < 0 ? -1 : 1;
+const t = Number.isFinite(tilt) ? tilt : 0;
+ctx.save();
+ctx.globalAlpha = alpha;
+ctx.translate(x, y);
+ctx.scale(f * s, s);
+ctx.rotate(t);
+
+ctx.strokeStyle = '#6a4a3e';
+ctx.lineWidth = 3.0;
+ctx.lineCap = 'round';
+ctx.lineJoin = 'round';
+ctx.beginPath();
+ctx.moveTo(-6, 2);
+ctx.quadraticCurveTo(0, 10, 3.5, 2);
+ctx.quadraticCurveTo(4.5, -4, 0, -9);
+ctx.lineTo(0, -WEATHER_COVER_LIMITS.umbrellaLength);
+ctx.stroke();
+ctx.translate(0, -WEATHER_COVER_LIMITS.umbrellaLength);
+drawUmbrellaCanopy(ctx, style, color, color2);
+ctx.restore();
+}
+ 
+function drawTornUmbrella(ctx, x, y, scale, rotation, style, color, color2, alpha = 1) {
+const s = Number.isFinite(scale) && scale > 0 ? scale : 1;
+ctx.save();
+ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+ctx.translate(x, y);
+ctx.rotate(Number.isFinite(rotation) ? rotation : 0);
+ctx.scale(s, s);
+ctx.strokeStyle = '#6a4a3e';
+ctx.lineWidth = 3.0;
+ctx.lineCap = 'round';
+ctx.beginPath();
+ctx.moveTo(0, 0);
+ctx.lineTo(0, 12);
+ctx.stroke();
+drawUmbrellaCanopy(ctx, style, color, color2);
+ctx.restore();
 }
 
 
@@ -10157,6 +10413,7 @@ if (!cached) this._renderSpriteSheet(ctx, pony, sheet);
 } else {
 this._renderSpriteSheet(ctx, pony, sheet);
 }
+if (pony.isNPC) this._drawUmbrella(ctx, pony, elapsed, pony.depthScale || 1);
 return;
 }
 }
@@ -10182,6 +10439,7 @@ this._drawSpecialCostume(ctx, pony, elapsed, scale);
 renderDiscordSilhouette(ctx, pony, elapsed, scale);
 this._drawSpecialCostume(ctx, pony, elapsed, scale);
 }
+if (pony.isNPC) this._drawUmbrella(ctx, pony, elapsed, scale);
 if(pony.diamondOrbitTimer>0)this._drawDiamondOrbit(ctx,pony,elapsed,scale,'front');
 if (pony.isSelected && !pony.bubble) this._drawSelectedMarker(ctx, pony, elapsed, scale);
 if (pony.balloon) this._drawBalloon(ctx, pony, elapsed, scale);
@@ -10249,6 +10507,8 @@ ctx.translate(0, 64);
 this._drawUnifiedRig(ctx, pony, elapsed);
 ctx.restore();
 }
+
+if (pony.isNPC) this._drawUmbrella(ctx, pony, elapsed, scale);
 
 if (pony.diamondOrbitTimer > 0) {
 this._drawDiamondOrbit(ctx, pony, elapsed, scale, 'front');
@@ -12527,6 +12787,18 @@ ctx.fill();
 ctx.restore();
 }
 ctx.restore();
+}
+ 
+_drawUmbrella(ctx, pony, elapsed, scale) {
+const u = pony.umbrella;
+if (!u || !u.active || !pony.isNPC) return;
+const calm = reducedMotion();
+const tilt = calm ? 0 : (u.tilt || 0) + (u.flutter || 0) + (pony.pose?.bodyTilt || 0) * 0.25;
+const ds = scale || pony.depthScale || 1;
+const facing = pony.facing < 0 ? -1 : 1;
+const gripX = pony.x - facing * 8 * ds;
+const gripY = pony.y - 68 * ds;
+drawWeatherUmbrella(ctx, gripX, gripY, ds, facing, tilt, u.style || 'rain', u.color || '#ff7eb8', u.color2 || '#fff4cc');
 }
  
 _drawBalloon(ctx, pony, elapsed, scale) {
@@ -46099,6 +46371,17 @@ shiver = Math.max(shiver, REACTION_LIMITS.snowShiver * coldBoost);
 
 pony.windFxDir = strong ? dirSm : 0;
 pony.windFxAmt = strong ? amt : 0;
+
+const sheltered = pony.sheltered === true;
+const umbrellaHeld = !!(pony.umbrella && pony.umbrella.active);
+if (sheltered) {
+shiver *= 0.2;
+hair *= 0.35;
+lean *= 0.35;
+flapBoost *= 0.35;
+} else if (umbrellaHeld) {
+shiver *= 0.25;
+}
 r.mode = rel === 'idle' ? 'idle' : rel;
 r.amt = amt;
 r.speedMul = speedMul;
@@ -46141,9 +46424,10 @@ const seed = reactionSeed(pony.id);
 pony.bubble.reaction = true;
 pony._reactBubbleRef = pony.bubble;
 
-const every = effW === 'rain'
+const dryMul = (pony.sheltered === true || (pony.umbrella && pony.umbrella.active)) ? 1.75 : 1;
+const every = (effW === 'rain'
 ? REACTION_LIMITS.bubbleEveryRainMin + seed * (REACTION_LIMITS.bubbleEveryRainMax - REACTION_LIMITS.bubbleEveryRainMin)
-: REACTION_LIMITS.bubbleEveryMin + seed * (REACTION_LIMITS.bubbleEveryMax - REACTION_LIMITS.bubbleEveryMin);
+: REACTION_LIMITS.bubbleEveryMin + seed * (REACTION_LIMITS.bubbleEveryMax - REACTION_LIMITS.bubbleEveryMin)) * dryMul;
 pony._reactNextAt = this._clock + every;
 } else {
 pony._reactNextAt = this._clock + 0.6;
@@ -46171,6 +46455,8 @@ if (pony.location !== 'outdoor') continue;
 if (pony.x + 140 < viewLeft || pony.x - 140 > viewRight) continue;
 const w = pony.reaction.weather;
 if (w !== 'rain' && w !== 'snow') continue;
+
+if (pony.sheltered === true || (pony.umbrella && pony.umbrella.active)) continue;
 const ds = pony.depthScale || 1;
 const seed = reactionSeed(pony.id);
 const wd = pony.windFxDir || 0;
@@ -46242,6 +46528,220 @@ const DROP_SPOTS = [
 
 
 
+class WeatherCoverSystem {
+constructor() {
+this._torn = Array.from({ length: WEATHER_COVER_LIMITS.maxTorn }, () => ({
+active: false,
+x: 0,
+y: 0,
+vx: 0,
+vy: 0,
+rot: 0,
+rotV: 0,
+age: 0,
+life: 0,
+scale: 1,
+style: 'rain',
+color: '#ff7eb8',
+color2: '#fff4cc',
+}));
+this._tornNext = 0;
+this._maxActiveSeen = 0;
+}
+_resetPony(pony) {
+if (pony.target && pony.target._isCoverTarget) pony.target = null;
+if (pony.umbrella) {
+pony.umbrella.active = false;
+pony.umbrella.torn = false;
+pony.umbrella.role = 'none';
+pony.umbrella.tilt = 0;
+pony.umbrella.flutter = 0;
+}
+pony.sheltered = false;
+pony.coverZoneId = null;
+pony.coverDry = false;
+}
+_spawnTorn(pony, u, dir, strength, amt, calm) {
+const ds = pony.depthScale || 1;
+const canopyX = pony.x - (pony.facing || 1) * WEATHER_COVER_LIMITS.umbrellaGripBack * ds;
+const canopyY = pony.y - (WEATHER_COVER_LIMITS.umbrellaGripY + WEATHER_COVER_LIMITS.umbrellaLength) * ds;
+let p = null;
+for (let i = 0; i < this._torn.length; i++) {
+if (!this._torn[i].active) { p = this._torn[i]; break; }
+}
+if (!p) {
+p = this._torn[this._tornNext % this._torn.length];
+this._tornNext++;
+}
+p.active = true;
+p.x = canopyX;
+p.y = canopyY;
+p.vx = calm ? dir * 70 : dir * (120 + 45 * strength) * Math.max(0.5, amt);
+p.vy = calm ? 0 : -55;
+p.rot = 0;
+p.rotV = calm ? 0 : dir * 4.2;
+p.age = 0;
+p.life = WEATHER_COVER_LIMITS.tornLife;
+p.scale = ds;
+p.style = u.style || 'rain';
+p.color = u.color || '#ff7eb8';
+p.color2 = u.color2 || '#fff4cc';
+}
+update(dt, elapsed, ponies, wind, weather, weatherAmt, activeLocation) {
+const strength = clampWindStrength(wind ? wind.strength : 0);
+const dir = clampWindDir(wind ? wind.dir : 1);
+const amt = Math.max(0, Math.min(1, wind && typeof wind.amt === 'number' ? wind.amt : strength / 3));
+const dirSm = wind && typeof wind.dirSm === 'number' ? wind.dirSm : dir;
+const w = WEATHER_KEYS.includes(weather) ? weather : 'clear';
+
+const effW = w === 'clear' || weatherAmt >= 0.25 ? w : 'clear';
+const bad = effW === 'rain' || effW === 'snow';
+const strong3 = strength >= WEATHER_COVER_LIMITS.strongTearAt;
+const calm = reducedMotion();
+
+for (let i = 0; i < this._torn.length; i++) {
+const p = this._torn[i];
+if (!p.active) continue;
+p.age += dt;
+if (p.age >= p.life) { p.active = false; continue; }
+p.x += p.vx * dt;
+p.y += p.vy * dt;
+p.vy += 150 * dt;
+p.rot += p.rotV * dt;
+}
+let activeNow = 0;
+for (const pony of ponies) {
+if (!pony.umbrella) {
+pony.umbrella = {
+active: false, torn: false, role: 'none', style: 'rain',
+color: '#ff7eb8', color2: '#fff4cc', tilt: 0, flutter: 0,
+};
+}
+if (!pony.isNPC || pony.location !== 'outdoor') {
+this._resetPony(pony);
+continue;
+}
+const u = pony.umbrella;
+const role = weatherCoverRole(pony);
+u.role = role.umbrella ? 'umbrella' : role.shelter ? 'shelter' : 'none';
+const free = !pony.interaction && !pony.ride && !pony.isSelected && !(pony.sootTimer > 0);
+const blockingTarget = !!(pony.target && !pony.target._isCoverTarget &&
+(pony.target.fromPlayer || pony.target.interactWith || pony.target.door || pony.target.actionProp));
+
+
+const preferShelter = !!(bad && role.shelter && (strong3 || !role.umbrella));
+let sheltered = false;
+let zone = null;
+if (preferShelter) {
+if (blockingTarget) {
+
+zone = findCoverZoneAt(pony.x, pony.z);
+sheltered = !!zone;
+} else if (free) {
+const inZone = findCoverZoneAt(pony.x, pony.z);
+if (inZone) {
+zone = inZone;
+if (pony.target && (pony.target._isCoverTarget || (!pony.target.fromPlayer && !pony.target.interactWith && !pony.target.door && !pony.target.actionProp))) {
+pony.target = null;
+}
+pony.aiTimer = Math.max(pony.aiTimer || 0, 2.5);
+sheltered = true;
+} else {
+zone = nearestCoverZone(pony.x, pony.z);
+if (zone) {
+const t = pony.target;
+const canSteer = !t || t._isCoverTarget || (!t.fromPlayer && !t.interactWith && !t.door && !t.actionProp);
+if (canSteer) {
+if (!t || !t._isCoverTarget || t._coverZoneId !== zone.id || Math.abs(t.x - zone.x) > 4 || Math.abs(t.z - zone.z) > 4) {
+pony.moveTo(zone.x, zone.z, 0, { run: strength >= 2 });
+if (pony.target) {
+pony.target._isCoverTarget = true;
+pony.target._coverZoneId = zone.id;
+}
+}
+pony.aiTimer = Math.max(pony.aiTimer || 0, 2.5);
+}
+}
+}
+} else {
+zone = findCoverZoneAt(pony.x, pony.z);
+sheltered = !!zone;
+}
+} else if (pony.target && pony.target._isCoverTarget) {
+
+pony.target = null;
+pony.aiTimer = Math.min(pony.aiTimer || 0, 0.8);
+} else if (pony.sheltered) {
+pony.aiTimer = Math.min(pony.aiTimer || 0, 0.8);
+}
+pony.sheltered = sheltered;
+pony.coverZoneId = sheltered && zone ? zone.id : null;
+
+const wantUmbrella = !!(bad && role.umbrella && !sheltered && !preferShelter &&
+!pony.ride && !pony.isSelected && !(pony.sootTimer > 0));
+if (wantUmbrella) {
+const style = effW === 'snow' ? 'snow' : 'rain';
+if (u.style !== style) {
+const pal = pickUmbrellaPalette(coverHash(pony.id, 'umbrella'), style);
+u.style = style;
+u.color = pal.color;
+u.color2 = pal.color2;
+}
+if (strength >= WEATHER_COVER_LIMITS.strongTearAt) {
+if (!u.torn) {
+u.torn = true;
+this._spawnTorn(pony, u, dirSm, strength, amt, calm);
+}
+u.active = false;
+} else {
+u.torn = false;
+u.active = true;
+}
+} else {
+u.active = false;
+
+if (!bad || strength < WEATHER_COVER_LIMITS.strongTearAt || sheltered || preferShelter) u.torn = false;
+}
+
+if (u.active) {
+const windLocal = dirSm * (pony.facing || 1);
+const maxTilt = strength >= WEATHER_COVER_LIMITS.tiltAt ? 0.34 : 0.06;
+const targetTilt = calm ? 0 : windLocal * maxTilt * amt;
+const targetFlutter = (calm || strength < WEATHER_COVER_LIMITS.tiltAt)
+? 0
+: Math.sin(elapsed * 13 + (pony.animSeed || 0)) * 0.07 * amt;
+const k = 1 - Math.exp(-9 * dt);
+u.tilt += (targetTilt - u.tilt) * k;
+u.flutter += (targetFlutter - u.flutter) * k;
+} else {
+const decay = Math.exp(-8 * dt);
+u.tilt *= decay;
+u.flutter *= decay;
+}
+pony.coverDry = sheltered || !!u.active;
+if (sheltered) activeNow++;
+else if (u.active) activeNow++;
+}
+
+if (activeNow > this._maxActiveSeen) this._maxActiveSeen = activeNow;
+}
+ 
+render(ctx, elapsed, viewLeft, viewRight) {
+let drawn = 0;
+for (let i = 0; i < this._torn.length; i++) {
+const p = this._torn[i];
+if (!p.active) continue;
+if (p.x + 120 < viewLeft || p.x - 120 > viewRight) continue;
+const alpha = Math.max(0, 1 - p.age / p.life);
+drawTornUmbrella(ctx, p.x, p.y, p.scale, p.rot, p.style, p.color, p.color2, alpha);
+drawn++;
+}
+return drawn;
+}
+}
+
+
+
 function bootstrap() {
 const canvas = document.getElementById('game-canvas');
 const events = new EventBus();
@@ -46268,6 +46768,7 @@ const ambient = new AmbientSystem();
 const ai = new AISystem();
 const interactions = new InteractionSystem();
 const reactions = new ReactionSystem();
+const weatherCover = new WeatherCoverSystem();
 const platforms = PLATFORMS.map((p) => ({ ...p }));
 
 const ALL_ROOMS = { ...INTERIORS, ...CASTLE_ROOMS };
@@ -47819,12 +48320,17 @@ if (list.length === 0) continue;
 ai.update(dt, list, getPlatformsFor(loc), getBoundsFor(loc), loc === 'outdoor' ? WORLD_PROPS : [], events);
 }
 
+const windVec = worldRenderer.getWindVector();
+const weatherNow = worldRenderer.getWeather();
+const weatherAmtNow = worldRenderer.getWeatherAmt();
+weatherCover.update(dt, elapsed, ponies, windVec, weatherNow, weatherAmtNow, activeLocation);
+
 reactions.update(
 dt,
 ponies,
-worldRenderer.getWindVector(),
-worldRenderer.getWeather(),
-worldRenderer.getWeatherAmt(),
+windVec,
+weatherNow,
+weatherAmtNow,
 worldRenderer.getSeasonName(),
 activeLocation
 );
@@ -47979,6 +48485,8 @@ bubbleRenderer.renderForPony(ctx, pony, elapsed);
 }
 
 reactions.render(ctx, visiblePonies, elapsed, viewLeft, viewRight);
+
+weatherCover.render(ctx, elapsed, viewLeft, viewRight);
 interactions.renderPrompts(ctx, elapsed, 'outdoor');
 particles.render(ctx);
 
@@ -48078,6 +48586,7 @@ builderGame,
 uiRenderer,
 interactions,
 reactions,
+weatherCover,
 particles,
 ambient,
 selectPony,

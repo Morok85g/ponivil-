@@ -128,6 +128,18 @@ export class ReactionSystem {
       pony.windFxDir = strong ? dirSm : 0;
       pony.windFxAmt = strong ? amt : 0;
 
+      // Этап 4: под зонтиком/в укрытии реакции мягче, а мокрые эффекты не рисуются.
+      const sheltered = pony.sheltered === true;
+      const umbrellaHeld = !!(pony.umbrella && pony.umbrella.active);
+      if (sheltered) {
+        shiver *= 0.2;
+        hair *= 0.35;
+        lean *= 0.35;
+        flapBoost *= 0.35;
+      } else if (umbrellaHeld) {
+        shiver *= 0.25;
+      }
+
       r.mode = rel === 'idle' ? 'idle' : rel;
       r.amt = amt;
       r.speedMul = speedMul;
@@ -174,9 +186,10 @@ export class ReactionSystem {
           pony.bubble.reaction = true;
           pony._reactBubbleRef = pony.bubble;
           // При дожде облачко «wet» появляется чаще (пауза 4–6 с), иначе 4–8 с.
-          const every = effW === 'rain'
+          const dryMul = (pony.sheltered === true || (pony.umbrella && pony.umbrella.active)) ? 1.75 : 1;
+          const every = (effW === 'rain'
             ? REACTION_LIMITS.bubbleEveryRainMin + seed * (REACTION_LIMITS.bubbleEveryRainMax - REACTION_LIMITS.bubbleEveryRainMin)
-            : REACTION_LIMITS.bubbleEveryMin + seed * (REACTION_LIMITS.bubbleEveryMax - REACTION_LIMITS.bubbleEveryMin);
+            : REACTION_LIMITS.bubbleEveryMin + seed * (REACTION_LIMITS.bubbleEveryMax - REACTION_LIMITS.bubbleEveryMin)) * dryMul;
           pony._reactNextAt = this._clock + every;
         } else {
           pony._reactNextAt = this._clock + 0.6;
@@ -211,6 +224,8 @@ export class ReactionSystem {
       if (pony.x + 140 < viewLeft || pony.x - 140 > viewRight) continue;
       const w = pony.reaction.weather;
       if (w !== 'rain' && w !== 'snow') continue;
+      // Под зонтиком или в укрытии капли/пар не рисуются; после вырывания — возвращаются.
+      if (pony.sheltered === true || (pony.umbrella && pony.umbrella.active)) continue;
       const ds = pony.depthScale || 1;
       const seed = reactionSeed(pony.id);
       const wd = pony.windFxDir || 0;

@@ -1,4 +1,6 @@
 import { findSurfaceAltBelow } from '../physics/Physics.js';
+import { reducedMotion } from '../core/Motion.js';
+import { drawWeatherUmbrella } from './WeatherCoverRenderer.js?v=weather-4';
 import { renderSpikeSilhouette, renderDiscordSilhouette } from './NPCSilhouetteRenderer.js?v=motion-2';
 import { drawSoftShadow, getSceneNight } from './LightShadow.js?v=shadow-3';
 import { drawPonyCostume, drawSpikeCostume, drawDiscordGnome, resolvePonyCostume } from './PonyCostumes.js';
@@ -158,6 +160,7 @@ export class PonyRenderer {
         } else {
           this._renderSpriteSheet(ctx, pony, sheet);
         }
+        if (pony.isNPC) this._drawUmbrella(ctx, pony, elapsed, pony.depthScale || 1);
         return;
       }
     }
@@ -185,6 +188,7 @@ export class PonyRenderer {
         renderDiscordSilhouette(ctx, pony, elapsed, scale);
         this._drawSpecialCostume(ctx, pony, elapsed, scale);
       }
+      if (pony.isNPC) this._drawUmbrella(ctx, pony, elapsed, scale);
       if(pony.diamondOrbitTimer>0)this._drawDiamondOrbit(ctx,pony,elapsed,scale,'front');
       if (pony.isSelected && !pony.bubble) this._drawSelectedMarker(ctx, pony, elapsed, scale);
       if (pony.balloon) this._drawBalloon(ctx, pony, elapsed, scale);
@@ -257,6 +261,9 @@ export class PonyRenderer {
       this._drawUnifiedRig(ctx, pony, elapsed);
       ctx.restore();
     }
+
+    // 2a. Погодный зонтик (атрибут, не костюм): после головы/костюма, выше шляп и рогов.
+    if (pony.isNPC) this._drawUmbrella(ctx, pony, elapsed, scale);
 
     // 2b. Передняя часть 3D-хоровода бриллиантов Рарити (идёт ПЕРЕД пони!).
     if (pony.diamondOrbitTimer > 0) {
@@ -2716,6 +2723,19 @@ export class PonyRenderer {
       ctx.restore();
     }
     ctx.restore();
+  }
+
+  /** Погодный зонтик-атрибут (этап 4): держится сбоку, купол выше головы/шляпы. */
+  _drawUmbrella(ctx, pony, elapsed, scale) {
+    const u = pony.umbrella;
+    if (!u || !u.active || !pony.isNPC) return;
+    const calm = reducedMotion();
+    const tilt = calm ? 0 : (u.tilt || 0) + (u.flutter || 0) + (pony.pose?.bodyTilt || 0) * 0.25;
+    const ds = scale || pony.depthScale || 1;
+    const facing = pony.facing < 0 ? -1 : 1;
+    const gripX = pony.x - facing * 8 * ds;
+    const gripY = pony.y - 68 * ds;
+    drawWeatherUmbrella(ctx, gripX, gripY, ds, facing, tilt, u.style || 'rain', u.color || '#ff7eb8', u.color2 || '#fff4cc');
   }
 
   /** Воздушный шарик на изогнутой ниточке, мягко парящий за пони! */

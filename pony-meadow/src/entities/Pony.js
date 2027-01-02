@@ -138,6 +138,21 @@ export class Pony {
     this._reactBubbleRef = null;
     this._reactNextAt = 2.4;
 
+    // Этап 4: зонтик и укрытие (WeatherCoverSystem). Поля готовы заранее — без аллокаций в кадре.
+    this.umbrella = {
+      active: false,
+      torn: false,
+      role: 'none',
+      style: 'rain',
+      color: '#ff7eb8',
+      color2: '#fff4cc',
+      tilt: 0,
+      flutter: 0,
+    };
+    this.sheltered = false;
+    this.coverZoneId = null;
+    this.coverDry = false;
+
     // Счётчики шагов и взмахов.
     this._lastStepHalf = 0;
     this._lastFlapCycle = 0;
