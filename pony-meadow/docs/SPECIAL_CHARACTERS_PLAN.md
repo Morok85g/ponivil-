@@ -127,3 +127,13 @@
 4. Крылья Rainbow-вампира.
 5. 2b-1 замка (стены).
 6. Мини-игра Искорки, салюты, горячие пути, распил по `REFACTOR_PLAN.md`.
+
+## Что осталось проверить/поправить (аудит системных дыр)
+
+- Единый реестр `CHARACTER_DEFINITIONS`/`CHARACTER_BY_ID` (`src/config/characters.js`) уже используется в `src/main.js` (строки 114–118: `playablePonies`/`npcPonies` через `getPlayableCharacterDefinitions`/`getNpcCharacterDefinitions`). Спайк и Каденс — играбельные спецперсонажи, Дискорд — NPC; все в реестре.
+- `ReactionSystem` и `WeatherCoverSystem` принимают массив `ponies` снаружи (main.js) — не итерируют по старым спискам сами; глубина/порядок рендера идут через общий массив пони. Это хорошо: будущие системы должны получать тот же массив.
+- `src/config/npcs.js` и `src/config/ponies.js` остаются источником данных (Mane 6 + NPC); `characters.js` нормализует их в единый реестр. Старые списки не дублируются в main.js, но `playablePonies.includes(...)` и `npcPonies.find(...)` используются точечно (main.js ~403, ~446, ~1965, ~2015) — это фильтрация по ролям, не по id, допустимо.
+- Кандидаты на проверку на Powerful: костюмы (Halloween/SpringSummer) и выбор портретов/портреты в UI — убедиться, что идут через `CHARACTER_BY_ID`/`getPlayable...`, а не через `PONY_BY_ID` напрямую; глубина сортировки пони — через общий массив.
+- Других спецперсонажей вне реестра не обнаружено: Каденс, Спайк, Дискорд — в `NPC_DEFINITIONS` и нормализованы в `CHARACTER_DEFINITIONS`.
+
+Поправки (если нужны) — на Powerful, не сейчас; откат к `c48ea9f`.

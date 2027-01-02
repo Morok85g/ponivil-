@@ -59,3 +59,17 @@
 1. В 2b-1 — только зона `walls` (стены) в `castle_hall` и `castle_room`; перегородки не входят. Закрыто.
 2. Палитра — существующая в `castleDecor.js`: `CASTLE_PALETTES` (mane6/neutral/royal); новые палитры не выдумывать. Фасоны — 3 заложенных на зону walls (`stone_medieval`, `wood_panels`, `brick`). Закрыто.
 3. Сохранение в localStorage — после кнопки «Готово!» (`applyPreset`/set + save); «Сброс» — `resetToDefault`; промежуточный выбор держать в состоянии до подтверждения. Закрыто.
+
+## Сверка перед Powerful-запуском
+
+Точные места:
+- `src/render/InteriorRenderer.js`: `_drawCastleWalls` (~902), `_drawCastleWallStatic` (~1247), кэши `_castleWinCache` (~665, лимит 16), `_castleStaticCache` (~912, лимит 8), `_castleFloorCache` (~1529, лимит 6); `interior.castle`, `castle_hall`/`castle_room`.
+- `src/systems/CastleState.js`: `STORAGE_KEY = 'pony_castle_decor_v1'`, `getZone/setFason/setColor/applyPreset/resetToDefault/getSnapshot/loadFromStorage/saveToStorage`, валидация зон/фасонов.
+- `src/config/castleDecor.js`: зона `walls`, фасоны `stone_medieval/wood_panels/brick`, `CASTLE_PALETTES`, пресеты; `CASTLE_ZONES` (строки 3–4).
+- `src/render/UIRenderer.js`: импорт `CASTLE_ROOMS` (строка 3) — куда добавить кнопку «Отделка».
+- `src/systems/InputSystem.js`: `_castleTap` (~69, 413) — hit-test зон, `onHitUI` (~390), применение к `CastleState`.
+- `src/main.js`: `CastleState.loadFromStorage()` (~2001), передача `CastleState` (~2047).
+
+Подтверждено: домики/дворец/погода/ветер/костюмы/праздник/меню/мини-игры/спец-рендеры не задеваются; ключ кэша стен должен включать фасон/цвет; изоляция по `interior.castle`. Кэш инвалидируется при смене фасона/цвета.
+
+Чек-лист: `node --check`, `node build.mjs`, `check-globals`, `check-emoji`; тест resolve/draw (стены × фасоны × палитры × состояния) — 0 падений; браузер: кнопка «Отделка», карточки, выбор цвета, кэш, зум/геометрия/пони/двери, домики/дворец не тронуты; откат к `c48ea9f`.
