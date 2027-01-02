@@ -15,6 +15,7 @@
 - Порядок Powerful-заходов: 1) фикс Спайка/Дискорда (сделан, `3e3080d`); 2) этап 4 погоды — зонтики/укрытия (сделан, `ec0f848`); 3) пончики в пекарне Пинки (`docs/PINKIE_DONUTS_PLAN.md`, сделано `0fcbe00`); 4) иконки профессий SVG; 5) крылья Rainbow-вампира; 6) 2b-1 замка (стены); 7) мини-игра Искорки, салюты, горячие пути, распил по REFACTOR_PLAN.
 - Сверки перед Powerful-запуском подготовлены (разделы «Сверка перед Powerful-запуском»): иконки профессий (`UNIFORM_ICONS_PLAN`), крылья Rainbow (`RAINBOW_VAMPIRE_WINGS_PLAN`), 2b-1 замка (`CASTLE_DECOR_2B_1_PLAN`), мини-игра Искорки (`MINIGAME_ISKRA_COLORS_PLAN`), салюты (`FIREWORKS_TYPES_PLAN`), горячие пути (`PERFORMANCE_HOTSPOTS_PLAN`), этап 5 погоды (`WEATHER_STAGE5_PLAN`), аудит системных дыр (`SPECIAL_CHARACTERS_PLAN`).
 - Сверки этапов 6–8 (гроза/метель/торнадо) подготовлены (`WEATHER_SEASONS_PLAN`, `WEATHER_SPEC`); аудит кэшей готов (`CACHES.md`); приёмка обновлена (`ART_ACCEPTANCE.md`); цифры/ссылки актуализированы (`README`, `ARCHITECTURE`).
+- Этапы 6–8 — параметры утверждены (план в `WEATHER_SEASONS_PLAN`/`WEATHER_SPEC`): торнадо ручной, молнии/гром, метель при strength 3, лимиты 200/140 с откатом при FPS<55; реализация на Powerful после этапа 5.
 - Спайк/Дискорд вне общих систем реакций/погоды/ветра — фикс первым Powerful-заходом, план в `docs/SPECIAL_CHARACTERS_PLAN.md`.
 
 ## Фича: Грязевая лужа
